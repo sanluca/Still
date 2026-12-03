@@ -4,10 +4,7 @@
     <uses-feature android:name="android.hardware.type.watch" />
 
     <!-- Permessi per la vibrazione aptica dell'orologio, CPU e sensori durante la meditazione -->
-    <uses-permission android:name="android.permission.health.READ_HEART_RATE" />
-    <uses-permission
-        android:name="android.permission.BODY_SENSORS"
-        android:maxSdkVersion="35" />
+    <uses-permission android:name="android.permission.BODY_SENSORS" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />

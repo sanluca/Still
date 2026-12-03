@@ -12,7 +12,7 @@ android {
     defaultConfig {
         applicationId = "com.sanluca.still"
         minSdk = 28 // Pixel Watch e dispositivi Wear OS 2.0+
-        targetSdk = 36
+        targetSdk = 35
         versionCode = 10000 + libs.versions.appVersionCode.get().toInt()
         versionName = libs.versions.appVersion.get()
 

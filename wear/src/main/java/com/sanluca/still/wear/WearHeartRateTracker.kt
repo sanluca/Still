@@ -7,7 +7,6 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
-import android.os.Build
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -18,8 +17,7 @@ import kotlin.math.roundToInt
 
 internal const val PERMISSION_READ_HEART_RATE = "android.permission.health.READ_HEART_RATE"
 
-internal fun requiredHeartRatePermission(): String =
-    if (Build.VERSION.SDK_INT >= 36) PERMISSION_READ_HEART_RATE else Manifest.permission.BODY_SENSORS
+internal fun requiredHeartRatePermission(): String = Manifest.permission.BODY_SENSORS
 
 internal fun hasHeartRatePermission(context: Context): Boolean =
     ContextCompat.checkSelfPermission(context, requiredHeartRatePermission()) == PackageManager.PERMISSION_GRANTED
