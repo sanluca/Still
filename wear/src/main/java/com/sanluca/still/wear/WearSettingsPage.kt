@@ -10,12 +10,12 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.scrollBy
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -353,6 +353,7 @@ private fun WearAudioSettingsSubpage(
                 text = stringResource(R.string.settings_alert_mode),
                 fontSize = 11.sp,
                 lineHeight = 13.sp,
+                fontWeight = FontWeight.Medium,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
@@ -378,7 +379,7 @@ private fun WearAudioSettingsSubpage(
             }
         }
 
-        // 2. VOLUME CAMPANA ([-]  100%  [+])
+        // 2. VOLUME CAMPANA ([-]  100%  [+] sempre su singola riga)
         Column(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -388,16 +389,16 @@ private fun WearAudioSettingsSubpage(
                 text = stringResource(R.string.settings_gong_volume),
                 fontSize = 11.sp,
                 lineHeight = 13.sp,
+                fontWeight = FontWeight.Medium,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            FlowRow(
+            Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-                itemVerticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 SettingsStepChip(
                     text = "−",
@@ -416,6 +417,7 @@ private fun WearAudioSettingsSubpage(
                     lineHeight = 14.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
+                    softWrap = false,
                     style = TextStyle(fontFeatureSettings = "tnum"),
                     color = if (isSoundEnabled) {
                         MaterialTheme.colorScheme.primary
@@ -447,6 +449,7 @@ private fun WearAudioSettingsSubpage(
                 text = stringResource(R.string.settings_hr_label),
                 fontSize = 11.sp,
                 lineHeight = 13.sp,
+                fontWeight = FontWeight.Medium,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
@@ -553,7 +556,7 @@ private fun WearAppearanceSettingsSubpage(
             onClick = onBackToPreviousSubpage
         )
 
-        // 1. SELETTORE TEMA (4 PALLINI COLORATI, TOUCH TARGET 36 DP, FLOWROW ADATTIVA)
+        // 1. SELETTORE TEMA (4 PALLINI COLORATI SU SINGOLA RIGA ANCHE SU 192 DP)
         Column(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -572,35 +575,32 @@ private fun WearAppearanceSettingsSubpage(
                 textAlign = TextAlign.Center,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            FlowRow(
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 StillColorPalette.entries.forEach { palette ->
                     val isSelected = selectedPalette == palette
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .size(36.dp)
+                            .size(34.dp)
                             .clip(CircleShape)
-                            .clickable(
-                                indication = null,
-                                interactionSource = remember { MutableInteractionSource() }
-                            ) {
+                            .clickable {
                                 onPaletteSelected(palette)
                             }
                     ) {
                         if (isSelected) {
                             Box(
                                 modifier = Modifier
-                                    .size(32.dp)
+                                    .size(30.dp)
                                     .background(palette.swatchColor.copy(alpha = 0.22f), CircleShape)
                             )
                         }
                         Box(
                             modifier = Modifier
-                                .size(if (isSelected) 24.dp else 20.dp)
+                                .size(if (isSelected) 22.dp else 19.dp)
                                 .background(palette.swatchColor, CircleShape)
                                 .border(
                                     width = if (isSelected) 2.dp else 1.dp,
@@ -613,26 +613,26 @@ private fun WearAppearanceSettingsSubpage(
             }
         }
 
-        // 2. PREPARAZIONE (-5s / +5s)
+        // 2. PREPARAZIONE (-5s / +5s sempre su singola riga)
         Column(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             Text(
-                text = stringResource(R.string.status_preparing),
+                text = stringResource(R.string.settings_prep_time),
                 fontSize = 11.sp,
                 lineHeight = 13.sp,
+                fontWeight = FontWeight.Medium,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            FlowRow(
+            Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-                itemVerticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 SettingsStepChip(
                     text = "-5s",
@@ -647,10 +647,11 @@ private fun WearAppearanceSettingsSubpage(
 
                 Text(
                     text = "${prepTimeSeconds}s",
-                    fontSize = 13.sp,
-                    lineHeight = 15.sp,
+                    fontSize = 12.sp,
+                    lineHeight = 14.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
+                    softWrap = false,
                     style = TextStyle(fontFeatureSettings = "tnum"),
                     color = prepColor
                 )
@@ -675,7 +676,7 @@ private fun WearAppearanceSettingsSubpage(
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
         )
     }
 }

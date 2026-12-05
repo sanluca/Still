@@ -455,7 +455,12 @@ internal fun StillTimerCenterStage(
                             maxLines = 1,
                             softWrap = false,
                             overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 14.sp),
+                            autoSize = TextAutoSize.StepBased(
+                                minFontSize = 8.sp,
+                                maxFontSize = 12.sp,
+                                stepSize = 0.5.sp
+                            ),
+                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
                             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
                             modifier = Modifier.alpha(if (initialLabelText != null) 1f else 0f)
                         )

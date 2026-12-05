@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -148,24 +147,24 @@ internal fun StillPresetPickerDialog(
 ) {
     val context = LocalContext.current
 
-    AlertDialog(
+    StillAdaptiveDialog(
+        title = stringResource(R.string.dialog_presets_select_title),
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(24.dp),
-        title = {
-            Text(
-                text = stringResource(R.string.dialog_presets_select_title),
-                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Medium),
-                color = MaterialTheme.colorScheme.primary
-            )
-        },
-        text = {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 420.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+        actions = {
+            Button(
+                onClick = onDismiss,
+                shape = RoundedCornerShape(20.dp)
             ) {
+                Text(stringResource(R.string.button_close))
+            }
+        }
+    ) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 420.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
                 item(key = "preset_none") {
                     val isSelected = activePresetId == null
                     Card(
@@ -287,13 +286,7 @@ internal fun StillPresetPickerDialog(
                     }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.button_close), color = MaterialTheme.colorScheme.primary)
-            }
         }
-    )
 }
 
 @Composable
@@ -310,22 +303,22 @@ internal fun StillPresetManagerDialog(
     var editingPreset by remember { mutableStateOf<MeditationPreset?>(null) }
     var presetToDelete by remember { mutableStateOf<MeditationPreset?>(null) }
 
-    AlertDialog(
+    StillAdaptiveDialog(
+        title = stringResource(R.string.dialog_presets_manage_title),
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(24.dp),
-        title = {
-            Text(
-                text = stringResource(R.string.dialog_presets_manage_title),
-                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Medium),
-                color = MaterialTheme.colorScheme.primary
-            )
-        },
-        text = {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+        actions = {
+            Button(
+                onClick = onDismiss,
+                shape = RoundedCornerShape(20.dp)
             ) {
+                Text(stringResource(R.string.button_close))
+            }
+        }
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
                 if (presets.isEmpty()) {
                     Text(
                         text = stringResource(R.string.preset_manager_empty),
@@ -429,13 +422,7 @@ internal fun StillPresetManagerDialog(
                     Text(stringResource(R.string.preset_button_new))
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.button_close), color = MaterialTheme.colorScheme.primary)
-            }
-        }
-    )
+    }
 
     if (showEditor) {
         StillPresetEditorDialog(
@@ -454,40 +441,34 @@ internal fun StillPresetManagerDialog(
     }
 
     presetToDelete?.let { target ->
-        AlertDialog(
+        StillAdaptiveDialog(
+            title = stringResource(R.string.dialog_preset_delete_title),
             onDismissRequest = { presetToDelete = null },
-            containerColor = MaterialTheme.colorScheme.surface,
-            shape = RoundedCornerShape(24.dp),
-            title = {
-                Text(
-                    text = stringResource(R.string.dialog_preset_delete_title),
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Medium),
-                    color = MaterialTheme.colorScheme.error
-                )
-            },
-            text = {
-                Text(
-                    text = stringResource(R.string.dialog_preset_delete_message, target.name),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-            },
-            confirmButton = {
+            maxDialogWidth = 420.dp,
+            actions = {
+                OutlinedButton(
+                    onClick = { presetToDelete = null },
+                    shape = RoundedCornerShape(20.dp)
+                ) {
+                    Text(stringResource(R.string.button_cancel))
+                }
                 Button(
                     onClick = {
                         onDeletePreset(target.id)
                         presetToDelete = null
                     },
+                    shape = RoundedCornerShape(20.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                 ) {
                     Text(stringResource(R.string.button_delete))
                 }
-            },
-            dismissButton = {
-                TextButton(onClick = { presetToDelete = null }) {
-                    Text(stringResource(R.string.button_cancel))
-                }
             }
-        )
+        ) {
+            Text(
+                text = stringResource(R.string.dialog_preset_delete_message, target.name),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
     }
 }

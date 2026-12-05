@@ -198,7 +198,7 @@
     <string name="guide_section_privacy_title">Privacy in breve</string>
     <string name="guide_section_privacy_body">Nessun account, nessuna pubblicità e nessun server esterno. L\'app non richiede accesso a Internet: preferenze, storico e sessioni restano salvati solo localmente sul tuo telefono e sul tuo orologio.</string>
     <string name="whats_new_dialog_title">Novità di Still v%1$s</string>
-    <string name="whats_new_item_1">• Nuovo motore grafico 3D PBR Google Filament su tutti e 4 gli stili del timer (Essenziale, Ruota Zen, Clessidra e Candela).</string>
-    <string name="whats_new_item_2">• Impostazioni ridisegnate in 4 schede adattive (Campane, Ambiente, Stile e Sistema) per smartphone e tablet.</string>
-    <string name="whats_new_item_3">• Layout ottimizzati per schermi compatti, caratteri grandi e calendario delle statistiche.</string>
+    <string name="whats_new_item_1">• Nuovo motore grafico 3D PBR Google Filament su tutti e 4 gli stili del timer, inclusa la Candela con portacandela in ottone spazzolato.</string>
+    <string name="whats_new_item_2">• Impostazioni ridisegnate in 4 schede adattive (Campane, Ambiente, Stile e Sistema) e dialoghi uniformati per schermi compatti, caratteri grandi e tablet.</string>
+    <string name="whats_new_item_3">• Supporto completo a 5 lingue (EN, IT, ES, FR, DE) e miglioramenti per Ambient Mode, Tile e temi stagionali su Wear OS.</string>
 </resources>

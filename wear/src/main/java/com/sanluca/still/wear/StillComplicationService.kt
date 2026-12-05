@@ -63,6 +63,7 @@ class StillComplicationService : ComplicationDataSourceService() {
     private fun createLaunchPendingIntent(): PendingIntent {
         val launchIntent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK
+            putExtra(MainActivity.EXTRA_FROM_TILE, true)
         }
         return PendingIntent.getActivity(
             this,

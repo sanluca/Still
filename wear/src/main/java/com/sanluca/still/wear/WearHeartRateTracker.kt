@@ -13,6 +13,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.roundToInt
 
 internal fun requiredHeartRatePermission(): String = Manifest.permission.BODY_SENSORS
@@ -74,7 +75,7 @@ internal class WearHeartRateTracker(
             var burstIndex = 0
             while (isSamplingAllowed() && shouldTrackHeartRate(context)) {
                 val targetSamples = if (burstIndex == 0) 3 else 2
-                var collectedInBurst = 0
+                val collectedInBurst = AtomicInteger(0)
                 val listener = object : SensorEventListener {
                     override fun onSensorChanged(event: SensorEvent?) {
                         if (event == null || event.sensor?.type != Sensor.TYPE_HEART_RATE) return
@@ -87,7 +88,7 @@ internal class WearHeartRateTracker(
                         val bpm = event.values.firstOrNull()?.roundToInt() ?: return
                         if (bpm in 30..220) {
                             WearHeartRateStore.recordSample(bpm)
-                            collectedInBurst += 1
+                            collectedInBurst.incrementAndGet()
                         }
                     }
 
@@ -114,7 +115,7 @@ internal class WearHeartRateTracker(
                     }
                     val maxWaitSteps = 40 // ~20s massimo per finestra di campionamento
                     var step = 0
-                    while (isSamplingAllowed() && step < maxWaitSteps && collectedInBurst < targetSamples) {
+                    while (isSamplingAllowed() && step < maxWaitSteps && collectedInBurst.get() < targetSamples) {
                         delay(500L)
                         step++
                     }

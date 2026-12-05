@@ -10,8 +10,9 @@
     <string name="button_resume">Reprendre</string>
     <string name="button_start">Lancer</string>
     <string name="settings_title">Réglages</string>
-    <string name="settings_gong_sound">Son du gong :</string>
+    <string name="settings_gong_sound">Son de cloche</string>
     <string name="settings_gong_volume">Vol. cloche :</string>
+    <string name="settings_prep_time">Préparation :</string>
     <string name="settings_alert_mode">Mode d\'alerte :</string>
     <string name="alert_mode_both">Les deux</string>
     <string name="alert_mode_bell">Cloche</string>

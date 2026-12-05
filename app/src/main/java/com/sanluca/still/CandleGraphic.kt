@@ -224,7 +224,6 @@ internal fun CandleTimerGraphic(
             isInitialState = isInitialState,
             flameOuterColor = flameOuterColor,
             flameMidColor = flameMidColor,
-            woodColor = stillColors.woodFrame,
             modifier = modifier.then(gestureModifier)
         )
         return
@@ -391,22 +390,38 @@ private fun CandlePreviewFallback(
     isInitialState: Boolean,
     flameOuterColor: Color,
     flameMidColor: Color,
-    woodColor: Color,
     modifier: Modifier = Modifier
 ) {
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
         val cx = w * 0.5f
-        val candleW = w * 0.36f
+        val candleW = w * 0.34f
         val topY = h * (0.72f - 0.36f * waxFraction.coerceIn(0.1f, 1f))
         val bottomY = h * 0.87f
 
-        drawOval(
-            color = woodColor,
-            topLeft = Offset(cx - w * 0.30f, bottomY - h * 0.02f),
-            size = Size(w * 0.60f, h * 0.06f)
+        val brassDark = Color(0xFF7B5D2B)
+        val brassMid = Color(0xFFC5A059)
+        val brassLight = Color(0xFFE5CA86)
+
+        // Manico ad anello laterale della bugia in ottone spazzolato
+        drawCircle(
+            color = brassMid,
+            radius = w * 0.085f,
+            center = Offset(cx + w * 0.305f, bottomY - h * 0.005f),
+            style = androidx.compose.ui.graphics.drawscope.Stroke(width = w * 0.028f)
         )
+        // Bacinella concava della bugia
+        drawOval(
+            brush = Brush.horizontalGradient(
+                colors = listOf(brassDark, brassLight, brassMid, brassDark),
+                startX = cx - w * 0.30f,
+                endX = cx + w * 0.30f
+            ),
+            topLeft = Offset(cx - w * 0.30f, bottomY - h * 0.025f),
+            size = Size(w * 0.60f, h * 0.068f)
+        )
+        // Fusto cera
         drawRect(
             brush = Brush.horizontalGradient(
                 colors = listOf(Color(0xFFE5D5B5), Color(0xFFF3EAD8), Color(0xFFB8A27E)),
@@ -415,6 +430,16 @@ private fun CandlePreviewFallback(
             ),
             topLeft = Offset(cx - candleW / 2f, topY),
             size = Size(candleW, (bottomY - topY).coerceAtLeast(1f))
+        )
+        // Boccola bassa in ottone attorno alla base della candela
+        drawRect(
+            brush = Brush.horizontalGradient(
+                colors = listOf(brassDark, brassLight, brassMid, brassDark),
+                startX = cx - candleW * 0.56f,
+                endX = cx + candleW * 0.56f
+            ),
+            topLeft = Offset(cx - candleW * 0.56f, bottomY - h * 0.045f),
+            size = Size(candleW * 1.12f, h * 0.045f)
         )
         if (!isInitialState) {
             drawCircle(

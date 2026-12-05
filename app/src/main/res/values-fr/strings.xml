@@ -198,7 +198,7 @@
     <string name="guide_section_privacy_title">Confidentialité en bref</string>
     <string name="guide_section_privacy_body">Sans compte, sans publicité et sans serveur externe. L\'application ne demande aucun accès à Internet : vos préférences, votre historique et vos séances restent strictement locaux sur votre téléphone et votre montre.</string>
     <string name="whats_new_dialog_title">Nouveautés de Still v%1$s</string>
-    <string name="whats_new_item_1">• Nouveau moteur graphique 3D PBR Google Filament sur les 4 styles de minuteur (Essentiel, Roue Zen, Sablier et Bougie).</string>
-    <string name="whats_new_item_2">• Réglages repensés en 4 onglets adaptatifs (Cloches, Ambiance, Style et Système) pour smartphones et tablettes.</string>
-    <string name="whats_new_item_3">• Mises en page améliorées pour les écrans compacts, les grandes polices et le calendrier des statistiques.</string>
+    <string name="whats_new_item_1">• Nouveau moteur graphique 3D PBR Google Filament sur les 4 styles de minuteur, dont la Bougie avec bougeoir en laiton brossé.</string>
+    <string name="whats_new_item_2">• Réglages repensés en 4 onglets adaptatifs (Cloches, Ambiance, Style et Système) et boîtes de dialogue harmonisées pour écrans compacts, grandes polices et tablettes.</string>
+    <string name="whats_new_item_3">• Prise en charge complète en 5 langues (EN, IT, ES, FR, DE) et améliorations du mode Ambient, de la carte Tile et des thèmes saisonniers sur Wear OS.</string>
 </resources>

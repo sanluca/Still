@@ -10,8 +10,9 @@
     <string name="button_resume">Weiter</string>
     <string name="button_start">Start</string>
     <string name="settings_title">Optionen</string>
-    <string name="settings_gong_sound">Gong-Klang:</string>
+    <string name="settings_gong_sound">Glockenklang</string>
     <string name="settings_gong_volume">Lautstärke:</string>
+    <string name="settings_prep_time">Vorlauf:</string>
     <string name="settings_alert_mode">Hinweis:</string>
     <string name="alert_mode_both">Beide</string>
     <string name="alert_mode_bell">Glocke</string>

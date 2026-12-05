@@ -26,7 +26,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -97,23 +96,24 @@ internal fun StillStatsDialog(
 
     var displayedYearMonth by remember { mutableStateOf(YearMonth.now(zone)) }
 
-    AlertDialog(
+    StillAdaptiveDialog(
+        title = stringResource(R.string.dialog_stats_title),
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(24.dp),
-        title = @Composable {
-            Text(
-                text = stringResource(R.string.dialog_stats_title),
-                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Medium),
-                color = MaterialTheme.colorScheme.primary
-            )
-        },
-        text = @Composable {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
+        maxDialogWidth = 540.dp,
+        actions = {
+            Button(
+                onClick = onDismiss,
+                shape = RoundedCornerShape(20.dp)
             ) {
+                Text(stringResource(R.string.button_close))
+            }
+        }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+        ) {
                 val kpiLabelAutoSize = TextAutoSize.StepBased(
                     minFontSize = 9.sp,
                     maxFontSize = 12.sp,
@@ -311,7 +311,19 @@ internal fun StillStatsDialog(
                             Text(
                                 text = monthTitle,
                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = MaterialTheme.colorScheme.onSurface
+                                autoSize = TextAutoSize.StepBased(
+                                    minFontSize = 11.sp,
+                                    maxFontSize = 15.sp,
+                                    stepSize = 0.5.sp
+                                ),
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Center,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(horizontal = 4.dp)
                             )
 
                             IconButton(
@@ -453,7 +465,7 @@ internal fun StillStatsDialog(
                                         Spacer(
                                             modifier = Modifier
                                                 .weight(1f)
-                                                .heightIn(min = 36.dp)
+                                                .heightIn(min = 34.dp)
                                         )
                                     }
                                 }
@@ -521,16 +533,7 @@ internal fun StillStatsDialog(
                     }
                 }
             }
-        },
-        confirmButton = {
-            Button(
-                onClick = onDismiss,
-                shape = RoundedCornerShape(20.dp)
-            ) {
-                Text(stringResource(R.string.button_close))
-            }
-        }
-    )
+    }
 }
 
 @Composable
@@ -558,105 +561,18 @@ internal fun StillDayDetailDialog(
         }
     } else {
         val dayTotalMinutes = daySessions.sumOf { it.durationMinutes }
-        AlertDialog(
+        val dayTitle = selectedDate.format(dateTitleFormatter)
+            .replaceFirstChar { if (it.isLowerCase()) it.titlecase(locale) else it.toString() }
+        val daySubtitle = if (daySessions.size == 1) {
+            stringResource(R.string.stats_day_single_summary, dayTotalMinutes)
+        } else {
+            stringResource(R.string.stats_day_total_summary, daySessions.size, dayTotalMinutes)
+        }
+        StillAdaptiveDialog(
+            title = dayTitle,
+            subtitle = daySubtitle,
             onDismissRequest = onDismiss,
-            containerColor = MaterialTheme.colorScheme.surface,
-            shape = RoundedCornerShape(24.dp),
-            title = {
-                Column {
-                    Text(
-                        text = selectedDate.format(dateTitleFormatter)
-                            .replaceFirstChar { if (it.isLowerCase()) it.titlecase(locale) else it.toString() },
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Medium),
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = if (daySessions.size == 1) {
-                            stringResource(R.string.stats_day_single_summary, dayTotalMinutes)
-                        } else {
-                            stringResource(R.string.stats_day_total_summary, daySessions.size, dayTotalMinutes)
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            },
-            text = {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 260.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(daySessions, key = { it.rawString }) { session ->
-                        val startStr = Instant.ofEpochSecond(session.startEpochSec).atZone(zone).format(timeFormatter)
-                        val endStr = Instant.ofEpochSecond(session.endEpochSec).atZone(zone).format(timeFormatter)
-
-                        Card(
-                            shape = RoundedCornerShape(14.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = stringResource(R.string.stats_min_format, session.durationMinutes),
-                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Text(
-                                        text = stringResource(R.string.stats_session_time_range, startStr, endStr),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    val hrLabel = when {
-                                        session.startBpm != null && session.endBpm != null && session.startBpm != session.endBpm -> {
-                                            stringResource(R.string.stats_session_hr_range, session.startBpm, session.endBpm)
-                                        }
-                                        session.avgBpm != null -> {
-                                            stringResource(R.string.stats_session_hr_avg, session.avgBpm)
-                                        }
-                                        session.startBpm != null -> {
-                                            stringResource(R.string.stats_session_hr_avg, session.startBpm)
-                                        }
-                                        session.endBpm != null -> {
-                                            stringResource(R.string.stats_session_hr_avg, session.endBpm)
-                                        }
-                                        else -> null
-                                    }
-                                    if (hrLabel != null) {
-                                        Spacer(modifier = Modifier.height(2.dp))
-                                        Text(
-                                            text = hrLabel,
-                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-                                            color = MaterialTheme.colorScheme.primary
-                                        )
-                                    }
-                                }
-
-                                TextButton(
-                                    onClick = { onRequestDeleteSession(session) },
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.button_delete),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.error
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
+            actions = {
                 Button(
                     onClick = onDismiss,
                     shape = RoundedCornerShape(20.dp)
@@ -664,7 +580,82 @@ internal fun StillDayDetailDialog(
                     Text(stringResource(R.string.button_close))
                 }
             }
-        )
+        ) {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 320.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(daySessions, key = { it.rawString }) { session ->
+                    val startStr = Instant.ofEpochSecond(session.startEpochSec).atZone(zone).format(timeFormatter)
+                    val endStr = Instant.ofEpochSecond(session.endEpochSec).atZone(zone).format(timeFormatter)
+
+                    Card(
+                        shape = RoundedCornerShape(14.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(R.string.stats_min_format, session.durationMinutes),
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = stringResource(R.string.stats_session_time_range, startStr, endStr),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                val hrLabel = when {
+                                    session.startBpm != null && session.endBpm != null && session.startBpm != session.endBpm -> {
+                                        stringResource(R.string.stats_session_hr_range, session.startBpm, session.endBpm)
+                                    }
+                                    session.avgBpm != null -> {
+                                        stringResource(R.string.stats_session_hr_avg, session.avgBpm)
+                                    }
+                                    session.startBpm != null -> {
+                                        stringResource(R.string.stats_session_hr_avg, session.startBpm)
+                                    }
+                                    session.endBpm != null -> {
+                                        stringResource(R.string.stats_session_hr_avg, session.endBpm)
+                                    }
+                                    else -> null
+                                }
+                                if (hrLabel != null) {
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = hrLabel,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            }
+
+                            TextButton(
+                                onClick = { onRequestDeleteSession(session) },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.button_delete),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.error,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -674,21 +665,17 @@ internal fun StillDeleteSessionDialog(
     onConfirmDelete: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
+    StillAdaptiveDialog(
+        title = stringResource(R.string.dialog_delete_title),
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(24.dp),
-        title = {
-            Text(
-                text = stringResource(R.string.dialog_delete_title),
-                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Medium),
-                color = MaterialTheme.colorScheme.primary
-            )
-        },
-        text = {
-            Text(stringResource(R.string.dialog_delete_message, session.durationMinutes, session.dateFormatted))
-        },
-        confirmButton = {
+        maxDialogWidth = 420.dp,
+        actions = {
+            OutlinedButton(
+                onClick = onDismiss,
+                shape = RoundedCornerShape(20.dp)
+            ) {
+                Text(stringResource(R.string.button_cancel))
+            }
             Button(
                 onClick = onConfirmDelete,
                 shape = RoundedCornerShape(20.dp),
@@ -696,14 +683,12 @@ internal fun StillDeleteSessionDialog(
             ) {
                 Text(stringResource(R.string.button_delete))
             }
-        },
-        dismissButton = {
-            OutlinedButton(
-                onClick = onDismiss,
-                shape = RoundedCornerShape(20.dp)
-            ) {
-                Text(stringResource(R.string.button_cancel))
-            }
         }
-    )
+    ) {
+        Text(
+            text = stringResource(R.string.dialog_delete_message, session.durationMinutes, session.dateFormatted),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+    }
 }

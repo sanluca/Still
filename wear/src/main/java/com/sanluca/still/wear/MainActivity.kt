@@ -21,6 +21,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,7 +39,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.wear.ambient.AmbientModeSupport
 import androidx.wear.tiles.TileService
-import com.sanluca.still.wear.ui.theme.OvertimeGold
+import com.sanluca.still.wear.ui.theme.LocalStillColors
 import com.sanluca.still.wear.ui.theme.StillColorPalette
 import com.sanluca.still.wear.ui.theme.StillTheme
 import kotlinx.coroutines.delay
@@ -52,6 +53,8 @@ class MainActivity : FragmentActivity(), AmbientModeSupport.AmbientCallbackProvi
 
     private lateinit var ambientController: AmbientModeSupport.AmbientController
     private val isAmbientState = mutableStateOf(false)
+    private val burnInProtectionState = mutableStateOf(false)
+    private val ambientShiftStepState = mutableIntStateOf(0)
     private val ambientUpdateTickState = mutableLongStateOf(0L)
     private val navigateToTimerTickState = mutableLongStateOf(0L)
 
@@ -64,6 +67,8 @@ class MainActivity : FragmentActivity(), AmbientModeSupport.AmbientCallbackProvi
             StillTheme(palette = selectedPalette) {
                 WearMeditationApp(
                     isAmbient = isAmbientState.value,
+                    burnInProtection = burnInProtectionState.value,
+                    ambientShiftStep = ambientShiftStepState.intValue,
                     ambientUpdateTick = ambientUpdateTickState.longValue,
                     selectedPalette = selectedPalette,
                     onPaletteSelected = { newPalette ->
@@ -92,17 +97,23 @@ class MainActivity : FragmentActivity(), AmbientModeSupport.AmbientCallbackProvi
         override fun onEnterAmbient(ambientDetails: Bundle?) {
             super.onEnterAmbient(ambientDetails)
             isAmbientState.value = true
+            burnInProtectionState.value =
+                ambientDetails?.getBoolean(AmbientModeSupport.EXTRA_BURN_IN_PROTECTION, false) ?: false
+            ambientShiftStepState.intValue = 0
             ambientUpdateTickState.longValue = System.currentTimeMillis()
         }
 
         override fun onUpdateAmbient() {
             super.onUpdateAmbient()
+            ambientShiftStepState.intValue += 1
             ambientUpdateTickState.longValue = System.currentTimeMillis()
         }
 
         override fun onExitAmbient() {
             super.onExitAmbient()
             isAmbientState.value = false
+            burnInProtectionState.value = false
+            ambientShiftStepState.intValue = 0
             ambientUpdateTickState.longValue = System.currentTimeMillis()
         }
     }
@@ -111,6 +122,8 @@ class MainActivity : FragmentActivity(), AmbientModeSupport.AmbientCallbackProvi
 @Composable
 private fun WearMeditationApp(
     isAmbient: Boolean = false,
+    burnInProtection: Boolean = false,
+    ambientShiftStep: Int = 0,
     ambientUpdateTick: Long = 0L,
     selectedPalette: StillColorPalette = StillColorPalette.AUTUMN,
     onPaletteSelected: (StillColorPalette) -> Unit = {},
@@ -191,13 +204,19 @@ private fun WearMeditationApp(
     }
 
     val backgroundColor = if (isAmbient) Color.Black else MaterialTheme.colorScheme.background
-    val overtimeColor = if (isAmbient) Color.White else OvertimeGold
-    val prepColor = if (isAmbient) Color.White else MaterialTheme.colorScheme.tertiary
+    val ambientMutedWhite = Color(0xFFBDBDBD)
+    val overtimeColor = if (isAmbient) ambientMutedWhite else LocalStillColors.current.overtime
+    val prepColor = if (isAmbient) ambientMutedWhite else MaterialTheme.colorScheme.tertiary
 
     val showSettingsPage = stateHolder.showSettingsPage
     val pagerState = rememberPagerState(pageCount = { if (showSettingsPage) 2 else 1 })
     LaunchedEffect(showSettingsPage) {
         if (!showSettingsPage) pagerState.scrollToPage(0)
+    }
+    LaunchedEffect(isAmbient) {
+        if (isAmbient && pagerState.currentPage != 0) {
+            pagerState.scrollToPage(0)
+        }
     }
     LaunchedEffect(navigateToTimerTick) {
         if (navigateToTimerTick > 0L) {
@@ -232,6 +251,8 @@ private fun WearMeditationApp(
                 WearTimerPage(
                     uiState = WearTimerPageUiState(
                         isAmbient = isAmbient,
+                        burnInProtection = burnInProtection,
+                        ambientShiftStep = ambientShiftStep,
                         isTimerRunning = stateHolder.isTimerRunning,
                         isPreparing = stateHolder.isPreparing,
                         isOvertime = stateHolder.isOvertime,

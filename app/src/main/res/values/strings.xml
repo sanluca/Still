@@ -198,7 +198,7 @@
     <string name="guide_section_privacy_title">Privacy at a glance</string>
     <string name="guide_section_privacy_body">No account, no ads, and no external servers. The app requires no Internet access: your preferences, history, and sessions stay strictly local on your phone and watch.</string>
     <string name="whats_new_dialog_title">What\'s New in Still v%1$s</string>
-    <string name="whats_new_item_1">• New Google Filament 3D PBR rendering engine across all 4 visual timer styles (Essential, Zen Wheel, Hourglass, and Candle).</string>
-    <string name="whats_new_item_2">• Redesigned Settings organized into 4 adaptive tabs (Bells, Ambient, Style, and System) for phones and tablets.</string>
-    <string name="whats_new_item_3">• Improved responsive layouts for compact phone screens, large fonts, and statistics calendar.</string>
+    <string name="whats_new_item_1">• New Google Filament 3D PBR rendering engine across all 4 visual timer styles, including the Candle with a brushed-brass chamberstick.</string>
+    <string name="whats_new_item_2">• Redesigned Settings in 4 adaptive tabs (Bells, Ambient, Style, and System) with unified responsive dialogs for compact phones, large fonts, and tablets.</string>
+    <string name="whats_new_item_3">• Full 5-language support (EN, IT, ES, FR, DE) plus Wear OS Ambient Mode, Tile, and seasonal theme refinements.</string>
 </resources>

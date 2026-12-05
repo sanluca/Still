@@ -293,7 +293,9 @@ private fun MeditationTimerScreen(
     val serviceState by StillTimerService.timerState.collectAsState()
     val lifecycleOwner = LocalLifecycleOwner.current
     val currentView = LocalView.current
-    val isCompactHeight = LocalConfiguration.current.screenHeightDp < 640
+    val configuration = LocalConfiguration.current
+    val isCompactHeight = configuration.screenHeightDp < 640
+    val isCompactWidth = configuration.screenWidthDp < 360
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -530,7 +532,10 @@ private fun MeditationTimerScreen(
         Column(
             modifier = modifier
                 .fillMaxSize()
-                .padding(horizontal = 24.dp, vertical = if (isCompactHeight) 10.dp else 24.dp),
+                .padding(
+                    horizontal = if (isCompactWidth) 16.dp else 24.dp,
+                    vertical = if (isCompactHeight) 10.dp else 24.dp
+                ),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {

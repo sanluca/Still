@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -42,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -137,24 +137,24 @@ internal fun StillReminderDialog(
         }
     }
 
-    AlertDialog(
+    StillAdaptiveDialog(
+        title = stringResource(R.string.dialog_reminder_title),
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(24.dp),
-        title = {
-            Text(
-                text = stringResource(R.string.dialog_reminder_title),
-                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Medium),
-                color = MaterialTheme.colorScheme.primary
-            )
-        },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+        actions = {
+            Button(
+                onClick = onDismiss,
+                shape = RoundedCornerShape(20.dp)
             ) {
+                Text(stringResource(R.string.button_close))
+            }
+        }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
                 // 1. ATTIVA / DISATTIVA
                 Card(
                     shape = RoundedCornerShape(16.dp),
@@ -220,7 +220,10 @@ internal fun StillReminderDialog(
                                 Text(
                                     text = stringResource(R.string.reminder_time_label),
                                     style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(end = 8.dp)
                                 )
                                 OutlinedButton(
                                     onClick = {
@@ -346,7 +349,8 @@ internal fun StillReminderDialog(
                             ) {
                                 Text(
                                     text = stringResource(R.string.reminder_system_settings_button),
-                                    fontSize = 12.sp
+                                    fontSize = 12.sp,
+                                    textAlign = TextAlign.Center
                                 )
                             }
                         }
@@ -358,19 +362,11 @@ internal fun StillReminderDialog(
                     ) {
                         Text(
                             text = stringResource(R.string.reminder_system_settings_button),
-                            fontSize = 12.sp
+                            fontSize = 12.sp,
+                            textAlign = TextAlign.Center
                         )
                     }
                 }
             }
-        },
-        confirmButton = {
-            Button(
-                onClick = onDismiss,
-                shape = RoundedCornerShape(20.dp)
-            ) {
-                Text(stringResource(R.string.button_close))
-            }
-        }
-    )
+    }
 }

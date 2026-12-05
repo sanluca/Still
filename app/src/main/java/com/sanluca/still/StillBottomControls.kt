@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Button
@@ -105,6 +106,9 @@ internal fun StillBottomControls(
         contentAlignment = Alignment.BottomCenter
     ) {
         Column(
+            modifier = Modifier
+                .widthIn(max = 460.dp)
+                .fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             // I controlli inferiori rimangono sempre nel layout e vengono mostrati/nascosti tramite alpha,

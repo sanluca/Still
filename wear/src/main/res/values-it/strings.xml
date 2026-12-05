@@ -10,8 +10,9 @@
     <string name="button_resume">Riprendi</string>
     <string name="button_start">Inizia</string>
     <string name="settings_title">Impostazioni</string>
-    <string name="settings_gong_sound">Suono Gong:</string>
+    <string name="settings_gong_sound">Suono Campana</string>
     <string name="settings_gong_volume">Volume Campana:</string>
+    <string name="settings_prep_time">Preparazione:</string>
     <string name="settings_alert_mode">Modalità Avviso:</string>
     <string name="alert_mode_both">Entrambi</string>
     <string name="alert_mode_bell">Campane</string>
@@ -35,7 +36,7 @@
     <string name="tile_status_overtime">Tempo extra</string>
     <string name="tile_duration_minutes">%1$d min</string>
     <string name="tile_duration_unlimited">∞ Libera</string>
-    <string name="tile_action_start">Avvia</string>
+    <string name="tile_action_start">Inizia</string>
     <string name="tile_action_open">Apri</string>
     <string name="ongoing_status_prepare_template">Prep #timer#</string>
     <string name="ongoing_status_timer_template">Still #timer#</string>

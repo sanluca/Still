@@ -12,9 +12,10 @@ import java.time.Instant
 import java.time.ZoneOffset
 
 @OptIn(ExperimentalMindfulnessSessionApi::class)
-internal class HealthConnectManager(private val context: Context) {
+internal class HealthConnectManager(context: Context) {
 
-    private val healthConnectClient by lazy { HealthConnectClient.getOrCreate(context) }
+    private val appContext: Context = context.applicationContext ?: context
+    private val healthConnectClient by lazy { HealthConnectClient.getOrCreate(appContext) }
 
     // Richiediamo ESCLUSIVAMENTE il permesso di SCRITTURA per la meditazione
     val permissions = setOf(
@@ -23,7 +24,7 @@ internal class HealthConnectManager(private val context: Context) {
 
     // Ottiene lo stato dettagliato dell'SDK di Health Connect sul dispositivo
     fun getHealthConnectStatus(): Int {
-        return HealthConnectClient.getSdkStatus(context)
+        return HealthConnectClient.getSdkStatus(appContext)
     }
 
     // Verifica se Health Connect è pronto e disponibile sul dispositivo
@@ -55,7 +56,7 @@ internal class HealthConnectManager(private val context: Context) {
                 ),
                 mindfulnessSessionType = MindfulnessSessionRecord.MINDFULNESS_SESSION_TYPE_MEDITATION,
                 title = "Still",
-                notes = context.getString(R.string.health_session_notes)
+                notes = appContext.getString(R.string.health_session_notes)
             )
             healthConnectClient.insertRecords(listOf(record))
             true

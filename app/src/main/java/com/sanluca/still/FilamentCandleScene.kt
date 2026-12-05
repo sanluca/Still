@@ -247,7 +247,7 @@ internal object FilamentCandleMaterialCache {
 
     private fun buildSaucerMaterialPackage(): ByteArray {
         val pkg = MaterialBuilder()
-            .name("still_candle_saucer_pbr")
+            .name("still_candle_chamberstick_brass_pbr")
             .platform(MaterialBuilder.Platform.MOBILE)
             .targetApi(MaterialBuilder.TargetApi.OPENGL)
             .optimization(MaterialBuilder.Optimization.NONE)
@@ -258,7 +258,10 @@ internal object FilamentCandleMaterialCache {
             .uniformParameter(MaterialBuilder.UniformType.FLOAT3, "woodColor")
             .uniformParameter(MaterialBuilder.UniformType.FLOAT3, "rimAccent")
             .uniformParameter(MaterialBuilder.UniformType.FLOAT3, "flameColor")
+            .uniformParameter(MaterialBuilder.UniformType.FLOAT3, "flamePos")
             .uniformParameter(MaterialBuilder.UniformType.FLOAT, "litFactor")
+            .uniformParameter(MaterialBuilder.UniformType.FLOAT, "flicker")
+            .uniformParameter(MaterialBuilder.UniformType.FLOAT, "isHandle")
             .material(
                 """
                 float hash21(float2 p) {
@@ -283,29 +286,65 @@ internal object FilamentCandleMaterialCache {
                     float3 wp = getWorldPosition();
                     float2 uv = getUV0();
 
-                    // Venatura circolare tornita da ceramica/legno scuro artigianale
                     float radial = length(wp.xz);
-                    float n = noise2(wp.xz * 18.0) * 0.65 + noise2(wp.xz * 48.0) * 0.35;
-                    float latheRings = 0.5 + 0.5 * sin(radial * 54.0 + n * 4.2);
+                    float nCoarse = noise2(wp.xz * 22.0 + float2(wp.y * 14.0, 0.0));
+                    float nFine = noise2(wp.xz * 64.0 + float2(0.0, wp.y * 38.0));
+                    float grainNoise = nCoarse * 0.62 + nFine * 0.38;
 
-                    float3 baseWood = materialParams.woodColor * (0.28 + 0.22 * latheRings);
-                    float rimMask = smoothstep(0.76, 0.94, uv.x);
-                    float3 albedo = mix(baseWood, mix(baseWood, materialParams.rimAccent * 0.55, 0.45), rimMask);
+                    // Spazzolatura direzionale: tornitura circolare sulla bugia, striatura longitudinale sul manico
+                    float brushLines;
+                    float anisoSheen;
+                    if (materialParams.isHandle > 0.5) {
+                        brushLines = 0.5 + 0.5 * sin(uv.y * 220.0 + grainNoise * 3.0);
+                        anisoSheen = pow(0.5 + 0.5 * sin(uv.y * 6.28318 + 0.8), 1.8) * (0.55 + 0.45 * uv.x);
+                    } else {
+                        float latheFine = 0.5 + 0.5 * sin(radial * 190.0 + grainNoise * 3.4);
+                        float latheMicro = 0.5 + 0.5 * sin(radial * 410.0 + nFine * 4.5);
+                        brushLines = latheFine * 0.65 + latheMicro * 0.35;
+                        float theta = atan(wp.z, wp.x + 1e-5);
+                        anisoSheen = pow(0.5 + 0.5 * cos(theta * 2.0 + 0.70), 2.1);
+                    }
 
-                    // Ombra morbida di contatto sotto il piede della candela
-                    float contactShadow = smoothstep(0.18, 0.34, radial);
-                    albedo *= mix(0.42, 1.0, contactShadow);
+                    // Palette ottone spazzolato satinato classico (spazio lineare) con lieve armonia cromatica del tema
+                    float3 brassPatina = float3(0.24, 0.145, 0.045);
+                    float3 brassBody = float3(0.57, 0.38, 0.125);
+                    float3 brassBright = float3(0.79, 0.58, 0.23);
+
+                    float3 themeTint = mix(materialParams.woodColor, materialParams.rimAccent, 0.55);
+                    brassBody = mix(brassBody, brassBody * (0.82 + 0.36 * themeTint), 0.16);
+                    brassBright = mix(brassBright, mix(brassBright, themeTint, 0.20), 0.14);
+
+                    // uv.x codifica il rilievo tornito: 0.0 = incavo/patina, 0.5 = corpo spazzolato, 1.0 = bordi/creste lucide
+                    float crestMask = smoothstep(0.55, 0.98, uv.x);
+                    float creviceAO = mix(0.60, 1.0, smoothstep(0.05, 0.48, uv.x));
+
+                    float3 albedo = mix(brassPatina, brassBody, smoothstep(0.08, 0.56, uv.x));
+                    albedo = mix(albedo, brassBright, crestMask * (0.58 + 0.28 * brushLines));
+                    albedo *= (0.90 + 0.15 * brushLines + 0.11 * anisoSheen);
+                    albedo *= creviceAO;
+
+                    // Leggero scurimento naturale dentro la conca alla base del colletto porta-candela
+                    if (materialParams.isHandle < 0.5) {
+                        float troughMask = exp(-pow((radial - 0.335) * 14.0, 2.0)) * smoothstep(0.04, -0.01, wp.y);
+                        albedo *= mix(1.0, 0.72, troughMask);
+                    }
 
                     material.baseColor = float4(albedo, 1.0);
-                    material.metallic = 0.04;
-                    material.roughness = 0.32 + 0.16 * n;
-                    material.reflectance = 0.52;
-                    material.clearCoat = 0.38;
-                    material.clearCoatRoughness = 0.20 + 0.10 * n;
+                    // Metallic calibrato per PBR mobile con IBL SH: riflessi metallici veri senza incupirsi a candela spenta
+                    material.metallic = mix(0.56, 0.68, crestMask);
+                    material.roughness = clamp(0.25 + 0.13 * (1.0 - brushLines) - 0.05 * crestMask, 0.19, 0.44);
+                    material.reflectance = 0.72;
+                    material.clearCoat = 0.24;
+                    material.clearCoatRoughness = 0.25 + 0.10 * grainNoise;
 
-                    // Leggerissimo riflesso caldo diffuso sul piatto quando la candela è accesa
-                    float dishBounce = exp(-radial * 3.2) * materialParams.litFactor * 0.055;
-                    material.emissive = float4(materialParams.flameColor * dishBounce, 0.0);
+                    // Riflesso caldo morbido della fiamma sulla conca, sul bordo della boccola e sul manico + lucentezza da studio
+                    float distFlame = length(wp - materialParams.flamePos);
+                    float studioSheen = (0.022 + 0.032 * crestMask) * (0.45 + 0.55 * anisoSheen) * creviceAO;
+                    float flameCatch = exp(-distFlame * 2.55) * (0.48 + 0.52 * crestMask) * (0.65 + 0.35 * anisoSheen)
+                        * materialParams.litFactor * materialParams.flicker;
+                    float3 emissiveCol = brassBright * studioSheen
+                        + mix(brassBright, materialParams.flameColor, 0.55) * flameCatch * 0.24;
+                    material.emissive = float4(emissiveCol, 0.0);
                 }
                 """.trimIndent()
             )
@@ -819,26 +858,185 @@ private object FilamentCandleMeshBuilder {
     }
 
     /**
-     * 1. Piattino porta-candela tornito 3D in ceramica/legno scuro con conca e bordo arrotondato.
+     * 1. Bugia classica da camera in ottone spazzolato: base tornita con piedino, bacinella concava
+     * con bordo arrotolato e boccola centrale bassa e svasata che abbraccia la base della candela.
      */
     fun createSaucer(engine: Engine): CandleMeshData {
-        // Profilo dal centro inferiore -> bordo esterno -> labbro superiore -> interno piatto verso il centro
+        // Profilo continuo CCW dal centro inferiore -> piedino -> bacinella -> bordo -> conca -> boccola -> fondo candela
         val profileR = floatArrayOf(
-            0.001f, 0.24f, 0.36f, 0.45f, 0.495f, 0.515f, 0.505f, 0.475f, 0.42f, 0.33f, 0.20f, 0.001f
+            0.001f, 0.280f, 0.315f, 0.350f, 0.365f,
+            0.425f, 0.468f, 0.492f, 0.506f, 0.502f, 0.486f, 0.470f,
+            0.445f, 0.400f, 0.345f,
+            0.320f, 0.314f, 0.300f, 0.290f, 0.286f,
+            0.296f, 0.304f, 0.296f, 0.280f, 0.270f, 0.268f, 0.001f
         )
         val profileY = floatArrayOf(
-            -0.068f, -0.068f, -0.056f, -0.025f, 0.012f, 0.042f, 0.056f, 0.054f, 0.024f, 0.004f, -0.002f, -0.002f
+            -0.070f, -0.070f, -0.076f, -0.076f, -0.064f,
+            -0.044f, -0.012f, 0.028f, 0.050f, 0.062f, 0.064f, 0.052f,
+            0.022f, 0.000f, -0.006f,
+            -0.002f, 0.010f, 0.018f, 0.026f, 0.050f,
+            0.066f, 0.076f, 0.082f, 0.080f, 0.068f, -0.002f, -0.002f
         )
+        // uv.x codifica patina/incavo (0.0..0.3) vs corpo spazzolato (0.5) vs creste tornite lucide (0.85..1.0)
         val profileU = floatArrayOf(
-            0.0f, 0.45f, 0.70f, 0.88f, 0.96f, 1.0f, 0.94f, 0.85f, 0.72f, 0.52f, 0.30f, 0.0f
+            0.05f, 0.12f, 0.28f, 0.52f, 0.34f,
+            0.52f, 0.62f, 0.78f, 0.94f, 1.00f, 0.96f, 0.72f,
+            0.46f, 0.30f, 0.18f,
+            0.24f, 0.86f, 0.36f, 0.50f, 0.62f,
+            0.84f, 0.98f, 1.00f, 0.88f, 0.34f, 0.10f, 0.05f
         )
         return createLatheMesh(
             engine = engine,
-            radialSegments = 56,
+            radialSegments = 64,
             profileR = profileR,
             profileY = profileY,
             profileU = profileU
         )
+    }
+
+    /**
+     * 1b. Manico laterale ad anello con poggia-pollice a voluta della bugia in ottone spazzolato.
+     * Costruito tramite due nastri/tubi ellittici estrusi lungo spline fluide nel piano XY.
+     */
+    fun createChamberstickHandle(engine: Engine): CandleMeshData {
+        data class SpinePt(val x: Float, val y: Float, val rx: Float, val rz: Float, val sheen: Float)
+
+        fun evalCatmullRom(pts: List<SpinePt>, tGlobal: Float): SpinePt {
+            val n = pts.size - 1
+            val scaled = (tGlobal * n).coerceIn(0f, n.toFloat())
+            val seg = scaled.toInt().coerceAtMost(n - 1)
+            val t = scaled - seg
+            val p0 = pts[(seg - 1).coerceAtLeast(0)]
+            val p1 = pts[seg]
+            val p2 = pts[(seg + 1).coerceAtMost(n)]
+            val p3 = pts[(seg + 2).coerceAtMost(n)]
+            val t2 = t * t
+            val t3 = t2 * t
+            fun cr(v0: Float, v1: Float, v2: Float, v3: Float): Float =
+                0.5f * (
+                    (2f * v1) +
+                        (-v0 + v2) * t +
+                        (2f * v0 - 5f * v1 + 4f * v2 - v3) * t2 +
+                        (-v0 + 3f * v1 - 3f * v2 + v3) * t3
+                    )
+            return SpinePt(
+                x = cr(p0.x, p1.x, p2.x, p3.x),
+                y = cr(p0.y, p1.y, p2.y, p3.y),
+                rx = cr(p0.rx, p1.rx, p2.rx, p3.rx).coerceAtLeast(0.002f),
+                rz = cr(p0.rz, p1.rz, p2.rz, p3.rz).coerceAtLeast(0.002f),
+                sheen = cr(p0.sheen, p1.sheen, p2.sheen, p3.sheen).coerceIn(0f, 1f)
+            )
+        }
+
+        // Anello porta-dito ancorato tra la parete inferiore della bacinella e il bordo superiore
+        val ringControl = listOf(
+            SpinePt(0.455f, -0.014f, 0.016f, 0.028f, 0.45f),
+            SpinePt(0.526f, -0.036f, 0.015f, 0.026f, 0.65f),
+            SpinePt(0.616f, -0.026f, 0.014f, 0.024f, 0.80f),
+            SpinePt(0.660f, 0.028f, 0.014f, 0.024f, 0.94f),
+            SpinePt(0.634f, 0.092f, 0.014f, 0.025f, 0.96f),
+            SpinePt(0.562f, 0.114f, 0.015f, 0.028f, 0.92f),
+            SpinePt(0.506f, 0.086f, 0.015f, 0.030f, 0.78f),
+            SpinePt(0.486f, 0.052f, 0.016f, 0.030f, 0.55f)
+        )
+
+        // Poggia-pollice classico a piccola voluta sopra l'innesto del bordo
+        val thumbControl = listOf(
+            SpinePt(0.492f, 0.054f, 0.012f, 0.030f, 0.55f),
+            SpinePt(0.514f, 0.096f, 0.011f, 0.033f, 0.82f),
+            SpinePt(0.538f, 0.130f, 0.010f, 0.036f, 0.98f),
+            SpinePt(0.522f, 0.145f, 0.008f, 0.028f, 1.00f),
+            SpinePt(0.506f, 0.140f, 0.004f, 0.014f, 0.90f)
+        )
+
+        val radialSegs = 16
+        val cols = radialSegs + 1
+        val ringSteps = 36
+        val thumbSteps = 16
+
+        val posList = ArrayList<Float>((ringSteps + thumbSteps + 4) * cols * 3)
+        val uvList = ArrayList<Float>((ringSteps + thumbSteps + 4) * cols * 2)
+        val idxList = ArrayList<Short>((ringSteps + thumbSteps) * radialSegs * 6)
+
+        fun appendSweptRibbon(control: List<SpinePt>, steps: Int, closeEndTip: Boolean) {
+            val baseVertexOffset = posList.size / 3
+            val samples = (0..steps).map { s -> evalCatmullRom(control, s.toFloat() / steps) }
+
+            for (s in 0..steps) {
+                val cur = samples[s]
+                val prev = samples[(s - 1).coerceAtLeast(0)]
+                val next = samples[(s + 1).coerceAtMost(steps)]
+                val tx = next.x - prev.x
+                val ty = next.y - prev.y
+                val tLen = hypot(tx, ty).coerceAtLeast(1e-5f)
+                // Normale nel piano XY: T x (0, 0, 1) = (ty, -tx, 0)
+                val nx = ty / tLen
+                val ny = -tx / tLen
+
+                val vFrac = s.toFloat() / steps
+                val tipShrink = if (closeEndTip && s == steps) 0.12f else 1.0f
+
+                for (c in 0..radialSegs) {
+                    val phi = (c.toFloat() / radialSegs) * (2.0 * PI).toFloat()
+                    val cosP = cos(phi)
+                    val sinP = sin(phi)
+                    val px = cur.x + nx * (cur.rx * tipShrink * cosP)
+                    val py = cur.y + ny * (cur.rx * tipShrink * cosP)
+                    val pz = cur.rz * tipShrink * sinP
+
+                    posList.add(px)
+                    posList.add(py)
+                    posList.add(pz)
+
+                    // Crea lieve brillantezza sugli spigoli esterni del nastro di ottone
+                    val rimU = (cur.sheen * (0.68f + 0.32f * abs(cosP))).coerceIn(0.15f, 1.0f)
+                    uvList.add(rimU)
+                    uvList.add(vFrac)
+                }
+            }
+
+            for (s in 0 until steps) {
+                for (c in 0 until radialSegs) {
+                    val a = baseVertexOffset + s * cols + c
+                    val b = a + 1
+                    val d = baseVertexOffset + (s + 1) * cols + c
+                    val e = d + 1
+                    idxList.add(a.toShort())
+                    idxList.add(d.toShort())
+                    idxList.add(b.toShort())
+                    idxList.add(b.toShort())
+                    idxList.add(d.toShort())
+                    idxList.add(e.toShort())
+                }
+            }
+        }
+
+        appendSweptRibbon(ringControl, ringSteps, closeEndTip = false)
+        appendSweptRibbon(thumbControl, thumbSteps, closeEndTip = true)
+
+        val positions = posList.toFloatArray()
+        val uvs = uvList.toFloatArray()
+        val indices = idxList.toShortArray()
+        val normals = FloatArray(positions.size)
+        accumulateSmoothNormals(positions, indices, normals)
+
+        // Salda le normali lungo la cucitura c = 0 e c = radialSegs
+        val totalRings = (ringSteps + 1) + (thumbSteps + 1)
+        for (r in 0 until totalRings) {
+            val i0 = (r * cols) * 3
+            val i1 = (r * cols + radialSegs) * 3
+            val sx = normals[i0] + normals[i1]
+            val sy = normals[i0 + 1] + normals[i1 + 1]
+            val sz = normals[i0 + 2] + normals[i1 + 2]
+            normals[i0] = sx
+            normals[i0 + 1] = sy
+            normals[i0 + 2] = sz
+            normals[i1] = sx
+            normals[i1 + 1] = sy
+            normals[i1 + 2] = sz
+        }
+
+        return createBuffers(engine, positions, normals, uvs, indices)
     }
 
     /**
@@ -999,12 +1197,12 @@ private object FilamentCandleMeshBuilder {
     }
 
     /**
-     * 5. Anello organico di cera fusa raccolta alla base della candela sul piattino.
+     * 5. Anello organico di cera fusa raccolta nella conca della bugia attorno alla base della boccola.
      * Profilo dall'esterno verso l'interno per normali CCW rivolte verso l'alto (+Y).
      */
     fun createWaxFootPuddle(engine: Engine): CandleMeshData {
-        val profileR = floatArrayOf(0.37f, 0.35f, 0.31f, 0.27f, 0.24f)
-        val profileY = floatArrayOf(0.0f, 0.007f, 0.018f, 0.028f, 0.034f)
+        val profileR = floatArrayOf(0.405f, 0.382f, 0.354f, 0.328f, 0.304f)
+        val profileY = floatArrayOf(-0.003f, 0.004f, 0.012f, 0.018f, 0.016f)
         val profileU = floatArrayOf(1.0f, 1.0f, 1.0f, 1.0f, 1.0f)
         return createLatheMesh(
             engine = engine,
@@ -1014,7 +1212,7 @@ private object FilamentCandleMeshBuilder {
             profileU = profileU,
             radiusModulation = { theta, ringIdx ->
                 val outerW = 1f - ringIdx.toFloat() / (profileR.size - 1)
-                (0.026f * sin(theta * 3f + 0.4f) + 0.016f * cos(theta * 5f - 0.9f)) * outerW
+                (0.022f * sin(theta * 3f + 0.4f) + 0.014f * cos(theta * 5f - 0.9f)) * outerW
             }
         )
     }
@@ -1227,6 +1425,7 @@ internal class FilamentCandleController(
     private val waxCrownInstance: MaterialInstance
     private val waxDripInstance: MaterialInstance
     private val saucerInstance: MaterialInstance
+    private val handleInstance: MaterialInstance
     private val wickInstance: MaterialInstance
     private val flameInstance: MaterialInstance
     private val smokeInstance: MaterialInstance
@@ -1236,6 +1435,7 @@ internal class FilamentCandleController(
 
     // Entità della scena
     @Entity private val saucerEntity: Int
+    @Entity private val handleEntity: Int
     @Entity private val waxShaftEntity: Int
     @Entity private val waxCrownEntity: Int
     @Entity private val waxFootEntity: Int
@@ -1305,9 +1505,13 @@ internal class FilamentCandleController(
         waxCrownInstance = waxMaterial.createInstance()
         waxDripInstance = waxMaterial.createInstance()
         saucerInstance = saucerMaterial.createInstance()
+        handleInstance = saucerMaterial.createInstance()
         wickInstance = wickMaterial.createInstance()
         flameInstance = flameMaterial.createInstance()
         smokeInstance = smokeMaterial.createInstance()
+
+        saucerInstance.setParameter("isHandle", 0.0f)
+        handleInstance.setParameter("isHandle", 1.0f)
 
         // Parametri fissi per distinguere fusto (0), pozzetto liquido (1) e colature/gocce lucide (2)
         waxShaftInstance.setParameter("baseColor", 0.86f, 0.77f, 0.60f, 1.0f)
@@ -1324,6 +1528,7 @@ internal class FilamentCandleController(
 
         // Costruisce le mesh 3D procedurali
         val saucerMesh = FilamentCandleMeshBuilder.createSaucer(engine).also { allMeshes.add(it) }
+        val handleMesh = FilamentCandleMeshBuilder.createChamberstickHandle(engine).also { allMeshes.add(it) }
         val waxShaftMesh = FilamentCandleMeshBuilder.createWaxShaft(engine).also { allMeshes.add(it) }
         val waxCrownMesh = FilamentCandleMeshBuilder.createSculptedWaxCrown(engine).also { allMeshes.add(it) }
         val waxDripMesh = FilamentCandleMeshBuilder.createWaxDrip(engine).also { allMeshes.add(it) }
@@ -1344,7 +1549,8 @@ internal class FilamentCandleController(
         ).also { allMeshes.add(it) }
 
         // Registra i renderable nella scena
-        saucerEntity = buildRenderable(saucerMesh, saucerInstance, castShadows = false, receiveShadows = true, priority = 4)
+        saucerEntity = buildRenderable(saucerMesh, saucerInstance, castShadows = true, receiveShadows = true, priority = 4)
+        handleEntity = buildRenderable(handleMesh, handleInstance, castShadows = true, receiveShadows = true, priority = 4)
         waxShaftEntity = buildRenderable(waxShaftMesh, waxShaftInstance, castShadows = true, receiveShadows = true, priority = 4)
         waxCrownEntity = buildRenderable(waxCrownMesh, waxCrownInstance, castShadows = true, receiveShadows = true, priority = 4)
         waxFootEntity = buildRenderable(waxFootMesh, waxDripInstance, castShadows = false, receiveShadows = true, priority = 4)
@@ -1375,6 +1581,7 @@ internal class FilamentCandleController(
         }
 
         scene.addEntity(saucerEntity)
+        scene.addEntity(handleEntity)
         scene.addEntity(waxShaftEntity)
         scene.addEntity(waxCrownEntity)
         scene.addEntity(waxFootEntity)
@@ -1428,9 +1635,13 @@ internal class FilamentCandleController(
             .build(engine)
             .also { scene.indirectLight = it }
 
-        // Posiziona il piattino fisso sull'origine
+        // Posiziona la bugia sull'origine e orienta il manico di 14° in prospettiva 3/4 destra
         Matrix.setIdentityM(tempMatrix, 0)
         setEntityTransform(saucerEntity, tempMatrix)
+
+        Matrix.setIdentityM(tempMatrix, 0)
+        Matrix.rotateM(tempMatrix, 0, 14f, 0f, 1f, 0f)
+        setEntityTransform(handleEntity, tempMatrix)
 
         // Collega UiHelper al TextureView in modalità trasparente (setOpaque(false) PRIMA di attachTo!)
         displayHelper = DisplayHelper(context)
@@ -1520,16 +1731,16 @@ internal class FilamentCandleController(
 
     private fun updateCameraProjection(width: Int, height: Int) {
         val aspect = width.toDouble() / height.toDouble().coerceAtLeast(1.0)
-        // Inquadratura macro con margine superiore generoso: a candela piena (100%) la punta della fiamma e il fumo non vengono mai tagliati
-        val verticalFov = if (aspect < 0.72) {
-            (36.0 * (0.72 / aspect)).coerceAtMost(46.0)
+        // Inquadratura macro con margine superiore e laterale generoso: fiamma, fumo e manico della bugia non vengono mai tagliati
+        val verticalFov = if (aspect < 0.78) {
+            (37.0 * (0.78 / aspect)).coerceAtMost(48.0)
         } else {
-            36.0
+            37.0
         }
         camera.setProjection(verticalFov, aspect, 0.1, 12.0, Camera.Fov.VERTICAL)
         camera.lookAt(
-            0.0, 0.92, 2.75,
-            0.0, 0.62, 0.0,
+            0.0, 0.92, 2.90,
+            0.0, 0.60, 0.0,
             0.0, 1.0, 0.0
         )
     }
@@ -1595,7 +1806,7 @@ internal class FilamentCandleController(
 
                 val birthTopY = maxTopY - (maxTopY - minTopY) * spec.threshold
                 val dripTopY = minOf(birthTopY, candleTopY - 0.004f)
-                val dripBottomY = (birthTopY - birthTopY * spec.reach * growth).coerceAtLeast(0.006f)
+                val dripBottomY = (birthTopY - birthTopY * spec.reach * growth).coerceAtLeast(0.056f)
                 val dripLen = (dripTopY - dripBottomY).coerceAtLeast(0f)
 
                 Matrix.setIdentityM(tempMatrix, 0)
@@ -1614,20 +1825,20 @@ internal class FilamentCandleController(
                 setEntityTransform(dripEntities[i], tempMatrix)
             }
 
-            // 4. Piede di cera fusa sul piattino man mano che le colature arrivano a terra
+            // 4. Piede di cera fusa nella conca della bugia attorno alla boccola man mano che la candela brucia
             val footFrac = if (groundedCount > 0) (groundedSum / groundedCount).coerceIn(0f, 1f) else 0f
             Matrix.setIdentityM(tempMatrix, 0)
             if (footFrac > 0.01f) {
-                val xzScale = 0.74f + 0.34f * footFrac
+                val xzScale = 0.92f + 0.12f * footFrac
                 val yScale = 0.30f + 0.85f * footFrac
-                Matrix.translateM(tempMatrix, 0, 0f, 0.004f, 0f)
+                Matrix.translateM(tempMatrix, 0, 0f, 0.001f, 0f)
                 Matrix.scaleM(tempMatrix, 0, xzScale, yScale, xzScale)
             } else {
                 Matrix.scaleM(tempMatrix, 0, 0f, 0f, 0f)
             }
             setEntityTransform(waxFootEntity, tempMatrix)
 
-            // 4b. Gocce di cera cadute sul piattino
+            // 4b. Gocce di cera cadute nella bacinella della bugia
             for (i in waxSpeckSpecs.indices) {
                 val speck = waxSpeckSpecs[i]
                 val sRaw = ((burnProgress - speck.threshold) / 0.14f).coerceIn(0f, 1f)
@@ -1635,8 +1846,12 @@ internal class FilamentCandleController(
                 Matrix.setIdentityM(tempMatrix, 0)
                 if (sGrow > 0.02f) {
                     val distFromCenter = hypot(speck.x, speck.z)
-                    // Segue la curvatura interna del piattino
-                    val dishY = if (distFromCenter > 0.33f) 0.008f + (distFromCenter - 0.33f) * 0.16f else 0.004f
+                    // Segue esattamente la curvatura interna della bacinella in ottone
+                    val dishY = when {
+                        distFromCenter <= 0.345f -> -0.005f
+                        distFromCenter <= 0.400f -> -0.005f + ((distFromCenter - 0.345f) / 0.055f) * 0.006f
+                        else -> 0.001f + ((distFromCenter - 0.400f) / 0.045f) * 0.021f
+                    }
                     val rScale = speck.radius * sGrow
                     Matrix.translateM(tempMatrix, 0, speck.x, dishY, speck.z)
                     Matrix.scaleM(tempMatrix, 0, rScale, rScale * 0.72f, rScale)
@@ -1705,20 +1920,26 @@ internal class FilamentCandleController(
         waxDripInstance.setParameter("flicker", flicker)
         waxDripInstance.setParameter("topY", candleTopY)
 
-        saucerInstance.setParameter(
-            "woodColor",
-            srgbToLinear(state.woodColor.red),
-            srgbToLinear(state.woodColor.green),
-            srgbToLinear(state.woodColor.blue)
-        )
-        saucerInstance.setParameter(
-            "rimAccent",
-            srgbToLinear(state.glassAccentColor.red),
-            srgbToLinear(state.glassAccentColor.green),
-            srgbToLinear(state.glassAccentColor.blue)
-        )
+        val woodR = srgbToLinear(state.woodColor.red)
+        val woodG = srgbToLinear(state.woodColor.green)
+        val woodB = srgbToLinear(state.woodColor.blue)
+        val accentR = srgbToLinear(state.glassAccentColor.red)
+        val accentG = srgbToLinear(state.glassAccentColor.green)
+        val accentB = srgbToLinear(state.glassAccentColor.blue)
+
+        saucerInstance.setParameter("woodColor", woodR, woodG, woodB)
+        saucerInstance.setParameter("rimAccent", accentR, accentG, accentB)
         saucerInstance.setParameter("flameColor", flameLightR, flameLightG, flameLightB)
+        saucerInstance.setParameter("flamePos", flamePosX, flamePosY, flamePosZ)
         saucerInstance.setParameter("litFactor", lit)
+        saucerInstance.setParameter("flicker", flicker)
+
+        handleInstance.setParameter("woodColor", woodR, woodG, woodB)
+        handleInstance.setParameter("rimAccent", accentR, accentG, accentB)
+        handleInstance.setParameter("flameColor", flameLightR, flameLightG, flameLightB)
+        handleInstance.setParameter("flamePos", flamePosX, flamePosY, flamePosZ)
+        handleInstance.setParameter("litFactor", lit)
+        handleInstance.setParameter("flicker", flicker)
 
         val emberNorm = if (smokeT in 0.002f..0.48f) {
             val e = (1f - smokeT / 0.48f).coerceIn(0f, 1f)
@@ -1777,6 +1998,7 @@ internal class FilamentCandleController(
 
         val entities = mutableListOf(
             saucerEntity,
+            handleEntity,
             waxShaftEntity,
             waxCrownEntity,
             waxFootEntity,
@@ -1808,6 +2030,7 @@ internal class FilamentCandleController(
         engine.destroyMaterialInstance(waxCrownInstance)
         engine.destroyMaterialInstance(waxDripInstance)
         engine.destroyMaterialInstance(saucerInstance)
+        engine.destroyMaterialInstance(handleInstance)
         engine.destroyMaterialInstance(wickInstance)
         engine.destroyMaterialInstance(flameInstance)
         engine.destroyMaterialInstance(smokeInstance)

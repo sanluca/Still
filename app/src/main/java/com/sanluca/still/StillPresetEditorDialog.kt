@@ -28,8 +28,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -39,7 +39,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -52,6 +51,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -167,35 +167,91 @@ internal fun StillPresetEditorDialog(
     val selectedAmbientSoundscape = ambientSoundId?.let { AmbientSoundscape.fromId(it) }
     val globalChipLabel = stringResource(R.string.preset_option_global)
 
-    AlertDialog(
+    StillAdaptiveDialog(
+        title = stringResource(
+            if (initialPreset == null) R.string.dialog_preset_new_title
+            else R.string.dialog_preset_edit_title
+        ),
         onDismissRequest = {
             audioPreview.stopAll()
             onDismiss()
         },
-        containerColor = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(24.dp),
-        title = {
-            Text(
-                text = stringResource(
-                    if (initialPreset == null) R.string.dialog_preset_new_title
-                    else R.string.dialog_preset_edit_title
-                ),
-                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Medium),
-                color = MaterialTheme.colorScheme.primary
-            )
-        },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+        maxDialogWidth = 560.dp,
+        actions = {
+            OutlinedButton(
+                onClick = {
+                    audioPreview.stopAll()
+                    onDismiss()
+                },
+                shape = RoundedCornerShape(20.dp)
             ) {
-                // 1. NOME E AZIONI RAPIDE
-                PresetEditorIdentityCard(
-                    name = name,
-                    onNameChange = { name = it },
-                    onUseCurrentSettings = {
+                Text(stringResource(R.string.button_cancel))
+            }
+            Button(
+                onClick = {
+                    val trimmedName = name.trim()
+                    if (trimmedName.isEmpty()) return@Button
+                    val finalDuration = when {
+                        durationSeconds == null -> null
+                        durationSeconds == -1 -> -1
+                        else -> (durationMinutesInput.toIntOrNull()?.coerceIn(1, 999)
+                            ?: ((durationSeconds ?: 600) / 60).coerceAtLeast(1)) * 60
+                    }
+                    val finalPrep = prepSeconds?.let {
+                        prepInput.toIntOrNull()?.coerceIn(0, 999) ?: it.coerceIn(0, 999)
+                    }
+                    val finalInterval = when {
+                        intervalMins == null -> null
+                        intervalMins == 0 -> 0
+                        else -> intervalInput.toIntOrNull()?.coerceIn(1, 999)
+                            ?: (intervalMins ?: 5).coerceIn(1, 999)
+                    }
+                    val finalIntervalBell = if (finalInterval == 0) null else intervalGongFreqHz
+                    val isCustomSound = ambientSoundId == AmbientSoundscape.CUSTOM.id
+                    val finalAmbientVolume = if (ambientSoundId == AmbientSoundscape.OFF.id) null else ambientVolumePercent
+
+                    audioPreview.stopAll()
+
+                    onSave(
+                        MeditationPreset(
+                            id = initialPreset?.id ?: UUID.randomUUID().toString(),
+                            name = trimmedName,
+                            durationSeconds = finalDuration,
+                            prepSeconds = finalPrep,
+                            gongFreqHz = gongFreqHz,
+                            gongVolumePercent = gongVolumePercent,
+                            alertMode = alertMode,
+                            intervalMins = finalInterval,
+                            intervalGongFreqHz = finalIntervalBell,
+                            ambientSoundId = ambientSoundId,
+                            ambientVolumePercent = finalAmbientVolume,
+                            customAmbientUri = if (isCustomSound) customAmbientUri else null,
+                            customAmbientName = if (isCustomSound) customAmbientName else null,
+                            timerStyle = timerStyle,
+                            colorPaletteId = colorPaletteId,
+                            autoDndEnabled = autoDndEnabled
+                        )
+                    )
+                },
+                enabled = name.trim().isNotEmpty(),
+                shape = RoundedCornerShape(20.dp)
+            ) {
+                Text(stringResource(R.string.preset_button_save))
+            }
+        }
+    ) { useStackedRowLayout ->
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            // 1. NOME E AZIONI RAPIDE
+            PresetEditorIdentityCard(
+                name = name,
+                onNameChange = { name = it },
+                useStackedRowLayout = useStackedRowLayout,
+                onUseCurrentSettings = {
                         durationSeconds = currentGlobalSnapshot.durationSeconds
                         durationMinutesInput = currentGlobalSnapshot.durationSeconds
                             ?.takeIf { it > 0 }
@@ -282,6 +338,7 @@ internal fun StillPresetEditorDialog(
                 // 4. SOTTOFONDO SONORO E VOLUME
                 PresetEditorAmbientCard(
                     globalChipLabel = globalChipLabel,
+                    useStackedRowLayout = useStackedRowLayout,
                     ambientSoundId = ambientSoundId,
                     selectedAmbientSoundscape = selectedAmbientSoundscape,
                     onSelectGlobalAmbient = {
@@ -363,80 +420,23 @@ internal fun StillPresetEditorDialog(
                     autoDndEnabled = autoDndEnabled,
                     onAutoDndChange = { autoDndEnabled = it }
                 )
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    val trimmedName = name.trim()
-                    if (trimmedName.isEmpty()) return@Button
-                    val finalDuration = when {
-                        durationSeconds == null -> null
-                        durationSeconds == -1 -> -1
-                        else -> (durationMinutesInput.toIntOrNull()?.coerceIn(1, 999)
-                            ?: ((durationSeconds ?: 600) / 60).coerceAtLeast(1)) * 60
-                    }
-                    val finalPrep = prepSeconds?.let {
-                        prepInput.toIntOrNull()?.coerceIn(0, 999) ?: it.coerceIn(0, 999)
-                    }
-                    val finalInterval = when {
-                        intervalMins == null -> null
-                        intervalMins == 0 -> 0
-                        else -> intervalInput.toIntOrNull()?.coerceIn(1, 999)
-                            ?: (intervalMins ?: 5).coerceIn(1, 999)
-                    }
-                    val finalIntervalBell = if (finalInterval == 0) null else intervalGongFreqHz
-                    val isCustomSound = ambientSoundId == AmbientSoundscape.CUSTOM.id
-                    val finalAmbientVolume = if (ambientSoundId == AmbientSoundscape.OFF.id) null else ambientVolumePercent
-
-                    audioPreview.stopAll()
-
-                    onSave(
-                        MeditationPreset(
-                            id = initialPreset?.id ?: UUID.randomUUID().toString(),
-                            name = trimmedName,
-                            durationSeconds = finalDuration,
-                            prepSeconds = finalPrep,
-                            gongFreqHz = gongFreqHz,
-                            gongVolumePercent = gongVolumePercent,
-                            alertMode = alertMode,
-                            intervalMins = finalInterval,
-                            intervalGongFreqHz = finalIntervalBell,
-                            ambientSoundId = ambientSoundId,
-                            ambientVolumePercent = finalAmbientVolume,
-                            customAmbientUri = if (isCustomSound) customAmbientUri else null,
-                            customAmbientName = if (isCustomSound) customAmbientName else null,
-                            timerStyle = timerStyle,
-                            colorPaletteId = colorPaletteId,
-                            autoDndEnabled = autoDndEnabled
-                        )
-                    )
-                },
-                enabled = name.trim().isNotEmpty()
-            ) {
-                Text(stringResource(R.string.preset_button_save))
-            }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = {
-                    audioPreview.stopAll()
-                    onDismiss()
-                }
-            ) {
-                Text(stringResource(R.string.button_cancel))
-            }
         }
-    )
+    }
 }
 
 @Composable
 private fun PresetEditorIdentityCard(
     name: String,
     onNameChange: (String) -> Unit,
+    useStackedRowLayout: Boolean,
     onUseCurrentSettings: () -> Unit,
     onResetAllGlobal: () -> Unit
 ) {
+    val quickActionAutoSize = TextAutoSize.StepBased(
+        minFontSize = 9.sp,
+        maxFontSize = 12.sp,
+        stepSize = 0.5.sp
+    )
     Card(
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
@@ -456,35 +456,69 @@ private fun PresetEditorIdentityCard(
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth()
             )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedButton(
-                    onClick = onUseCurrentSettings,
-                    shape = RoundedCornerShape(12.dp),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                    modifier = Modifier.weight(1f)
+            if (useStackedRowLayout) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Text(
-                        text = stringResource(R.string.preset_button_use_current),
-                        fontSize = 12.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    OutlinedButton(
+                        onClick = onUseCurrentSettings,
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = stringResource(R.string.preset_button_use_current),
+                            fontSize = 12.sp,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = onResetAllGlobal,
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = stringResource(R.string.preset_button_all_global),
+                            fontSize = 12.sp,
+                            textAlign = TextAlign.Center
+                        )
+                    }
                 }
-                OutlinedButton(
-                    onClick = onResetAllGlobal,
-                    shape = RoundedCornerShape(12.dp),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                    modifier = Modifier.weight(1f)
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(
-                        text = stringResource(R.string.preset_button_all_global),
-                        fontSize = 12.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    OutlinedButton(
+                        onClick = onUseCurrentSettings,
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.preset_button_use_current),
+                            autoSize = quickActionAutoSize,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = onResetAllGlobal,
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.preset_button_all_global),
+                            autoSize = quickActionAutoSize,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
         }
@@ -832,7 +866,7 @@ private fun PresetEditorBellCard(
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold,
                         color = if (isSoundEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
-                        modifier = Modifier.padding(horizontal = 24.dp)
+                        modifier = Modifier.padding(horizontal = 16.dp)
                     )
                     OutlinedButton(
                         onClick = {
@@ -892,6 +926,7 @@ private fun PresetEditorBellCard(
 @Composable
 private fun PresetEditorAmbientCard(
     globalChipLabel: String,
+    useStackedRowLayout: Boolean,
     ambientSoundId: String?,
     selectedAmbientSoundscape: AmbientSoundscape?,
     onSelectGlobalAmbient: () -> Unit,
@@ -941,45 +976,77 @@ private fun PresetEditorAmbientCard(
 
             if (selectedAmbientSoundscape == AmbientSoundscape.CUSTOM) {
                 Spacer(modifier = Modifier.height(6.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    val fileLabel = when {
-                        customAmbientUri.isNullOrBlank() -> stringResource(R.string.settings_custom_audio_choose)
-                        !customAudioAvailable -> stringResource(R.string.settings_custom_audio_missing)
-                        else -> customAmbientName ?: stringResource(R.string.ambient_sound_custom)
-                    }
-                    Text(
-                        text = fileLabel,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (!customAmbientUri.isNullOrBlank() && !customAudioAvailable) {
-                            MaterialTheme.colorScheme.error
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(end = 8.dp)
-                    )
-                    OutlinedButton(
-                        onClick = onPickCustomAudio,
-                        shape = RoundedCornerShape(14.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                        modifier = Modifier.heightIn(min = 38.dp)
+                val fileLabel = when {
+                    customAmbientUri.isNullOrBlank() -> stringResource(R.string.settings_custom_audio_choose)
+                    !customAudioAvailable -> stringResource(R.string.settings_custom_audio_missing)
+                    else -> customAmbientName ?: stringResource(R.string.ambient_sound_custom)
+                }
+                val fileLabelColor = if (!customAmbientUri.isNullOrBlank() && !customAudioAvailable) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                }
+                val pickButtonLabel = stringResource(
+                    if (customAmbientUri.isNullOrBlank()) R.string.settings_custom_audio_choose
+                    else R.string.settings_custom_audio_change
+                )
+                if (useStackedRowLayout) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text(
-                            text = stringResource(
-                                if (customAmbientUri.isNullOrBlank()) R.string.settings_custom_audio_choose
-                                else R.string.settings_custom_audio_change
-                            ),
-                            fontSize = 12.sp,
-                            maxLines = 1,
+                            text = fileLabel,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = fileLabelColor,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
+                        OutlinedButton(
+                            onClick = onPickCustomAudio,
+                            shape = RoundedCornerShape(14.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 38.dp)
+                        ) {
+                            Text(
+                                text = pickButtonLabel,
+                                fontSize = 12.sp,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = fileLabel,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = fileLabelColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 8.dp)
+                        )
+                        OutlinedButton(
+                            onClick = onPickCustomAudio,
+                            shape = RoundedCornerShape(14.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            modifier = Modifier.heightIn(min = 38.dp)
+                        ) {
+                            Text(
+                                text = pickButtonLabel,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
             }
@@ -1037,7 +1104,7 @@ private fun PresetEditorAmbientCard(
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(horizontal = 24.dp)
+                            modifier = Modifier.padding(horizontal = 16.dp)
                         )
                         OutlinedButton(
                             onClick = {

@@ -198,7 +198,7 @@
     <string name="guide_section_privacy_title">Privacidad en resumen</string>
     <string name="guide_section_privacy_body">Sin cuenta, sin anuncios y sin servidores externos. La app no requiere acceso a Internet: tus preferencias, historial y sesiones se guardan solo localmente en tu teléfono y reloj.</string>
     <string name="whats_new_dialog_title">Novedades de Still v%1$s</string>
-    <string name="whats_new_item_1">• Nuevo motor gráfico 3D PBR Google Filament en los 4 estilos del temporizador (Esencial, Rueda Zen, Reloj de arena y Vela).</string>
-    <string name="whats_new_item_2">• Ajustes rediseñados en 4 pestañas adaptables (Campanas, Ambiente, Estilo y Sistema) para teléfonos y tablets.</string>
-    <string name="whats_new_item_3">• Diseños optimizados para pantallas compactas, fuentes grandes y calendario de estadísticas.</string>
+    <string name="whats_new_item_1">• Nuevo motor gráfico 3D PBR Google Filament en los 4 estilos del temporizador, incluida la Vela con portavelas de latón cepillado.</string>
+    <string name="whats_new_item_2">• Ajustes rediseñados en 4 pestañas adaptables (Campanas, Ambiente, Estilo y Sistema) y diálogos unificados para pantallas compactas, fuentes grandes y tablets.</string>
+    <string name="whats_new_item_3">• Soporte completo en 5 idiomas (EN, IT, ES, FR, DE) y mejoras en Ambient Mode, Tile y temas estacionales en Wear OS.</string>
 </resources>

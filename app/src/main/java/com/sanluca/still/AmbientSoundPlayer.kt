@@ -640,6 +640,7 @@ internal class AmbientSoundPlayer(
                 val focusResult = audioManager.requestAudioFocus(request)
                 focusRequested = true
                 if (focusResult != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+                    stopRequestedBySystem.set(true)
                     return@launch
                 }
             }
@@ -789,6 +790,13 @@ internal class AmbientSoundPlayer(
         } catch (_: Exception) {
             // Gestione sicura in caso di indisponibilita temporanea del mixer audio
         } finally {
+            synchronized(controlLock) {
+                if (streamJob === coroutineContext[Job] && stopRequestedBySystem.get()) {
+                    activeSoundscape = AmbientSoundscape.OFF
+                    activeCustomUri = null
+                    fadeOutRequested = false
+                }
+            }
             if (noisyReceiverRegistered) {
                 try {
                     appContext.unregisterReceiver(noisyReceiver)

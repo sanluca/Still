@@ -10,8 +10,9 @@
     <string name="button_resume">Seguir</string>
     <string name="button_start">Iniciar</string>
     <string name="settings_title">Ajustes</string>
-    <string name="settings_gong_sound">Sonido Gong:</string>
+    <string name="settings_gong_sound">Sonido Campana</string>
     <string name="settings_gong_volume">Vol. campana:</string>
+    <string name="settings_prep_time">Preparación:</string>
     <string name="settings_alert_mode">Modo aviso:</string>
     <string name="alert_mode_both">Ambos</string>
     <string name="alert_mode_bell">Campana</string>

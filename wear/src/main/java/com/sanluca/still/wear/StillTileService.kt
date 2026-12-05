@@ -5,6 +5,8 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.wear.protolayout.ActionBuilders
 import androidx.wear.protolayout.ColorBuilders.argb
 import androidx.wear.protolayout.DeviceParametersBuilders
+import androidx.wear.protolayout.DimensionBuilders.degrees
+import androidx.wear.protolayout.DimensionBuilders.dp
 import androidx.wear.protolayout.DimensionBuilders.expand
 import androidx.wear.protolayout.LayoutElementBuilders
 import androidx.wear.protolayout.ModifiersBuilders
@@ -21,13 +23,12 @@ import androidx.wear.tiles.TileService
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.sanluca.still.wear.ui.theme.DarkWarmColorScheme
-import com.sanluca.still.wear.ui.theme.OvertimeGold
 import com.sanluca.still.wear.ui.theme.SpringColorScheme
 import com.sanluca.still.wear.ui.theme.StillColorPalette
 import com.sanluca.still.wear.ui.theme.SummerColorScheme
 import com.sanluca.still.wear.ui.theme.WinterColorScheme
 
-private const val TILE_RESOURCES_VERSION = "8"
+private const val TILE_RESOURCES_VERSION = "9"
 
 class StillTileService : TileService() {
 
@@ -76,8 +77,11 @@ class StillTileService : TileService() {
             StillColorPalette.WINTER -> WinterColorScheme
         }
 
+        val extendedColors = palette.extendedColors()
+        val overtimeColorArgb = extendedColors.overtime.toArgb()
+
         val accentColorArgb = if (isRunning && snapshot.isOvertime) {
-            OvertimeGold.toArgb()
+            overtimeColorArgb
         } else {
             colorScheme.primary.toArgb()
         }
@@ -87,7 +91,13 @@ class StillTileService : TileService() {
             colorScheme.onPrimary.toArgb()
         }
         val primaryTextColorArgb = colorScheme.onBackground.toArgb()
-        val secondaryTextColorArgb = colorScheme.onSurfaceVariant.toArgb()
+        val titleColorArgb = extendedColors.titleColor.toArgb()
+        val rimColorArgb = when {
+            isRunning && snapshot.isOvertime -> overtimeColorArgb
+            isRunning && snapshot.isPreparing -> colorScheme.tertiary.toArgb()
+            isRunning -> colorScheme.primary.toArgb()
+            else -> colorScheme.primary.copy(alpha = 0.35f).toArgb()
+        }
 
         val launchIntent = ActionBuilders.LaunchAction.Builder()
             .setAndroidActivity(
@@ -109,7 +119,7 @@ class StillTileService : TileService() {
 
         val titleText = Text.Builder(context, context.getString(R.string.tile_title))
             .setTypography(Typography.TYPOGRAPHY_CAPTION1)
-            .setColor(argb(secondaryTextColorArgb))
+            .setColor(argb(titleColorArgb))
             .setMaxLines(1)
             .build()
 
@@ -131,7 +141,7 @@ class StillTileService : TileService() {
 
         val mainContentText = Text.Builder(context, mainContentString)
             .setTypography(if (isRunning) Typography.TYPOGRAPHY_TITLE3 else Typography.TYPOGRAPHY_TITLE2)
-            .setColor(argb(if (isRunning && snapshot.isOvertime) OvertimeGold.toArgb() else primaryTextColorArgb))
+            .setColor(argb(if (isRunning && snapshot.isOvertime) overtimeColorArgb else primaryTextColorArgb))
             .setMaxLines(2)
             .build()
 
@@ -149,6 +159,27 @@ class StillTileService : TileService() {
             .setPrimaryChipContent(primaryChip)
             .build()
 
+        val perimeterArc = LayoutElementBuilders.Arc.Builder()
+            .setAnchorAngle(degrees(0f))
+            .setAnchorType(LayoutElementBuilders.ARC_ANCHOR_START)
+            .setModifiers(
+                ModifiersBuilders.Modifiers.Builder()
+                    .setPadding(
+                        ModifiersBuilders.Padding.Builder()
+                            .setAll(dp(4f))
+                            .build()
+                    )
+                    .build()
+            )
+            .addContent(
+                LayoutElementBuilders.ArcLine.Builder()
+                    .setLength(degrees(360f))
+                    .setThickness(dp(2f))
+                    .setColor(argb(rimColorArgb))
+                    .build()
+            )
+            .build()
+
         // Sfondo nero OLED puro conforme alle Wear OS Tile Guidelines
         return LayoutElementBuilders.Box.Builder()
             .setWidth(expand())
@@ -160,8 +191,10 @@ class StillTileService : TileService() {
                             .setColor(argb(0xFF000000.toInt()))
                             .build()
                     )
+                    .setClickable(clickable)
                     .build()
             )
+            .addContent(perimeterArc)
             .addContent(primaryLayout)
             .build()
     }
