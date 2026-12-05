@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bell_name_classic_bowl">Bol tibétain</string>
+    <string name="bell_name_pure_bell">Cloche pure</string>
+    <string name="bell_name_tibetan_gong">Gong tibétain</string>
+    <string name="bell_name_temple_bowl">Bol du temple</string>
+    <string name="bell_name_high_zen">Cloche Zen aiguë</string>
+    <string name="bell_name_harmonic_bowl">Bol harmonique</string>
+    <string name="bell_name_warm_bowl">Bol chaleureux</string>
+    <string name="bell_name_eflat_bowl">Bol en Mi♭</string>
+    <string name="bell_name_monk_gong">Gong du moine</string>
+    <string name="bell_name_bright_strike">Frappe claire</string>
+    <string name="bell_name_deep_bowl">Bol profond</string>
+    <string name="bell_name_low_bowl">Bol grave</string>
+    <string name="bell_name_natural_bowl">Bol naturel</string>
+</resources>

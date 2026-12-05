@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -112,6 +114,22 @@ internal fun StillStatsDialog(
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
             ) {
+                val kpiLabelAutoSize = TextAutoSize.StepBased(
+                    minFontSize = 9.sp,
+                    maxFontSize = 12.sp,
+                    stepSize = 0.5.sp
+                )
+                val kpiValueAutoSize = TextAutoSize.StepBased(
+                    minFontSize = 11.sp,
+                    maxFontSize = 16.sp,
+                    stepSize = 0.5.sp
+                )
+                val kpiBestAutoSize = TextAutoSize.StepBased(
+                    minFontSize = 8.sp,
+                    maxFontSize = 11.sp,
+                    stepSize = 0.5.sp
+                )
+
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -128,12 +146,26 @@ internal fun StillStatsDialog(
                         Column(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(10.dp),
+                                .padding(horizontal = 8.dp, vertical = 10.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center
                         ) {
-                            Text(stringResource(R.string.stats_minutes), style = MaterialTheme.typography.labelMedium)
-                            Text(stringResource(R.string.stats_min_format, totalMinutes), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+                            Text(
+                                text = stringResource(R.string.stats_minutes),
+                                style = MaterialTheme.typography.labelMedium,
+                                autoSize = kpiLabelAutoSize,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = stringResource(R.string.stats_min_format, totalMinutes),
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                autoSize = kpiValueAutoSize,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
 
@@ -147,12 +179,26 @@ internal fun StillStatsDialog(
                         Column(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(10.dp),
+                                .padding(horizontal = 8.dp, vertical = 10.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center
                         ) {
-                            Text(stringResource(R.string.stats_sessions), style = MaterialTheme.typography.labelMedium)
-                            Text("$totalSessions", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+                            Text(
+                                text = stringResource(R.string.stats_sessions),
+                                style = MaterialTheme.typography.labelMedium,
+                                autoSize = kpiLabelAutoSize,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "$totalSessions",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                autoSize = kpiValueAutoSize,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
 
@@ -170,13 +216,29 @@ internal fun StillStatsDialog(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center
                         ) {
-                            Text(stringResource(R.string.stats_streak), style = MaterialTheme.typography.labelMedium)
-                            Text(stringResource(R.string.stats_streak_format, streak), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+                            Text(
+                                text = stringResource(R.string.stats_streak),
+                                style = MaterialTheme.typography.labelMedium,
+                                autoSize = kpiLabelAutoSize,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = stringResource(R.string.stats_streak_format, streak),
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                autoSize = kpiValueAutoSize,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
                             Text(
                                 text = stringResource(R.string.stats_best_streak_format, bestStreak),
                                 style = MaterialTheme.typography.labelSmall,
+                                autoSize = kpiBestAutoSize,
                                 color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.8f),
                                 maxLines = 1,
+                                softWrap = false,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
@@ -268,6 +330,11 @@ internal fun StillStatsDialog(
                         Spacer(modifier = Modifier.height(6.dp))
 
                         // Intestazione Giorni della Settimana (Lun - Dom)
+                        val weekdayAutoSize = TextAutoSize.StepBased(
+                            minFontSize = 8.sp,
+                            maxFontSize = 11.sp,
+                            stepSize = 0.5.sp
+                        )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceEvenly
@@ -284,6 +351,9 @@ internal fun StillStatsDialog(
                                     Text(
                                         text = label,
                                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                                        autoSize = weekdayAutoSize,
+                                        maxLines = 1,
+                                        softWrap = false,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
@@ -332,12 +402,14 @@ internal fun StillStatsDialog(
                                         Box(
                                             modifier = Modifier
                                                 .weight(1f)
-                                                .heightIn(min = 36.dp),
+                                                .heightIn(min = 34.dp),
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Box(
                                                 modifier = Modifier
-                                                    .size(32.dp)
+                                                    .sizeIn(maxWidth = 32.dp, maxHeight = 32.dp)
+                                                    .fillMaxWidth()
+                                                    .aspectRatio(1f)
                                                     .background(circleBgColor, CircleShape)
                                                     .then(
                                                         if (hasMeditation) {
@@ -420,7 +492,9 @@ internal fun StillStatsDialog(
                                 Text(
                                     text = stringResource(R.string.button_export_history),
                                     style = MaterialTheme.typography.labelMedium,
+                                    autoSize = kpiLabelAutoSize,
                                     maxLines = 1,
+                                    softWrap = false,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
@@ -437,7 +511,9 @@ internal fun StillStatsDialog(
                                 Text(
                                     text = stringResource(R.string.button_import_history),
                                     style = MaterialTheme.typography.labelMedium,
+                                    autoSize = kpiLabelAutoSize,
                                     maxLines = 1,
+                                    softWrap = false,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }

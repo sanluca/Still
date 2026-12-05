@@ -219,13 +219,19 @@ class StillTimerService : Service() {
 
         timerJob = serviceScope.launch {
             try {
-                // 1. CONTO ALLA ROVESCIA DI PREPARAZIONE
-                var prepLeft = prepTimeSeconds
-                if (prepLeft > 0) {
-                    while (prepLeft > 0 && isTimerRunning) {
-                        publishState(true, prepLeft, baseTimeLeft, false, 0, initialSelectedTime)
-                        delay(1000L)
-                        prepLeft -= 1
+                // 1. CONTO ALLA ROVESCIA DI PREPARAZIONE (clock monotonico)
+                if (prepTimeSeconds > 0) {
+                    val prepEndRealtime = SystemClock.elapsedRealtime() + prepTimeSeconds * 1000L
+                    var lastPublishedPrep = -1
+                    while (isTimerRunning) {
+                        val remainingMs = prepEndRealtime - SystemClock.elapsedRealtime()
+                        if (remainingMs <= 0L) break
+                        val remainingSec = ((remainingMs + 999L) / 1000L).toInt().coerceIn(1, prepTimeSeconds)
+                        if (remainingSec != lastPublishedPrep) {
+                            lastPublishedPrep = remainingSec
+                            publishState(true, remainingSec, baseTimeLeft, false, 0, initialSelectedTime)
+                        }
+                        delay(minOf(250L, remainingMs))
                     }
                 }
                 isCurrentlyPreparing = false

@@ -24,6 +24,10 @@
     <string name="button_start_meditation">Inizia Meditazione</string>
     <string name="button_save_and_reset">Salva e Resetta</string>
     <string name="dialog_settings_title">Impostazioni Still</string>
+    <string name="settings_tab_bells">Campane</string>
+    <string name="settings_tab_ambient">Ambiente</string>
+    <string name="settings_tab_style">Stile</string>
+    <string name="settings_tab_system">Sistema</string>
     <string name="settings_prep_delay">Ritardo di Preparazione (prima del Gong):</string>
     <string name="settings_prep_label">Secondi di attesa</string>
     <string name="settings_prep_placeholder">es. 10</string>
@@ -190,11 +194,11 @@
     <string name="guide_section_meditate_title">Come meditare</string>
     <string name="guide_section_meditate_body">Scegli la durata, avvia il timer, chiudi gli occhi e segui il respiro naturale; se la mente si distrae, riportala lì con calma. Ricordati: tutto è impermanente.</string>
     <string name="guide_section_about_title">Cos\'è Still</string>
-    <string name="guide_section_about_body">Still è un timer di meditazione essenziale e silenzioso. Offre campane sintetizzate e sottofondi locali che funzionano interamente offline, con sincronizzazione locale verso Wear OS e salvataggio opzionale su Google Salute.</string>
+    <string name="guide_section_about_body">Still è un timer di meditazione essenziale e silenzioso. Offre registrazioni reali di campane tibetane e sottofondi locali che funzionano interamente offline, con sincronizzazione locale verso Wear OS e salvataggio opzionale su Google Salute.</string>
     <string name="guide_section_privacy_title">Privacy in breve</string>
     <string name="guide_section_privacy_body">Nessun account, nessuna pubblicità e nessun server esterno. L\'app non richiede accesso a Internet: preferenze, storico e sessioni restano salvati solo localmente sul tuo telefono e sul tuo orologio.</string>
     <string name="whats_new_dialog_title">Novità di Still v%1$s</string>
-    <string name="whats_new_item_1">• Frase contemplativa in dissolvenza all\'avvio dell\'app (tocca per chiudere subito).</string>
-    <string name="whats_new_item_2">• Nuova guida offline accessibile dal pulsante «?» nella barra superiore.</string>
-    <string name="whats_new_item_3">• Su Wear OS: selettore On/Off per il battito nelle impostazioni e aggiornamento affidabile dell\'attività in corso.</string>
+    <string name="whats_new_item_1">• Nuovo motore grafico 3D PBR Google Filament su tutti e 4 gli stili del timer (Essenziale, Ruota Zen, Clessidra e Candela).</string>
+    <string name="whats_new_item_2">• Impostazioni ridisegnate in 4 schede adattive (Campane, Ambiente, Stile e Sistema) per smartphone e tablet.</string>
+    <string name="whats_new_item_3">• Layout ottimizzati per schermi compatti, caratteri grandi e calendario delle statistiche.</string>
 </resources>

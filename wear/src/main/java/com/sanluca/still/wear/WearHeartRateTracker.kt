@@ -15,8 +15,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-internal const val PERMISSION_READ_HEART_RATE = "android.permission.health.READ_HEART_RATE"
-
 internal fun requiredHeartRatePermission(): String = Manifest.permission.BODY_SENSORS
 
 internal fun hasHeartRatePermission(context: Context): Boolean =

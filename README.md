@@ -1,4 +1,4 @@
-# Still - Minimal Zen Timer (v3.2.0)
+# Still - Minimal Zen Timer (v3.3.0)
 
 [🇮🇹 Versione Italiana](#-versione-italiana) | [🇬🇧 English Version](#-english-version) | [▶ Google Play Store](https://play.google.com/store/apps/details?id=com.sanluca.still)
 
@@ -10,6 +10,11 @@
 Still è un'applicazione open source, **100% offline** (priva di permesso `INTERNET`) per Android e Wear OS, disponibile su **[Google Play Store](https://play.google.com/store/apps/details?id=com.sanluca.still)** e concepita per la meditazione (Mindfulness e Vipassana). A differenza di molti altri timer sul mercato, si concentra sul minimalismo assoluto, sull'affidabilità del conteggio a schermo spento o attivo e sull'integrazione nativa e trasparente con **Google Salute (Health Connect)**.
 
 ---
+
+## Novità della Versione 3.3.0
+- **Motore Grafico 3D PBR Google Filament (`1.75.1`) su Tutti e 4 gli Stili Visivi (Smartphone)**: migrati tutti e 4 i timer (**Essenziale**, **Ruota Zen**, **Clessidra** e **Candela**) a rendering 3D fisico PBR trasparente su **Google Filament** con luci dinamiche, materiali procedurali (*subsurface scattering* per la cera, vetro rifrattivo e granelli fisici 3D, superficie d'acqua increspata, anello satinato con parallasse da accelerometro), loop GPU limitato a ~40 fps con pausa automatica quando coperto da dialog e fallback 2D Canvas per le anteprime e la massima compatibilità.
+- **Impostazioni Ridisegnate a 4 Schede Adattive (Smartphone & Tablet)**: nuova organizzazione a schede (**Campane**, **Ambiente**, **Stile**, **Sistema**) con layout adattivo che passa automaticamente a barra laterale (*navigation rail*) in modalità landscape/tablet e adatta i controlli a qualsiasi dimensione di schermo.
+- **Ottimizzazione Schermi Compatti & Accessibilità**: miglioramenti mirati sui telefoni compatti (Small Phone) per **Candela** e **Clessidra**, pulsanti principali/secondari, calendario/KPI delle **Statistiche** e gestione **Preset**, con ridimensionamento automatico `TextAutoSize` e nessuna troncatura.
 
 ## Novità della Versione 3.2.0
 - **13 Campane Tibetane Reali (`.ogg` in `:core`) con Sovrapposizione Naturale (Smartphone & Wear OS)**: sostituiti i 9 timbri sintetizzati con **13 registrazioni reali di campane e ciotole tibetane** (da **Pixabay**, condivise nel modulo `:core` e riprodotte tramite `MediaPlayer` con risonanza sovrapposta naturale sui rintocchi multipli e curva quadratica del volume): *Ciotola tibetana*, *Campanella pura*, *Gong tibetano*, *Campana del tempio*, *Campana Zen acuta*, *Campana armonica*, *Ciotola calda*, *Ciotola in Mi♭*, *Gong del monaco*, *Tocco chiaro*, *Campana profonda*, *Ciotola grave* e *Ciotola naturale*.
@@ -46,7 +51,8 @@ Still è un'applicazione open source, **100% offline** (priva di permesso `INTER
 ## Come funziona l'App
 
 ### 📱 App Smartphone (Android)
-- **4 Stili Visivi (Essenziale, Ruota Zen, Clessidra & Candela)**: scegli nelle impostazioni tra il nuovo stile **Essenziale** (predefinito), la **Ruota Zen** con cursore luminoso diffuso, la **Clessidra** animata con fisica della sabbia e la **Candela** viva con fiamma organica e filo di fumo allo spegnimento, tutti ottimizzati a ~40 fps e a zero allocazioni per frame nel `DrawScope`. Tocca il timer in corso per nascondere o mostrare le cifre.
+- **4 Stili Visivi 3D PBR (Essenziale, Ruota Zen, Clessidra & Candela)**: scegli nelle impostazioni tra **Essenziale** (predefinito), **Ruota Zen** (stagno con increspature e goccia luminosa), **Clessidra** (fisica 3D della sabbia e 40 granelli indipendenti) e **Candela** (cera traslucida con *subsurface scattering*, fiamma volumetrica e fumo allo spegnimento), tutti renderizzati in 3D PBR tramite **Google Filament** a ~40 fps (con fallback 2D Canvas e arresto del loop in pausa/stop/dialog). Tocca il timer in corso per nascondere o mostrare le cifre.
+- **Impostazioni a 4 Schede Adattive**: le opzioni sono organizzate in 4 sezioni chiare (**Campane**, **Ambiente**, **Stile**, **Sistema**) con adattamento automatico per smartphone compatti, standard e tablet.
 - **4 Temi Stagionali OLED**: scegli nelle impostazioni tra **Primavera**, **Estate**, **Autunno** e **Inverno**, calibrati su sfondo nero OLED per ridurre l'affaticamento visivo e il consumo energetico.
 - **Regolazione del Tempo (Anche a Sessione Avviata)**: imposta la durata o seleziona **∞ (Infinito)** per una sessione senza limiti. Puoi usare i pulsanti `-5m`, `-1m`, `+1m` e `+5m` sia prima di partire sia **in tempo reale durante la meditazione** (o in pausa) per allungare o accorciare la sessione senza interromperla, con indicazione del tempo iniziale sotto il timer.
 - **Ritardo Iniziale (Preparazione)**: imposta un tempo di preparazione in secondi dalle impostazioni: Still gestisce il conto alla rovescia (*"Preparati"*) direttamente nel Foreground Service prima di far suonare il gong di inizio sessione.
@@ -88,14 +94,14 @@ Still adotta un approccio rigoroso e trasparente alla tutela dei dati personali:
 ---
 
 ## 🛠️ Scelte Tecniche e Architettura
-- **Versione**: `3.2.0`
+- **Versione**: `3.3.0`
 - **Architettura 100% Offline & Compatibilità Play Store**: nessun permesso `INTERNET` in `:core`, `:app` e `:wear`; `android.hardware.screen.portrait` dichiarato con `required="false"` su `:app` per compatibilità su tablet, pieghevoli, Chromebook e dispositivi XR; backup selettivo su `:app` (`still_prefs.xml` incluso, `still_dnd_state.xml` escluso) e `allowBackup="false"` su `:wear`.
 - **Struttura Modulare (`:core`, `:app`, `:wear`)**:
   - **`:core`** (`com.sanluca.still.core`, `minSdk 26`): libreria condivisa tra telefono e orologio con `BellAudioPlayer` (catalogo 13 campane `.ogg`, `MediaPlayer` con sovrapposizione e risorse localizzate IT/EN), `HapticUtils` (`triggerHapticGong`, `cancelGongVibration`) e `StillCoreUtils` (`formatTime`, costanti `ALERT_MODE_*`).
-  - **`:app`**: `MainActivity`, `StillScreenStateHolder`, `StillTimerService`, `AmbientSoundPlayer`, `AudioPreviewController`, `StillTopBar`, `StillTimerCenterStage`, `StillBottomControls`, `StillBellDropdown`, `StillSettingsDialog`, `StillStatsDialog`, `StillInfoDialogs`, `StillPresetListDialogs`, `StillPresetEditorDialog`, `StillReminderDialog`, `MeditationReminder`, `StillPreferences`, `SessionHistoryStore`, `SessionPresetStore`, `DoNotDisturb`, `HealthConnectManager`, `HealthSync`, `WearListenerService`, `ZenWheelGraphic`, `HourglassGraphic`, `CandleGraphic`.
+  - **`:app`**: `MainActivity`, `StillScreenStateHolder`, `StillTimerService`, `AmbientSoundPlayer`, `AudioPreviewController`, `StillTopBar`, `StillTimerCenterStage`, `StillBottomControls`, `StillBellDropdown`, `StillSettingsDialog`, `StillStatsDialog`, `StillInfoDialogs`, `StillPresetListDialogs`, `StillPresetEditorDialog`, `StillReminderDialog`, `MeditationReminder`, `StillPreferences`, `SessionHistoryStore`, `SessionPresetStore`, `DoNotDisturb`, `HealthConnectManager`, `HealthSync`, `WearListenerService`, `EssentialTimerGraphic`, `ZenWheelGraphic`, `HourglassGraphic`, `CandleGraphic`, `FilamentEssentialScene`, `FilamentZenWheelScene`, `FilamentHourglassScene`, `FilamentCandleScene`.
   - **`:wear`**: `MainActivity`, `WearScreenStateHolder`, `StillTimerService`, `WearHeartRateTracker`, `WearOngoingActivityHelper`, `WearTimerPage`, `WearSettingsPage`, `WearSettingsComponents`, `WearPreferences`, `PhoneSync`, `StillTileService`, `StillComplicationService`.
-- **UI Dichiarativa, Stato `@Immutable` & Grafica Procedurale**: realizzata interamente con **Jetpack Compose Material 3**, data class `@Immutable` per stati/azioni UI e `Canvas` nativo (con `RuntimeShader` AGSL opzionale su Android 13+ per la fiamma della candela e loop `withFrameNanos` limitati a ~40 fps che si arrestano automaticamente in pausa/stop).
-- **Test Unitari**: suite di **27 unit test JVM** distribuiti sui tre moduli (`:core`, `:app`, `:wear`) a copertura di catalogo campane, formattazione tempi, storico/CSV, preset, promemoria, preferenze, calcolo BPM e logica di sincronizzazione.
+- **UI Dichiarativa, Stato `@Immutable` & Motore 3D PBR**: realizzata con **Jetpack Compose Material 3**, data class `@Immutable` per stati/azioni UI e rendering **Google Filament 3D PBR (`1.75.1`)** su smartphone per tutti e 4 gli stili (con fallback 2D `Canvas` e loop `withFrameNanos` limitati a ~40 fps che si arrestano automaticamente in pausa, stop o quando coperti da un dialog).
+- **Test Unitari**: suite di **26 unit test JVM** distribuiti sui tre moduli (`:core`, `:app`, `:wear`) a copertura di catalogo campane, formattazione tempi, storico/CSV, preset, promemoria, preferenze, calcolo BPM e logica di sincronizzazione.
 - **Health Connect Client**: utilizza le API ufficiali `androidx.health.connect.client.HealthConnectClient` con controlli difensivi sui permessi e coda offline.
 - **Servizi in Background e Affidabilità**:
   - Smartphone: `ForegroundService` (`mediaPlayback`) come *Single Source of Truth* via `StateFlow` + `PARTIAL_WAKE_LOCK` dinamico calibrato sulla durata e chiusura pulita post-dissolvenza.
@@ -104,7 +110,7 @@ Still adotta un approccio rigoroso e trasparente alla tutela dei dati personali:
   - **13 campane tibetane `.ogg`** in `:core` riprodotte tramite `MediaPlayer` con sovrapposizione naturale dei rintocchi multipli e curva quadratica del volume.
   - **6 sottofondi ambientali `.ogg` e file locali `.mp3`/`.ogg`** su `:app` riprodotti in loop continuo tramite **Jetpack Media3 ExoPlayer**.
   - **Bordone 136.1 Hz (Om)** su `:app` sintetizzato proceduralmente in streaming PCM 16-bit stereo a 44.1 kHz tramite `AudioTrack` con inviluppo anti-click (*raised-cosine*).
-- **Lingue Supportate**: Italiano e Inglese (sia su smartphone che su smartwatch).
+- **Lingue Supportate**: Italiano, Inglese, Spagnolo, Francese e Tedesco (sia su smartphone che su smartwatch).
 - **Requisiti di Sistema**:
   - **Smartphone**: Android 8.0+ (`minSdk 26`).
   - **Smartwatch**: Wear OS 2.0+ / Google Pixel Watch (`minSdk 28`).
@@ -162,6 +168,11 @@ Sei libero di usare, studiare, condividere e modificare il codice a condizione d
 
 ---
 
+## What's New in Version 3.3.0
+- **Google Filament 3D PBR Rendering (`1.75.1`) Across All 4 Visual Styles (Smartphone)**: migrated all 4 timers (**Essential**, **Zen Wheel**, **Hourglass**, and **Candle**) to transparent **Google Filament** 3D PBR rendering with dynamic lighting and procedural materials (subsurface-scattered wax, refractive glass with 3D sand physics, rippled water pond, satin ring with accelerometer parallax), capped at ~40 fps with automatic pause when covered by dialogs and a 2D Canvas fallback for previews and broad device compatibility.
+- **Redesigned 4-Tab Adaptive Settings (Phone & Tablet)**: organized settings into 4 focused tabs (**Bells**, **Ambient**, **Style**, **System**) with adaptive layouts that automatically switch to a side navigation rail on landscape/tablet screens.
+- **Compact Screen & Accessibility Polish**: targeted responsive fixes for small phones across **Candle** and **Hourglass**, main/secondary controls, **Statistics** calendar/KPIs, and **Preset** management using `TextAutoSize` with zero clipping.
+
 ## What's New in Version 3.2.0
 - **13 Real Tibetan Bell Recordings (`.ogg` in `:core`) with Natural Overlap (Phone & Wear OS)**: replaced the 9 synthesized timbres with **13 real Tibetan singing bowl and bell recordings** (sourced from **Pixabay**, shared in the `:core` module, and played via `MediaPlayer` with natural overlapping decay on multi-strike chimes and a perceptual quadratic volume curve): *Tibetan Bowl*, *Pure Bell*, *Tibetan Gong*, *Temple Bowl*, *High Zen Bell*, *Harmonic Bowl*, *Warm Bowl*, *E-Flat Bowl*, *Monk's Gong*, *Bright Strike*, *Deep Bowl*, *Low Bowl*, and *Natural Bowl*.
 - **Contemplative Launch Quote Overlay (Smartphone)**: on cold launch (when no session is running or paused), a brief fade-in/fade-out quote appears (*"Remember: everything is impermanent."*), dismissible immediately by tapping anywhere or pressing Back.
@@ -197,7 +208,8 @@ Sei libero di usare, studiare, condividere e modificare il codice a condizione d
 ## How It Works
 
 ### 📱 Smartphone App (Android)
-- **4 Visual Timer Styles (Essential, Zen Wheel, Hourglass & Candle)**: choose in settings between the new **Essential** default style, **Zen Wheel** (glowing cursor and trail), **Hourglass** (funnel/cone sand physics), and **Candle** (melted wax, organic flame, and extinguishing smoke wisp), all capped at ~40 fps with zero per-frame allocations inside `DrawScope`. Tap the active timer to hide or show digits.
+- **4 3D PBR Visual Timer Styles (Essential, Zen Wheel, Hourglass & Candle)**: choose in settings between **Essential** (default), **Zen Wheel** (rippled pond with luminous droplet), **Hourglass** (3D sand physics and 40 independent grains), and **Candle** (subsurface-scattered wax, volumetric flame, and extinguishing smoke wisp), all rendered in 3D PBR via **Google Filament** at ~40 fps (with 2D Canvas fallback and automatic loop pause when stopped/paused/covered by dialogs). Tap the active timer to hide or show digits.
+- **4-Tab Adaptive Settings**: options are neatly grouped into 4 sections (**Bells**, **Ambient**, **Style**, **System**) adapting cleanly from compact phones to tablets.
 - **4 Seasonal OLED Themes**: choose between **Spring**, **Summer**, **Autumn**, and **Winter**, calibrated on pure OLED dark backgrounds to minimize eye strain and battery usage.
 - **Live Duration Controls**: select **∞ (Unlimited)** for an open-ended session or adjust the timer using `-5m`, `-1m`, `+1m`, and `+5m` buttons both before starting and **live while meditating** (or paused), with the initial planned time displayed underneath the main digits.
 - **Preparation Delay**: configure a custom preparation countdown in seconds handled directly inside the Foreground Service before the opening chime sounds.
@@ -233,14 +245,14 @@ Sei libero di usare, studiare, condividere e modificare il codice a condizione d
 ---
 
 ## 🛠️ Technical Architecture & Requirements
-- **Version**: `3.2.0`
+- **Version**: `3.3.0`
 - **100% Offline & Play Store Compatibility**: no `INTERNET` permission in `:core`, `:app`, or `:wear`; `android.hardware.screen.portrait` declared with `required="false"` in `:app` for broad compatibility across tablets, foldables, Chromebooks, and XR devices; selective Auto Backup on `:app` (`still_prefs.xml` included, `still_dnd_state.xml` excluded) and `allowBackup="false"` on `:wear`.
 - **Modular Structure (`:core`, `:app`, `:wear`)**:
   - **`:core`** (`com.sanluca.still.core`, `minSdk 26`): shared Android library containing `BellAudioPlayer` (13 `.ogg` bells, `MediaPlayer` overlapping chime playback, EN/IT bell names), `HapticUtils` (`triggerHapticGong`, `cancelGongVibration`), and `StillCoreUtils` (`formatTime`, `ALERT_MODE_*`).
-  - **`:app`**: `MainActivity`, `StillScreenStateHolder`, `StillTimerService`, `AmbientSoundPlayer`, `AudioPreviewController`, `StillTopBar`, `StillTimerCenterStage`, `StillBottomControls`, `StillBellDropdown`, `StillSettingsDialog`, `StillStatsDialog`, `StillInfoDialogs`, `StillPresetListDialogs`, `StillPresetEditorDialog`, `StillReminderDialog`, `MeditationReminder`, `StillPreferences`, `SessionHistoryStore`, `SessionPresetStore`, `DoNotDisturb`, `HealthConnectManager`, `HealthSync`, `WearListenerService`, `ZenWheelGraphic`, `HourglassGraphic`, `CandleGraphic`.
+  - **`:app`**: `MainActivity`, `StillScreenStateHolder`, `StillTimerService`, `AmbientSoundPlayer`, `AudioPreviewController`, `StillTopBar`, `StillTimerCenterStage`, `StillBottomControls`, `StillBellDropdown`, `StillSettingsDialog`, `StillStatsDialog`, `StillInfoDialogs`, `StillPresetListDialogs`, `StillPresetEditorDialog`, `StillReminderDialog`, `MeditationReminder`, `StillPreferences`, `SessionHistoryStore`, `SessionPresetStore`, `DoNotDisturb`, `HealthConnectManager`, `HealthSync`, `WearListenerService`, `EssentialTimerGraphic`, `ZenWheelGraphic`, `HourglassGraphic`, `CandleGraphic`, `FilamentEssentialScene`, `FilamentZenWheelScene`, `FilamentHourglassScene`, `FilamentCandleScene`.
   - **`:wear`**: `MainActivity`, `WearScreenStateHolder`, `StillTimerService`, `WearHeartRateTracker`, `WearOngoingActivityHelper`, `WearTimerPage`, `WearSettingsPage`, `WearSettingsComponents`, `WearPreferences`, `PhoneSync`, `StillTileService`, `StillComplicationService`.
-- **UI, `@Immutable` State & Procedural Graphics**: Jetpack Compose Material 3, `@Immutable` UI state/action models, and native `Canvas` on both Phone and Watch (with optional AGSL `RuntimeShader` on Android 13+ for the candle flame and ~40 fps `withFrameNanos` loops that halt completely when paused or stopped).
-- **Unit Tests**: **27 JVM unit tests** across `:core`, `:app`, and `:wear` covering bell catalog mapping, time formatting, history/CSV import-export, presets, reminders, preferences, heart-rate summary stats, and sync logic.
+- **UI, `@Immutable` State & 3D PBR Engine**: Jetpack Compose Material 3, `@Immutable` UI state/action models, and **Google Filament 3D PBR (`1.75.1`)** across all 4 smartphone timer styles (with 2D `Canvas` fallbacks and ~40 fps `withFrameNanos` loops that halt completely when paused, stopped, or obscured by dialogs).
+- **Unit Tests**: **26 JVM unit tests** across `:core`, `:app`, and `:wear` covering bell catalog mapping, time formatting, history/CSV import-export, presets, reminders, preferences, heart-rate summary stats, and sync logic.
 - **Reliable Background Services**:
   - Phone: `ForegroundService` (`mediaPlayback`) exposing a `StateFlow` Single Source of Truth + dynamic `PARTIAL_WAKE_LOCK` and deferred shutdown after ambient fade-out.
   - Watch: `ForegroundService` (`specialUse|health`, `Meditation timer and background chime`, with `health` enabled dynamically on Android 14+ only when heart-rate tracking is toggled on in settings and permission is granted) streamed to the UI over a single `StateFlow` channel with Ambient Mode buffering, heart-rate sampling delegated to `WearHeartRateTracker`, dynamically updated *Ongoing Activity* (`wear-ongoing:1.1.0`) via `WearOngoingActivityHelper`, and completion wake-up.
@@ -248,7 +260,7 @@ Sei libero di usare, studiare, condividere e modificare il codice a condizione d
   - **13 real Tibetan bell `.ogg` recordings** in `:core` played via `MediaPlayer` with natural overlapping multi-strike decay and a perceptual quadratic volume curve.
   - **6 built-in `.ogg` ambient tracks and user `.mp3`/`.ogg` files** on `:app` played in gapless continuous loops via **Jetpack Media3 ExoPlayer**.
   - **136.1 Hz Om Drone** on `:app` synthesized procedurally in 44.1 kHz 16-bit stereo PCM streaming via `AudioTrack` with raised-cosine anti-click envelopes.
-- **Languages Supported**: English and Italian (both Phone and Watch).
+- **Languages Supported**: English, Italian, Spanish, French, and German (both Phone and Watch).
 - **System Requirements**:
   - **Smartphone**: Android 8.0+ (`minSdk 26`).
   - **Smartwatch**: Wear OS 2.0+ / Google Pixel Watch (`minSdk 28`).

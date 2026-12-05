@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -29,12 +30,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -59,7 +56,8 @@ internal data class StillTimerCenterStageUiState(
     val overtimeSeconds: Int,
     val progress: Float,
     val hideTimerNumbers: Boolean,
-    val isCompactHeight: Boolean
+    val isCompactHeight: Boolean,
+    val isRenderingPaused: Boolean = false
 )
 
 @Immutable
@@ -87,7 +85,8 @@ internal fun StillTimerCenterStage(
         overtimeSeconds,
         progress,
         hideTimerNumbers,
-        isCompactHeight
+        isCompactHeight,
+        isRenderingPaused
     ) = uiState
     val onToggleHideTimerNumbers = actions.onToggleHideTimerNumbers
     val onStartTimer = actions.onStartTimer
@@ -134,13 +133,6 @@ internal fun StillTimerCenterStage(
             maxWidth * 0.88f,
             maxHeight * 0.92f
         ).coerceAtLeast(120.dp)
-        val reservedDigitsHeight = if (isCompactHeight) 56.dp else 72.dp
-        val maxHourglassHeight = (maxHeight - reservedDigitsHeight).coerceAtLeast(96.dp)
-        val hourglassHeight = minOf(
-            if (isCompactHeight) 168.dp else 240.dp,
-            maxHourglassHeight
-        )
-        val hourglassWidth = (hourglassHeight * (185f / 240f)).coerceAtMost(maxWidth * 0.82f)
 
         Canvas(modifier = Modifier.fillMaxSize()) {
             val glowRadius = size.minDimension * 0.62f
@@ -171,12 +163,12 @@ internal fun StillTimerCenterStage(
                 animationSpec = tween(durationMillis = 320, easing = LinearEasing),
                 label = "essential_progress"
             )
-            val essentialTrackColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.24f)
+            val essentialTrackColor = MaterialTheme.colorScheme.outline
             val essentialArcColor = when {
-                isPreparing -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.72f)
-                isOvertime -> overtimeColor.copy(alpha = 0.78f)
-                isInitialState -> MaterialTheme.colorScheme.primary.copy(alpha = 0.34f)
-                else -> MaterialTheme.colorScheme.primary.copy(alpha = 0.72f)
+                isPreparing -> MaterialTheme.colorScheme.tertiary
+                isOvertime -> overtimeColor
+                isInitialState -> MaterialTheme.colorScheme.primary
+                else -> MaterialTheme.colorScheme.primary
             }
             val essentialInnerPadding = if (isCompactHeight || circleSize < 210.dp) 28.dp else 36.dp
 
@@ -195,40 +187,18 @@ internal fun StillTimerCenterStage(
                         }
                     }
             ) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val trackWidth = 1.5.dp.toPx()
-                    val arcWidth = 2.25.dp.toPx()
-                    val inset = arcWidth / 2f + 2.dp.toPx()
-                    val diameter = (size.minDimension - inset * 2f).coerceAtLeast(1f)
-                    val topLeft = Offset(
-                        x = (size.width - diameter) / 2f,
-                        y = (size.height - diameter) / 2f
-                    )
-                    val arcSize = Size(diameter, diameter)
-
-                    drawArc(
-                        color = essentialTrackColor,
-                        startAngle = 0f,
-                        sweepAngle = 360f,
-                        useCenter = false,
-                        topLeft = topLeft,
-                        size = arcSize,
-                        style = Stroke(width = trackWidth)
-                    )
-
-                    val sweep = (360f * animatedEssentialProgress).coerceIn(0f, 360f)
-                    if (sweep > 0.5f) {
-                        drawArc(
-                            color = essentialArcColor,
-                            startAngle = -90f,
-                            sweepAngle = sweep,
-                            useCenter = false,
-                            topLeft = topLeft,
-                            size = arcSize,
-                            style = Stroke(width = arcWidth, cap = StrokeCap.Round)
-                        )
-                    }
-                }
+                EssentialTimerGraphic(
+                    progress = animatedEssentialProgress,
+                    isRunning = isTimerRunning,
+                    isInitialState = isInitialState,
+                    isOvertime = isOvertime,
+                    isPreparing = isPreparing,
+                    isInfiniteMode = selectedTimeInSeconds == -1,
+                    trackColor = essentialTrackColor,
+                    accentColor = essentialArcColor,
+                    isRenderingPaused = isRenderingPaused,
+                    modifier = Modifier.fillMaxSize()
+                )
 
                 val initialLabelAutoSize = TextAutoSize.StepBased(
                     minFontSize = 8.sp,
@@ -356,16 +326,28 @@ internal fun StillTimerCenterStage(
                 }
             }
         } else if (timerStyle == 1 || timerStyle == 2) {
+            val digitsAutoSize = TextAutoSize.StepBased(
+                minFontSize = 24.sp,
+                maxFontSize = 45.sp,
+                stepSize = 1.sp
+            )
+            val prepareAutoSize = TextAutoSize.StepBased(
+                minFontSize = 16.sp,
+                maxFontSize = 28.sp,
+                stepSize = 1.sp
+            )
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
-                modifier = Modifier.clickable(
-                    enabled = !isInitialState,
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null
-                ) {
-                    onToggleHideTimerNumbers()
-                }
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clickable(
+                        enabled = !isInitialState,
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) {
+                        onToggleHideTimerNumbers()
+                    }
             ) {
                 val remainingFraction = when {
                     isPreparing -> 1f
@@ -379,26 +361,39 @@ internal fun StillTimerCenterStage(
                 }
                 val isActiveFlow = isTimerRunning && !isPreparing && !isOvertime
 
-                if (timerStyle == 1) {
-                    AutumnHourglassGraphic(
-                        topSandFraction = remainingFraction,
-                        isFlowing = isActiveFlow,
-                        isOvertime = isOvertime,
-                        isPreparing = isPreparing,
-                        modifier = Modifier.size(width = hourglassWidth, height = hourglassHeight),
-                        isInitialState = isInitialState,
-                        onFlipToStart = if (isInitialState) onStartTimer else null
-                    )
-                } else {
-                    CandleTimerGraphic(
-                        waxFraction = remainingFraction,
-                        isRunning = isTimerRunning,
-                        isOvertime = isOvertime,
-                        isPreparing = isPreparing,
-                        modifier = Modifier.size(width = hourglassWidth, height = hourglassHeight),
-                        isInitialState = isInitialState,
-                        onLightToStart = if (isInitialState) onStartTimer else null
-                    )
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .fillMaxWidth(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    val preferredGraphicHeight = if (isCompactHeight) 168.dp else 240.dp
+                    val graphicHeight = minOf(preferredGraphicHeight, maxHeight).coerceAtLeast(72.dp)
+                    val graphicWidth = (graphicHeight * (185f / 240f)).coerceAtMost(maxWidth * 0.82f)
+
+                    if (timerStyle == 1) {
+                        AutumnHourglassGraphic(
+                            topSandFraction = remainingFraction,
+                            isFlowing = isActiveFlow,
+                            isOvertime = isOvertime,
+                            isPreparing = isPreparing,
+                            modifier = Modifier.size(width = graphicWidth, height = graphicHeight),
+                            isInitialState = isInitialState,
+                            isRenderingPaused = isRenderingPaused,
+                            onFlipToStart = if (isInitialState) onStartTimer else null
+                        )
+                    } else {
+                        CandleTimerGraphic(
+                            waxFraction = remainingFraction,
+                            isRunning = isTimerRunning,
+                            isOvertime = isOvertime,
+                            isPreparing = isPreparing,
+                            modifier = Modifier.size(width = graphicWidth, height = graphicHeight),
+                            isInitialState = isInitialState,
+                            isRenderingPaused = isRenderingPaused,
+                            onLightToStart = if (isInitialState) onStartTimer else null
+                        )
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(if (isCompactHeight) 4.dp else 10.dp))
@@ -409,6 +404,10 @@ internal fun StillTimerCenterStage(
                     if (isPreparing) {
                         Text(
                             text = "${stringResource(R.string.text_prepare)} ${prepTimeLeftSeconds}s",
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            autoSize = prepareAutoSize,
                             style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
                             color = MaterialTheme.colorScheme.tertiary
                         )
@@ -428,6 +427,8 @@ internal fun StillTimerCenterStage(
                                 text = "+${formatTime(overtimeSeconds)}",
                                 maxLines = 1,
                                 softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                                autoSize = digitsAutoSize,
                                 style = MaterialTheme.typography.displayMedium.copy(fontWeight = FontWeight.Bold),
                                 color = overtimeColor
                             )
@@ -440,6 +441,8 @@ internal fun StillTimerCenterStage(
                                 },
                                 maxLines = 1,
                                 softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                                autoSize = digitsAutoSize,
                                 style = MaterialTheme.typography.displayMedium.copy(
                                     fontWeight = FontWeight.Light,
                                     color = stillColors.timerDigitsColor
@@ -451,6 +454,7 @@ internal fun StillTimerCenterStage(
                             text = initialLabelText ?: " ",
                             maxLines = 1,
                             softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
                             style = MaterialTheme.typography.bodySmall.copy(fontSize = 14.sp),
                             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
                             modifier = Modifier.alpha(if (initialLabelText != null) 1f else 0f)
@@ -480,6 +484,7 @@ internal fun StillTimerCenterStage(
                     modifier = Modifier.size(circleSize),
                     progress = progress,
                     isInfiniteMode = selectedTimeInSeconds == -1,
+                    isRenderingPaused = isRenderingPaused,
                     onTouchToStart = if (isInitialState) onStartTimer else null
                 )
 

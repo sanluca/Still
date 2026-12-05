@@ -547,6 +547,18 @@ private fun MeditationTimerScreen(
                 canSelectPreset = stateHolder.isInitialState
             )
 
+            val isCoveredByOverlay = showOpeningQuote ||
+                stateHolder.showSettingsDialog ||
+                stateHolder.showReminderDialog ||
+                stateHolder.showPresetPickerDialog ||
+                stateHolder.showPresetManagerDialog ||
+                stateHolder.showStatsDialog ||
+                stateHolder.selectedCalendarDate != null ||
+                stateHolder.sessionToDelete != null ||
+                stateHolder.showGuideDialog ||
+                stateHolder.showWhatsNewDialog ||
+                stateHolder.showPrivacyDialog
+
             StillTimerCenterStage(
                 uiState = StillTimerCenterStageUiState(
                     isTimerRunning = stateHolder.isTimerRunning,
@@ -561,7 +573,8 @@ private fun MeditationTimerScreen(
                     overtimeSeconds = stateHolder.overtimeSeconds,
                     progress = stateHolder.progress,
                     hideTimerNumbers = stateHolder.hideTimerNumbers,
-                    isCompactHeight = isCompactHeight
+                    isCompactHeight = isCompactHeight,
+                    isRenderingPaused = isCoveredByOverlay
                 ),
                 actions = centerStageActions,
                 modifier = Modifier

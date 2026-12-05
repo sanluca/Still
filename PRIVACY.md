@@ -1,6 +1,6 @@
-# Privacy Policy - Still (Informativa sulla Privacy — v3.2.1)
+# Privacy Policy - Still (Informativa sulla Privacy — v3.3.0)
 
-*Ultimo aggiornamento / Last updated: 3 Dicembre 2026*
+*Ultimo aggiornamento / Last updated: 5 Dicembre 2026*
 
 ---
 

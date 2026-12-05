@@ -65,7 +65,6 @@ dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.activity.compose)
-    implementation(libs.androidx.fragment.ktx)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.ui)
     implementation(libs.androidx.ui.graphics)
@@ -73,17 +72,20 @@ dependencies {
     implementation(libs.androidx.material3)
 
     // Health Connect Client
-    implementation("androidx.health.connect:connect-client:1.1.0")
+    implementation(libs.androidx.health.connect.client)
 
     // Play Services Wearable per comunicazione con Pixel Watch
-    implementation("com.google.android.gms:play-services-wearable:18.2.0")
+    implementation(libs.play.services.wearable)
 
     // Google Play In-App Updates
     implementation(libs.play.app.update)
-    implementation(libs.play.app.update.ktx)
 
     // Jetpack Media3 ExoPlayer per sottofondi ambientali .ogg/.mp3 in loop continuo
     implementation(libs.androidx.media3.exoplayer)
+
+    // Google Filament 3D PBR per i 4 stili visivi del timer
+    implementation(libs.filament.android)
+    implementation(libs.filamat.android)
 
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)

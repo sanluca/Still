@@ -8,13 +8,17 @@ import com.sanluca.still.core.BellSound
 import com.sanluca.still.core.triggerHapticGong
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -23,11 +27,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -39,6 +45,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -46,18 +53,28 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.sanluca.still.ui.theme.StillColorPalette
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -105,6 +122,13 @@ internal data class StillSettingsActions(
     val onOpenReminderSettings: () -> Unit = {}
 )
 
+private enum class SettingsTab(val labelRes: Int) {
+    BELLS(R.string.settings_tab_bells),
+    AMBIENT(R.string.settings_tab_ambient),
+    STYLE(R.string.settings_tab_style),
+    SYSTEM(R.string.settings_tab_system)
+}
+
 @Composable
 internal fun StillSettingsDialog(
     uiState: StillSettingsUiState,
@@ -112,8 +136,23 @@ internal fun StillSettingsDialog(
 ) {
     val context = LocalContext.current
     val audioPreview = rememberAudioPreviewController(context)
-    var prepInputText by remember { mutableStateOf(uiState.prepTimeSeconds.toString()) }
-    var intervalInputText by remember { mutableStateOf(uiState.intervalMins.toString()) }
+    var selectedTabIndex by rememberSaveable { mutableIntStateOf(0) }
+    val selectedTab = SettingsTab.entries.getOrElse(selectedTabIndex) { SettingsTab.BELLS }
+
+    var prepInputText by rememberSaveable { mutableStateOf(uiState.prepTimeSeconds.toString()) }
+    var intervalInputText by rememberSaveable { mutableStateOf(uiState.intervalMins.toString()) }
+
+    LaunchedEffect(uiState.prepTimeSeconds) {
+        if ((prepInputText.toIntOrNull() ?: 0) != uiState.prepTimeSeconds) {
+            prepInputText = uiState.prepTimeSeconds.toString()
+        }
+    }
+    LaunchedEffect(uiState.intervalMins) {
+        if ((intervalInputText.toIntOrNull() ?: 0) != uiState.intervalMins) {
+            intervalInputText = uiState.intervalMins.toString()
+        }
+    }
+
     val isSoundEnabled = uiState.alertMode != ALERT_MODE_VIBRATION
     var customAudioAvailable by remember(uiState.customAmbientUri) {
         mutableStateOf(!uiState.customAmbientUri.isNullOrBlank())
@@ -168,203 +207,448 @@ internal fun StillSettingsDialog(
         audioPreview.playBellPreview(freq, vol)
     }
 
-    AlertDialog(
+    fun selectTab(tab: SettingsTab) {
+        if (tab.ordinal != selectedTabIndex) {
+            audioPreview.stopAll()
+            selectedTabIndex = tab.ordinal
+        }
+    }
+
+    val density = LocalDensity.current
+    val windowContainerSize = LocalWindowInfo.current.containerSize
+    val screenWidthDp = with(density) { windowContainerSize.width.toDp() }
+    val screenHeightDp = with(density) { windowContainerSize.height.toDp() }
+    val fontScale = density.fontScale
+
+    val isLandscapeSideRail = screenWidthDp >= 600.dp && screenWidthDp > screenHeightDp
+    val outerHorizontalMargin = when {
+        screenWidthDp < 360.dp -> 12.dp
+        screenWidthDp < 600.dp -> 16.dp
+        else -> 24.dp
+    }
+    val outerVerticalMargin = if (screenHeightDp < 520.dp) 12.dp else 24.dp
+    val maxDialogWidth = if (isLandscapeSideRail) 720.dp else 560.dp
+    val dialogWidth = (screenWidthDp - outerHorizontalMargin * 2)
+        .coerceAtLeast(260.dp)
+        .coerceAtMost(maxDialogWidth)
+    val targetDialogHeight = (screenHeightDp - outerVerticalMargin * 2)
+        .coerceAtLeast(260.dp)
+        .coerceAtMost(if (isLandscapeSideRail) 520.dp else 560.dp)
+    val contentPaddingHorizontal = when {
+        screenWidthDp < 360.dp -> 14.dp
+        screenWidthDp < 400.dp -> 16.dp
+        else -> 20.dp
+    }
+    val contentPaddingVertical = if (screenHeightDp < 520.dp) 14.dp else 18.dp
+
+    val tabScrollState = rememberScrollState()
+    LaunchedEffect(selectedTab) {
+        tabScrollState.scrollTo(0)
+    }
+
+    Dialog(
         onDismissRequest = {
             audioPreview.stopAll()
             actions.onDismiss()
         },
-        containerColor = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(24.dp),
-        title = @Composable {
-            Text(
-                text = stringResource(R.string.dialog_settings_title),
-                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Medium),
-                color = MaterialTheme.colorScheme.primary
-            )
-        },
-        text = @Composable {
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier
+                .width(dialogWidth)
+                .heightIn(max = targetDialogHeight)
+                .fillMaxHeight(),
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 6.dp
+        ) {
             Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                    .fillMaxSize()
+                    .padding(horizontal = contentPaddingHorizontal, vertical = contentPaddingVertical)
             ) {
-                // 0. PRESET DI MEDITAZIONE
-                SettingsPresetsCard(
-                    presetCount = uiState.presetCount,
-                    onOpenPresetManager = {
-                        audioPreview.stopAll()
-                        actions.onOpenPresetManager()
+                Text(
+                    text = stringResource(R.string.dialog_settings_title),
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Medium),
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                @Composable
+                fun ActiveTabContent(useStackedRowLayout: Boolean) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(tabScrollState),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        when (selectedTab) {
+                            SettingsTab.BELLS -> {
+                                SettingsBellsTabContent(
+                                    prepInputText = prepInputText,
+                                    onPrepInputChange = { input ->
+                                        prepInputText = input
+                                        actions.onPrepTimeChange(input.toIntOrNull() ?: 0)
+                                    },
+                                    gongFreqHz = uiState.gongFreqHz,
+                                    onGongFreqChange = actions.onGongFreqChange,
+                                    onPreviewGong = { freq, vol -> playPreviewGong(freq, vol) },
+                                    intervalInputText = intervalInputText,
+                                    onIntervalInputChange = { input ->
+                                        intervalInputText = input
+                                        actions.onIntervalMinsChange(input.toIntOrNull() ?: 0)
+                                    },
+                                    intervalMins = uiState.intervalMins,
+                                    intervalGongFreqHz = uiState.intervalGongFreqHz,
+                                    onIntervalGongFreqChange = actions.onIntervalGongFreqChange,
+                                    onPreviewIntervalGong = { freq -> playPreviewIntervalGong(freq) },
+                                    gongVolumePercent = uiState.gongVolumePercent,
+                                    onGongVolumeChange = actions.onGongVolumeChange,
+                                    alertMode = uiState.alertMode,
+                                    onAlertModeChange = { modeVal ->
+                                        actions.onAlertModeChange(modeVal)
+                                        if (modeVal == ALERT_MODE_BOTH || modeVal == ALERT_MODE_VIBRATION) {
+                                            triggerHapticGong(context, repeatCount = 1)
+                                        }
+                                        if (modeVal == ALERT_MODE_VIBRATION) {
+                                            audioPreview.cancelBellPreview()
+                                        }
+                                    },
+                                    isSoundEnabled = isSoundEnabled,
+                                    compactSpacing = useStackedRowLayout
+                                )
+                            }
+
+                            SettingsTab.AMBIENT -> {
+                                SettingsAmbientTabContent(
+                                    ambientSoundscape = uiState.ambientSoundscape,
+                                    onAmbientSoundscapeSelect = { soundOption ->
+                                        if (soundOption == AmbientSoundscape.CUSTOM) {
+                                            when {
+                                                uiState.customAmbientUri.isNullOrBlank() -> actions.onPickCustomAudio()
+                                                !customAudioAvailable -> {
+                                                    Toast.makeText(
+                                                        context,
+                                                        toastCustomAudioMissingMsg,
+                                                        Toast.LENGTH_LONG
+                                                    ).show()
+                                                    actions.onPickCustomAudio()
+                                                }
+                                                else -> {
+                                                    actions.onAmbientSoundscapeChange(soundOption)
+                                                    playPreviewAmbient(soundOption, uiState.ambientVolumePercent)
+                                                }
+                                            }
+                                        } else {
+                                            actions.onAmbientSoundscapeChange(soundOption)
+                                            playPreviewAmbient(soundOption, uiState.ambientVolumePercent)
+                                        }
+                                    },
+                                    customAmbientUri = uiState.customAmbientUri,
+                                    customAmbientName = uiState.customAmbientName,
+                                    customAudioAvailable = customAudioAvailable,
+                                    onPickCustomAudio = actions.onPickCustomAudio,
+                                    ambientVolumePercent = uiState.ambientVolumePercent,
+                                    onAmbientVolumeAdjust = { newVol ->
+                                        actions.onAmbientVolumeChange(newVol)
+                                        audioPreview.setAmbientVolume(
+                                            volumePercent = newVol,
+                                            restartSoundscapeIfIdle = uiState.ambientSoundscape,
+                                            customUri = uiState.customAmbientUri,
+                                            durationMs = 4200L,
+                                            fadeOutSeconds = 0.9,
+                                            onPlaybackError = {
+                                                if (uiState.ambientSoundscape == AmbientSoundscape.CUSTOM) {
+                                                    customAudioAvailable = false
+                                                    Toast.makeText(
+                                                        context,
+                                                        toastCustomAudioMissingMsg,
+                                                        Toast.LENGTH_LONG
+                                                    ).show()
+                                                }
+                                            }
+                                        )
+                                    },
+                                    useStackedRowLayout = useStackedRowLayout
+                                )
+                            }
+
+                            SettingsTab.STYLE -> {
+                                SettingsStyleTabContent(
+                                    timerStyle = uiState.timerStyle,
+                                    onTimerStyleChange = actions.onTimerStyleChange,
+                                    selectedPalette = uiState.selectedPalette,
+                                    onPaletteSelected = actions.onPaletteSelected
+                                )
+                            }
+
+                            SettingsTab.SYSTEM -> {
+                                SettingsDndCard(
+                                    autoDndEnabled = uiState.autoDndEnabled,
+                                    onAutoDndChange = actions.onAutoDndChange,
+                                    dndGranted = uiState.dndGranted,
+                                    onRequestDndAccess = { requestDndAccess(context) }
+                                )
+
+                                SettingsReminderCard(
+                                    reminderSummary = uiState.reminderSummary,
+                                    onOpenReminderSettings = {
+                                        audioPreview.stopAll()
+                                        actions.onOpenReminderSettings()
+                                    },
+                                    useStackedRowLayout = useStackedRowLayout
+                                )
+
+                                SettingsHealthConnectCard(
+                                    isHealthConnected = uiState.isHealthConnected,
+                                    isResyncing = uiState.isResyncing,
+                                    onResyncHealth = actions.onResyncHealth,
+                                    onConnectHealth = actions.onConnectHealth,
+                                    useStackedRowLayout = useStackedRowLayout
+                                )
+
+                                SettingsPresetsCard(
+                                    presetCount = uiState.presetCount,
+                                    onOpenPresetManager = {
+                                        audioPreview.stopAll()
+                                        actions.onOpenPresetManager()
+                                    },
+                                    useStackedRowLayout = useStackedRowLayout
+                                )
+                            }
+                        }
                     }
-                )
+                }
 
-                // 1. RITARDO PREPARAZIONE E CAMPANE INTERMEDIE
-                SettingsTimingCard(
-                    prepInputText = prepInputText,
-                    onPrepInputChange = { input ->
-                        prepInputText = input
-                        actions.onPrepTimeChange(input.toIntOrNull() ?: 0)
-                    },
-                    intervalInputText = intervalInputText,
-                    onIntervalInputChange = { input ->
-                        intervalInputText = input
-                        actions.onIntervalMinsChange(input.toIntOrNull() ?: 0)
-                    },
-                    intervalMins = uiState.intervalMins,
-                    intervalGongFreqHz = uiState.intervalGongFreqHz,
-                    isSoundEnabled = isSoundEnabled,
-                    onIntervalGongFreqChange = actions.onIntervalGongFreqChange,
-                    onPreviewIntervalGong = { freq -> playPreviewIntervalGong(freq) }
-                )
-
-                // 2. SUONO CAMPANA, SOTTOFONDO, STILE VISIVO E TEMA
-                SettingsAudioAndAppearanceCard(
-                    gongFreqHz = uiState.gongFreqHz,
-                    onGongFreqChange = actions.onGongFreqChange,
-                    onPreviewGong = { freq, vol -> playPreviewGong(freq, vol) },
-                    gongVolumePercent = uiState.gongVolumePercent,
-                    onGongVolumeChange = actions.onGongVolumeChange,
-                    alertMode = uiState.alertMode,
-                    onAlertModeChange = { modeVal ->
-                        actions.onAlertModeChange(modeVal)
-                        if (modeVal == ALERT_MODE_BOTH || modeVal == ALERT_MODE_VIBRATION) {
-                            triggerHapticGong(context, repeatCount = 1)
-                        }
-                        if (modeVal == ALERT_MODE_VIBRATION) {
-                            audioPreview.cancelBellPreview()
-                        }
-                    },
-                    isSoundEnabled = isSoundEnabled,
-                    ambientSoundscape = uiState.ambientSoundscape,
-                    onAmbientSoundscapeSelect = { soundOption ->
-                        if (soundOption == AmbientSoundscape.CUSTOM) {
-                            when {
-                                uiState.customAmbientUri.isNullOrBlank() -> actions.onPickCustomAudio()
-                                !customAudioAvailable -> {
-                                    Toast.makeText(
-                                        context,
-                                        toastCustomAudioMissingMsg,
-                                        Toast.LENGTH_LONG
-                                    ).show()
-                                    actions.onPickCustomAudio()
-                                }
-                                else -> {
-                                    actions.onAmbientSoundscapeChange(soundOption)
-                                    playPreviewAmbient(soundOption, uiState.ambientVolumePercent)
-                                }
-                            }
-                        } else {
-                            actions.onAmbientSoundscapeChange(soundOption)
-                            playPreviewAmbient(soundOption, uiState.ambientVolumePercent)
-                        }
-                    },
-                    ambientVolumePercent = uiState.ambientVolumePercent,
-                    onAmbientVolumeAdjust = { newVol ->
-                        actions.onAmbientVolumeChange(newVol)
-                        audioPreview.setAmbientVolume(
-                            volumePercent = newVol,
-                            restartSoundscapeIfIdle = uiState.ambientSoundscape,
-                            customUri = uiState.customAmbientUri,
-                            durationMs = 4200L,
-                            fadeOutSeconds = 0.9,
-                            onPlaybackError = {
-                                if (uiState.ambientSoundscape == AmbientSoundscape.CUSTOM) {
-                                    customAudioAvailable = false
-                                    Toast.makeText(context, toastCustomAudioMissingMsg, Toast.LENGTH_LONG).show()
-                                }
-                            }
+                if (isLandscapeSideRail) {
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        SettingsTabRail(
+                            selectedTab = selectedTab,
+                            onSelectTab = ::selectTab,
+                            modifier = Modifier
+                                .width(164.dp)
+                                .fillMaxHeight()
                         )
-                    },
-                    customAmbientUri = uiState.customAmbientUri,
-                    customAmbientName = uiState.customAmbientName,
-                    customAudioAvailable = customAudioAvailable,
-                    onPickCustomAudio = actions.onPickCustomAudio,
-                    timerStyle = uiState.timerStyle,
-                    onTimerStyleChange = actions.onTimerStyleChange,
-                    selectedPalette = uiState.selectedPalette,
-                    onPaletteSelected = actions.onPaletteSelected
-                )
-
-                // 3. NON DISTURBARE
-                SettingsDndCard(
-                    autoDndEnabled = uiState.autoDndEnabled,
-                    onAutoDndChange = actions.onAutoDndChange,
-                    dndGranted = uiState.dndGranted,
-                    onRequestDndAccess = { requestDndAccess(context) }
-                )
-
-                // 3b. PROMEMORIA MEDITAZIONE
-                SettingsReminderCard(
-                    reminderSummary = uiState.reminderSummary,
-                    onOpenReminderSettings = {
-                        audioPreview.stopAll()
-                        actions.onOpenReminderSettings()
+                        BoxWithConstraints(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                        ) {
+                            val useStackedRowLayout = maxWidth < 275.dp || fontScale >= 1.3f
+                            ActiveTabContent(useStackedRowLayout = useStackedRowLayout)
+                        }
                     }
-                )
+                } else {
+                    SettingsTabBar(
+                        selectedTab = selectedTab,
+                        fontScale = fontScale,
+                        onSelectTab = ::selectTab
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    BoxWithConstraints(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                    ) {
+                        val useStackedRowLayout = maxWidth < 310.dp || fontScale >= 1.3f
+                        ActiveTabContent(useStackedRowLayout = useStackedRowLayout)
+                    }
+                }
 
-                // 4. GOOGLE HEALTH CONNECT
-                SettingsHealthConnectCard(
-                    isHealthConnected = uiState.isHealthConnected,
-                    isResyncing = uiState.isResyncing,
-                    onResyncHealth = actions.onResyncHealth,
-                    onConnectHealth = actions.onConnectHealth
-                )
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    audioPreview.stopAll()
-                    actions.onDismiss()
-                },
-                shape = RoundedCornerShape(20.dp)
-            ) {
-                Text(stringResource(R.string.button_close))
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    Button(
+                        onClick = {
+                            audioPreview.stopAll()
+                            actions.onDismiss()
+                        },
+                        shape = RoundedCornerShape(20.dp)
+                    ) {
+                        Text(stringResource(R.string.button_close))
+                    }
+                }
             }
         }
-    )
+    }
 }
 
 @Composable
-private fun SettingsPresetsCard(
-    presetCount: Int,
-    onOpenPresetManager: () -> Unit
+private fun SettingsTabBar(
+    selectedTab: SettingsTab,
+    fontScale: Float,
+    onSelectTab: (SettingsTab) -> Unit
 ) {
-    Card(
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                Text(
-                    text = stringResource(R.string.settings_presets_title),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = when (presetCount) {
-                        0 -> stringResource(R.string.settings_presets_count_zero)
-                        1 -> stringResource(R.string.settings_presets_count_one)
-                        else -> stringResource(R.string.settings_presets_count_many, presetCount)
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val useScrollableTabs = maxWidth < 250.dp || fontScale >= 1.25f
+        val containerShape = RoundedCornerShape(20.dp)
+        val tabShape = RoundedCornerShape(16.dp)
+        val rowModifier = Modifier
+            .fillMaxWidth()
+            .clip(containerShape)
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .border(
+                width = 1.dp,
+                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.55f),
+                shape = containerShape
+            )
+            .padding(4.dp)
+            .selectableGroup()
+
+        if (useScrollableTabs) {
+            Row(
+                modifier = rowModifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                SettingsTab.entries.forEach { tab ->
+                    val isSelected = tab == selectedTab
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .heightIn(min = 38.dp)
+                            .clip(tabShape)
+                            .background(
+                                if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent
+                            )
+                            .selectable(
+                                selected = isSelected,
+                                role = Role.Tab,
+                                onClick = { onSelectTab(tab) }
+                            )
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                    ) {
+                        Text(
+                            text = stringResource(tab.labelRes),
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
+                            ),
+                            color = if (isSelected) {
+                                MaterialTheme.colorScheme.onPrimary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
             }
-            OutlinedButton(
-                onClick = onOpenPresetManager,
-                shape = RoundedCornerShape(14.dp),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+        } else {
+            val tabAutoSize = TextAutoSize.StepBased(
+                minFontSize = 10.sp,
+                maxFontSize = 13.sp,
+                stepSize = 0.5.sp
+            )
+            Row(
+                modifier = rowModifier,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                SettingsTab.entries.forEach { tab ->
+                    val isSelected = tab == selectedTab
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 38.dp)
+                            .clip(tabShape)
+                            .background(
+                                if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent
+                            )
+                            .selectable(
+                                selected = isSelected,
+                                role = Role.Tab,
+                                onClick = { onSelectTab(tab) }
+                            )
+                            .padding(horizontal = 4.dp, vertical = 8.dp)
+                    ) {
+                        Text(
+                            text = stringResource(tab.labelRes),
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
+                            ),
+                            autoSize = tabAutoSize,
+                            color = if (isSelected) {
+                                MaterialTheme.colorScheme.onPrimary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsTabRail(
+    selectedTab: SettingsTab,
+    onSelectTab: (SettingsTab) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val containerShape = RoundedCornerShape(18.dp)
+    val tabShape = RoundedCornerShape(14.dp)
+    Column(
+        modifier = modifier
+            .clip(containerShape)
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .border(
+                width = 1.dp,
+                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.55f),
+                shape = containerShape
+            )
+            .padding(6.dp)
+            .verticalScroll(rememberScrollState())
+            .selectableGroup(),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        SettingsTab.entries.forEach { tab ->
+            val isSelected = tab == selectedTab
+            Box(
+                contentAlignment = Alignment.CenterStart,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 44.dp)
+                    .clip(tabShape)
+                    .background(
+                        if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent
+                    )
+                    .selectable(
+                        selected = isSelected,
+                        role = Role.Tab,
+                        onClick = { onSelectTab(tab) }
+                    )
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
             ) {
                 Text(
-                    text = stringResource(R.string.settings_presets_manage),
-                    fontSize = 12.sp
+                    text = stringResource(tab.labelRes),
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
+                    ),
+                    color = if (isSelected) {
+                        MaterialTheme.colorScheme.onPrimary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -372,116 +656,26 @@ private fun SettingsPresetsCard(
 }
 
 @Composable
-private fun SettingsTimingCard(
+private fun SettingsBellsTabContent(
     prepInputText: String,
     onPrepInputChange: (String) -> Unit,
+    gongFreqHz: Double,
+    onGongFreqChange: (Double) -> Unit,
+    onPreviewGong: (Double, Int) -> Unit,
     intervalInputText: String,
     onIntervalInputChange: (String) -> Unit,
     intervalMins: Int,
     intervalGongFreqHz: Double,
-    isSoundEnabled: Boolean,
     onIntervalGongFreqChange: (Double) -> Unit,
-    onPreviewIntervalGong: (Double) -> Unit
-) {
-    Card(
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.settings_prep_delay),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        minLines = 2
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    OutlinedTextField(
-                        value = prepInputText,
-                        onValueChange = { input ->
-                            if (input.all { it.isDigit() } && input.length <= 3) {
-                                onPrepInputChange(input)
-                            }
-                        },
-                        label = { Text(stringResource(R.string.settings_prep_label), fontSize = 11.sp) },
-                        placeholder = { Text(stringResource(R.string.settings_prep_placeholder)) },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.settings_interval_gong),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        minLines = 2
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    OutlinedTextField(
-                        value = intervalInputText,
-                        onValueChange = { input ->
-                            if (input.all { it.isDigit() } && input.length <= 3) {
-                                onIntervalInputChange(input)
-                            }
-                        },
-                        label = { Text(stringResource(R.string.settings_interval_label), fontSize = 11.sp) },
-                        placeholder = { Text(stringResource(R.string.settings_interval_placeholder)) },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            }
-
-            if (intervalMins > 0) {
-                Spacer(modifier = Modifier.height(8.dp))
-                StillBellDropdown(
-                    selectedBell = BellSound.fromCode(intervalGongFreqHz, BellSound.PURE_BELL),
-                    enabled = isSoundEnabled,
-                    onSelectBell = { bell -> bell?.let { onIntervalGongFreqChange(it.code) } },
-                    onPreviewBell = { bell -> onPreviewIntervalGong(bell.code) },
-                    previewBellFallback = BellSound.PURE_BELL
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun SettingsAudioAndAppearanceCard(
-    gongFreqHz: Double,
-    onGongFreqChange: (Double) -> Unit,
-    onPreviewGong: (Double, Int) -> Unit,
+    onPreviewIntervalGong: (Double) -> Unit,
     gongVolumePercent: Int,
     onGongVolumeChange: (Int) -> Unit,
     alertMode: Int,
     onAlertModeChange: (Int) -> Unit,
     isSoundEnabled: Boolean,
-    ambientSoundscape: AmbientSoundscape,
-    onAmbientSoundscapeSelect: (AmbientSoundscape) -> Unit,
-    ambientVolumePercent: Int,
-    onAmbientVolumeAdjust: (Int) -> Unit,
-    customAmbientUri: String?,
-    customAmbientName: String?,
-    customAudioAvailable: Boolean,
-    onPickCustomAudio: () -> Unit,
-    timerStyle: Int,
-    onTimerStyleChange: (Int) -> Unit,
-    selectedPalette: StillColorPalette,
-    onPaletteSelected: (StillColorPalette) -> Unit
+    compactSpacing: Boolean
 ) {
+    // 1. Ritardo gong, scelta campana principale e rintocchi intermedi
     Card(
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
@@ -491,6 +685,37 @@ private fun SettingsAudioAndAppearanceCard(
                 .fillMaxWidth()
                 .padding(12.dp)
         ) {
+            Text(
+                text = stringResource(R.string.settings_prep_delay),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            OutlinedTextField(
+                value = prepInputText,
+                onValueChange = { input ->
+                    if (input.all { it.isDigit() } && input.length <= 3) {
+                        onPrepInputChange(input)
+                    }
+                },
+                label = {
+                    Text(
+                        text = stringResource(R.string.settings_prep_label),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                },
+                placeholder = { Text(stringResource(R.string.settings_prep_placeholder)) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+            Spacer(modifier = Modifier.height(10.dp))
+
             Text(
                 text = stringResource(R.string.settings_gong_sound),
                 style = MaterialTheme.typography.labelLarge,
@@ -510,58 +735,83 @@ private fun SettingsAudioAndAppearanceCard(
             Spacer(modifier = Modifier.height(10.dp))
 
             Text(
+                text = stringResource(R.string.settings_interval_gong),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            OutlinedTextField(
+                value = intervalInputText,
+                onValueChange = { input ->
+                    if (input.all { it.isDigit() } && input.length <= 3) {
+                        onIntervalInputChange(input)
+                    }
+                },
+                label = {
+                    Text(
+                        text = stringResource(R.string.settings_interval_label),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                },
+                placeholder = { Text(stringResource(R.string.settings_interval_placeholder)) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            if (intervalMins > 0) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = stringResource(R.string.preset_section_interval_bell),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                StillBellDropdown(
+                    selectedBell = BellSound.fromCode(intervalGongFreqHz, BellSound.PURE_BELL),
+                    enabled = isSoundEnabled,
+                    onSelectBell = { bell -> bell?.let { onIntervalGongFreqChange(it.code) } },
+                    onPreviewBell = { bell -> onPreviewIntervalGong(bell.code) },
+                    previewBellFallback = BellSound.PURE_BELL
+                )
+            }
+        }
+    }
+
+    // 2. Volume campane e modalità avviso
+    Card(
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp)
+        ) {
+            Text(
                 text = stringResource(R.string.settings_gong_volume),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurface
             )
             Spacer(modifier = Modifier.height(6.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                OutlinedButton(
-                    onClick = {
-                        if (gongVolumePercent > 20) {
-                            val newVol = (gongVolumePercent - 10).coerceAtLeast(20)
-                            onGongVolumeChange(newVol)
-                            onPreviewGong(gongFreqHz, newVol)
-                        }
-                    },
-                    enabled = isSoundEnabled && gongVolumePercent > 20,
-                    modifier = Modifier
-                        .widthIn(min = 48.dp)
-                        .heightIn(min = 36.dp),
-                    contentPadding = PaddingValues(0.dp)
-                ) {
-                    Text("−", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            SettingsVolumeControl(
+                valuePercent = gongVolumePercent,
+                minPercent = 20,
+                enabled = isSoundEnabled,
+                compactSpacing = compactSpacing,
+                onDecrease = {
+                    val newVol = (gongVolumePercent - 10).coerceAtLeast(20)
+                    onGongVolumeChange(newVol)
+                    onPreviewGong(gongFreqHz, newVol)
+                },
+                onIncrease = {
+                    val newVol = (gongVolumePercent + 10).coerceAtMost(100)
+                    onGongVolumeChange(newVol)
+                    onPreviewGong(gongFreqHz, newVol)
                 }
-
-                Text(
-                    text = "$gongVolumePercent%",
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = if (isSoundEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
-                    modifier = Modifier.padding(horizontal = 24.dp)
-                )
-
-                OutlinedButton(
-                    onClick = {
-                        if (gongVolumePercent < 100) {
-                            val newVol = (gongVolumePercent + 10).coerceAtMost(100)
-                            onGongVolumeChange(newVol)
-                            onPreviewGong(gongFreqHz, newVol)
-                        }
-                    },
-                    enabled = isSoundEnabled && gongVolumePercent < 100,
-                    modifier = Modifier
-                        .widthIn(min = 48.dp)
-                        .heightIn(min = 36.dp),
-                    contentPadding = PaddingValues(0.dp)
-                ) {
-                    Text("+", fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                }
-            }
+            )
 
             Spacer(modifier = Modifier.height(10.dp))
             HorizontalDivider(color = MaterialTheme.colorScheme.outline)
@@ -590,11 +840,31 @@ private fun SettingsAudioAndAppearanceCard(
                     )
                 }
             }
+        }
+    }
+}
 
-            Spacer(modifier = Modifier.height(10.dp))
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-            Spacer(modifier = Modifier.height(10.dp))
-
+@Composable
+private fun SettingsAmbientTabContent(
+    ambientSoundscape: AmbientSoundscape,
+    onAmbientSoundscapeSelect: (AmbientSoundscape) -> Unit,
+    customAmbientUri: String?,
+    customAmbientName: String?,
+    customAudioAvailable: Boolean,
+    onPickCustomAudio: () -> Unit,
+    ambientVolumePercent: Int,
+    onAmbientVolumeAdjust: (Int) -> Unit,
+    useStackedRowLayout: Boolean
+) {
+    Card(
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp)
+        ) {
             Text(
                 text = stringResource(R.string.settings_ambient_sound),
                 style = MaterialTheme.typography.labelLarge,
@@ -606,17 +876,7 @@ private fun SettingsAudioAndAppearanceCard(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                listOf(
-                    AmbientSoundscape.OFF to R.string.ambient_sound_off,
-                    AmbientSoundscape.LIGHT_RAIN to R.string.ambient_sound_light_rain,
-                    AmbientSoundscape.GENTLE_RAIN to R.string.ambient_sound_gentle_rain,
-                    AmbientSoundscape.BIRDS_RAIN to R.string.ambient_sound_birds_rain,
-                    AmbientSoundscape.OCEAN to R.string.ambient_sound_ocean,
-                    AmbientSoundscape.RIVER to R.string.ambient_sound_river,
-                    AmbientSoundscape.FOREST to R.string.ambient_sound_forest,
-                    AmbientSoundscape.DRONE to R.string.ambient_sound_drone,
-                    AmbientSoundscape.CUSTOM to R.string.ambient_sound_custom
-                ).forEach { (soundOption, labelRes) ->
+                ALL_AMBIENT_CHOICES.forEach { (soundOption, labelRes) ->
                     FilterChip(
                         selected = ambientSoundscape == soundOption,
                         onClick = { onAmbientSoundscapeSelect(soundOption) },
@@ -626,110 +886,136 @@ private fun SettingsAudioAndAppearanceCard(
             }
 
             if (ambientSoundscape == AmbientSoundscape.CUSTOM) {
-                Spacer(modifier = Modifier.height(6.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    val fileLabel = when {
-                        customAmbientUri.isNullOrBlank() -> stringResource(R.string.settings_custom_audio_choose)
-                        !customAudioAvailable -> stringResource(R.string.settings_custom_audio_missing)
-                        else -> customAmbientName ?: stringResource(R.string.ambient_sound_custom)
+                Spacer(modifier = Modifier.height(8.dp))
+                val fileLabel = when {
+                    customAmbientUri.isNullOrBlank() -> stringResource(R.string.settings_custom_audio_choose)
+                    !customAudioAvailable -> stringResource(R.string.settings_custom_audio_missing)
+                    else -> customAmbientName ?: stringResource(R.string.ambient_sound_custom)
+                }
+                val fileLabelColor = if (!customAmbientUri.isNullOrBlank() && !customAudioAvailable) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                }
+                val buttonLabel = stringResource(
+                    if (customAmbientUri.isNullOrBlank()) {
+                        R.string.settings_custom_audio_choose
+                    } else {
+                        R.string.settings_custom_audio_change
                     }
-                    Text(
-                        text = fileLabel,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (!customAmbientUri.isNullOrBlank() && !customAudioAvailable) {
-                            MaterialTheme.colorScheme.error
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(end = 8.dp)
-                    )
-                    OutlinedButton(
-                        onClick = onPickCustomAudio,
-                        shape = RoundedCornerShape(14.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                        modifier = Modifier.heightIn(min = 38.dp)
+                )
+
+                if (useStackedRowLayout) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = stringResource(
-                                if (customAmbientUri.isNullOrBlank()) {
-                                    R.string.settings_custom_audio_choose
-                                } else {
-                                    R.string.settings_custom_audio_change
-                                }
-                            ),
-                            fontSize = 12.sp,
-                            maxLines = 1,
+                            text = fileLabel,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = fileLabelColor,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
+                        OutlinedButton(
+                            onClick = onPickCustomAudio,
+                            shape = RoundedCornerShape(14.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 40.dp)
+                        ) {
+                            Text(
+                                text = buttonLabel,
+                                fontSize = 12.sp,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = fileLabel,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = fileLabelColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 8.dp)
+                        )
+                        OutlinedButton(
+                            onClick = onPickCustomAudio,
+                            shape = RoundedCornerShape(14.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            modifier = Modifier.heightIn(min = 38.dp)
+                        ) {
+                            Text(
+                                text = buttonLabel,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
             }
+        }
+    }
 
-            if (ambientSoundscape != AmbientSoundscape.OFF) {
-                Spacer(modifier = Modifier.height(8.dp))
+    if (ambientSoundscape != AmbientSoundscape.OFF) {
+        Card(
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(12.dp)
+            ) {
                 Text(
                     text = stringResource(R.string.settings_ambient_volume),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
                 Spacer(modifier = Modifier.height(6.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    OutlinedButton(
-                        onClick = {
-                            if (ambientVolumePercent > 10) {
-                                onAmbientVolumeAdjust((ambientVolumePercent - 10).coerceAtLeast(10))
-                            }
-                        },
-                        enabled = ambientVolumePercent > 10,
-                        modifier = Modifier
-                            .widthIn(min = 48.dp)
-                            .heightIn(min = 36.dp),
-                        contentPadding = PaddingValues(0.dp)
-                    ) {
-                        Text("−", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                SettingsVolumeControl(
+                    valuePercent = ambientVolumePercent,
+                    minPercent = 10,
+                    enabled = true,
+                    compactSpacing = useStackedRowLayout,
+                    onDecrease = {
+                        onAmbientVolumeAdjust((ambientVolumePercent - 10).coerceAtLeast(10))
+                    },
+                    onIncrease = {
+                        onAmbientVolumeAdjust((ambientVolumePercent + 10).coerceAtMost(100))
                     }
-
-                    Text(
-                        text = "$ambientVolumePercent%",
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(horizontal = 24.dp)
-                    )
-
-                    OutlinedButton(
-                        onClick = {
-                            if (ambientVolumePercent < 100) {
-                                onAmbientVolumeAdjust((ambientVolumePercent + 10).coerceAtMost(100))
-                            }
-                        },
-                        enabled = ambientVolumePercent < 100,
-                        modifier = Modifier
-                            .widthIn(min = 48.dp)
-                            .heightIn(min = 36.dp),
-                        contentPadding = PaddingValues(0.dp)
-                    ) {
-                        Text("+", fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
+                )
             }
+        }
+    }
+}
 
-            Spacer(modifier = Modifier.height(10.dp))
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-            Spacer(modifier = Modifier.height(10.dp))
-
+@Composable
+private fun SettingsStyleTabContent(
+    timerStyle: Int,
+    onTimerStyleChange: (Int) -> Unit,
+    selectedPalette: StillColorPalette,
+    onPaletteSelected: (StillColorPalette) -> Unit
+) {
+    Card(
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp)
+        ) {
             Text(
                 text = stringResource(R.string.settings_timer_style),
                 style = MaterialTheme.typography.labelLarge,
@@ -782,6 +1068,66 @@ private fun SettingsAudioAndAppearanceCard(
 }
 
 @Composable
+private fun SettingsVolumeControl(
+    valuePercent: Int,
+    minPercent: Int,
+    enabled: Boolean,
+    compactSpacing: Boolean,
+    onDecrease: () -> Unit,
+    onIncrease: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        OutlinedButton(
+            onClick = {
+                if (valuePercent > minPercent) {
+                    onDecrease()
+                }
+            },
+            enabled = enabled && valuePercent > minPercent,
+            modifier = Modifier
+                .widthIn(min = 48.dp)
+                .heightIn(min = 40.dp),
+            contentPadding = PaddingValues(0.dp)
+        ) {
+            Text("−", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        }
+
+        Text(
+            text = "$valuePercent%",
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Bold,
+            color = if (enabled) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+            },
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.padding(horizontal = if (compactSpacing) 14.dp else 24.dp)
+        )
+
+        OutlinedButton(
+            onClick = {
+                if (valuePercent < 100) {
+                    onIncrease()
+                }
+            },
+            enabled = enabled && valuePercent < 100,
+            modifier = Modifier
+                .widthIn(min = 48.dp)
+                .heightIn(min = 40.dp),
+            contentPadding = PaddingValues(0.dp)
+        ) {
+            Text("+", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
 private fun SettingsPaletteDropdown(
     selectedPalette: StillColorPalette,
     onPaletteSelected: (StillColorPalette) -> Unit
@@ -801,6 +1147,9 @@ private fun SettingsPaletteDropdown(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .padding(end = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
@@ -813,7 +1162,9 @@ private fun SettingsPaletteDropdown(
                     Text(
                         text = stringResource(selectedPalette.labelRes),
                         color = MaterialTheme.colorScheme.onSurface,
-                        style = MaterialTheme.typography.bodyMedium
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
                 Text(
@@ -897,7 +1248,11 @@ private fun SettingsDndCard(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = if (autoDndEnabled) stringResource(R.string.settings_dnd_active) else stringResource(R.string.settings_dnd_inactive),
+                        text = if (autoDndEnabled) {
+                            stringResource(R.string.settings_dnd_active)
+                        } else {
+                            stringResource(R.string.settings_dnd_inactive)
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -914,7 +1269,11 @@ private fun SettingsDndCard(
                     onClick = onRequestDndAccess,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(stringResource(R.string.settings_dnd_authorize), fontSize = 11.sp)
+                    Text(
+                        text = stringResource(R.string.settings_dnd_authorize),
+                        fontSize = 12.sp,
+                        textAlign = TextAlign.Center
+                    )
                 }
             }
         }
@@ -924,42 +1283,81 @@ private fun SettingsDndCard(
 @Composable
 private fun SettingsReminderCard(
     reminderSummary: String,
-    onOpenReminderSettings: () -> Unit
+    onOpenReminderSettings: () -> Unit,
+    useStackedRowLayout: Boolean
 ) {
+    val summaryText = reminderSummary.ifBlank { stringResource(R.string.reminder_status_off) }
     Card(
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+        if (useStackedRowLayout) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 Text(
                     text = stringResource(R.string.settings_reminder_title),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = reminderSummary.ifBlank { stringResource(R.string.reminder_status_off) },
+                    text = summaryText,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
+                OutlinedButton(
+                    onClick = onOpenReminderSettings,
+                    shape = RoundedCornerShape(14.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = stringResource(R.string.settings_reminder_configure),
+                        fontSize = 12.sp,
+                        textAlign = TextAlign.Center
+                    )
+                }
             }
-            OutlinedButton(
-                onClick = onOpenReminderSettings,
-                shape = RoundedCornerShape(14.dp),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = stringResource(R.string.settings_reminder_configure),
-                    fontSize = 12.sp
-                )
+                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                    Text(
+                        text = stringResource(R.string.settings_reminder_title),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = summaryText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                OutlinedButton(
+                    onClick = onOpenReminderSettings,
+                    shape = RoundedCornerShape(14.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.settings_reminder_configure),
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
     }
@@ -970,8 +1368,20 @@ private fun SettingsHealthConnectCard(
     isHealthConnected: Boolean,
     isResyncing: Boolean,
     onResyncHealth: () -> Unit,
-    onConnectHealth: () -> Unit
+    onConnectHealth: () -> Unit,
+    useStackedRowLayout: Boolean
 ) {
+    val statusText = if (isHealthConnected) {
+        stringResource(R.string.settings_health_connected)
+    } else {
+        stringResource(R.string.settings_health_disconnected)
+    }
+    val statusColor = if (isHealthConnected) {
+        MaterialTheme.colorScheme.primary
+    } else {
+        MaterialTheme.colorScheme.error
+    }
+
     Card(
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
@@ -981,22 +1391,44 @@ private fun SettingsHealthConnectCard(
                 .fillMaxWidth()
                 .padding(12.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = stringResource(R.string.settings_health_status),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.weight(1f)
-                )
-                Text(
-                    text = if (isHealthConnected) stringResource(R.string.settings_health_connected) else stringResource(R.string.settings_health_disconnected),
-                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = if (isHealthConnected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
-                )
+            if (useStackedRowLayout) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.settings_health_status),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = statusText,
+                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = statusColor
+                    )
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = stringResource(R.string.settings_health_status),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 8.dp)
+                    )
+                    Text(
+                        text = statusText,
+                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = statusColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(8.dp))
@@ -1015,7 +1447,10 @@ private fun SettingsHealthConnectCard(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                     }
-                    Text(stringResource(R.string.settings_health_resync))
+                    Text(
+                        text = stringResource(R.string.settings_health_resync),
+                        textAlign = TextAlign.Center
+                    )
                 }
                 Spacer(modifier = Modifier.height(8.dp))
                 OutlinedButton(
@@ -1023,7 +1458,10 @@ private fun SettingsHealthConnectCard(
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(stringResource(R.string.settings_health_reconnect))
+                    Text(
+                        text = stringResource(R.string.settings_health_reconnect),
+                        textAlign = TextAlign.Center
+                    )
                 }
             } else {
                 Button(
@@ -1031,7 +1469,94 @@ private fun SettingsHealthConnectCard(
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(stringResource(R.string.settings_health_connect))
+                    Text(
+                        text = stringResource(R.string.settings_health_connect),
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsPresetsCard(
+    presetCount: Int,
+    onOpenPresetManager: () -> Unit,
+    useStackedRowLayout: Boolean
+) {
+    val countText = when (presetCount) {
+        0 -> stringResource(R.string.settings_presets_count_zero)
+        1 -> stringResource(R.string.settings_presets_count_one)
+        else -> stringResource(R.string.settings_presets_count_many, presetCount)
+    }
+
+    Card(
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+    ) {
+        if (useStackedRowLayout) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.settings_presets_title),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = countText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedButton(
+                    onClick = onOpenPresetManager,
+                    shape = RoundedCornerShape(14.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = stringResource(R.string.settings_presets_manage),
+                        fontSize = 12.sp,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                    Text(
+                        text = stringResource(R.string.settings_presets_title),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = countText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                OutlinedButton(
+                    onClick = onOpenPresetManager,
+                    shape = RoundedCornerShape(14.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.settings_presets_manage),
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
         }

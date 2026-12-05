@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bell_name_classic_bowl">Klangschale</string>
+    <string name="bell_name_pure_bell">Reine Glocke</string>
+    <string name="bell_name_tibetan_gong">Tibet-Gong</string>
+    <string name="bell_name_temple_bowl">Tempelschale</string>
+    <string name="bell_name_high_zen">Hohe Zen-Glocke</string>
+    <string name="bell_name_harmonic_bowl">Harmonieschale</string>
+    <string name="bell_name_warm_bowl">Warme Schale</string>
+    <string name="bell_name_eflat_bowl">Es-Schale</string>
+    <string name="bell_name_monk_gong">Mönchsgong</string>
+    <string name="bell_name_bright_strike">Heller Klang</string>
+    <string name="bell_name_deep_bowl">Tiefe Schale</string>
+    <string name="bell_name_low_bowl">Dunkle Schale</string>
+    <string name="bell_name_natural_bowl">Naturschale</string>
+</resources>
