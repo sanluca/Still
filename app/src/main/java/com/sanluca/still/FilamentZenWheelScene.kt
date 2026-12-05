@@ -114,7 +114,7 @@ internal object FilamentZenWheelMaterialCache {
             .uniformParameter(MaterialBuilder.UniformType.FLOAT3, "skyBottom")
             .uniformParameter(MaterialBuilder.UniformType.FLOAT3, "skyTop")
             .uniformParameter(MaterialBuilder.UniformType.FLOAT3, "mainLight")
-            .uniformParameter(MaterialBuilder.UniformType.FLOAT, "pulseSeconds")
+            .uniformParameter(MaterialBuilder.UniformType.FLOAT, MaterialBuilder.ParameterPrecision.HIGH, "pulseSeconds")
             .uniformParameter(MaterialBuilder.UniformType.FLOAT, "awake")
             .uniformParameter(MaterialBuilder.UniformType.FLOAT, "breathWave")
             .uniformParameter(MaterialBuilder.UniformType.FLOAT, "startWave")
@@ -169,12 +169,12 @@ internal object FilamentZenWheelMaterialCache {
                     }
 
                     // Perturbazione delle normali 3D in tangent space PRIMA di prepareMaterial
-                    float edgeDamp = smoothstep(1.0, 0.85, r);
+                    float edgeDamp = 1.0 - smoothstep(0.85, 1.0, r);
                     material.normal = normalize(float3(-dhdr * dir.x * edgeDamp, -dhdr * dir.y * edgeDamp, 1.0));
                     prepareMaterial(material);
 
                     // Specchio d'acqua profondo dietro ai numeri con bordo morbido trasparente
-                    float diskMask = smoothstep(1.0, 0.90, r);
+                    float diskMask = 1.0 - smoothstep(0.90, 1.0, r);
                     float3 waterDepth = mix(materialParams.skyBottom, materialParams.skyTop, smoothstep(0.0, 0.78, r));
                     float rimBreath = smoothstep(0.76, 0.96, r) * (0.06 + 0.07 * (0.5 + 0.5 * materialParams.breathWave)) * awake;
 
@@ -344,10 +344,10 @@ internal object FilamentZenWheelMaterialCache {
                     prepareMaterial(material);
                     float2 uv = getUV0() * 2.0 - 1.0;
                     float d = length(uv);
-                    float window = smoothstep(1.0, 0.12, d);
+                    float window = 1.0 - smoothstep(0.12, 1.0, d);
                     float glow = exp(-d * 3.8) * window * materialParams.intensity;
                     float core = exp(-d * 9.5) * window * materialParams.intensity * 0.85;
-                    float3 col = mix(materialParams.deepLight, materialParams.mainLight, smoothstep(0.7, 0.1, d));
+                    float3 col = mix(materialParams.deepLight, materialParams.mainLight, 1.0 - smoothstep(0.1, 0.7, d));
                     float3 rgb = col * glow + float3(1.0, 0.98, 0.92) * core;
                     float alpha = clamp(glow * 0.72 + core * 0.55, 0.0, 0.92);
                     material.baseColor = float4(rgb, alpha);
@@ -1389,7 +1389,7 @@ internal class FilamentZenWheelController(
         pondInstance.setParameter("skyBottom", sbR, sbG, sbB)
         pondInstance.setParameter("skyTop", stR, stG, stB)
         pondInstance.setParameter("mainLight", mlR, mlG, mlB)
-        pondInstance.setParameter("pulseSeconds", state.pulseSeconds)
+        pondInstance.setParameter("pulseSeconds", state.pulseSeconds % 22f)
         pondInstance.setParameter("awake", awake)
         pondInstance.setParameter("breathWave", breathWave)
         pondInstance.setParameter("startWave", state.startWave)

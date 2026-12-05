@@ -199,7 +199,7 @@ internal object FilamentCandleMaterialCache {
                         thickness = 0.22;
                     } else if (materialParams.poolMode > 0.5) {
                         float radial = uv.x;
-                        meltPoolMask = smoothstep(0.76, 0.36, radial);
+                        meltPoolMask = 1.0 - smoothstep(0.36, 0.76, radial);
                         float wetFactor = meltPoolMask * (0.25 + 0.75 * materialParams.litFactor);
                         // Cera liquida più scura, profonda e lucida al centro del pozzetto
                         float3 liquidAmber = mix(float3(0.32, 0.16, 0.05), materialParams.flameColor * 0.72, materialParams.litFactor);
@@ -264,14 +264,14 @@ internal object FilamentCandleMaterialCache {
             .uniformParameter(MaterialBuilder.UniformType.FLOAT, "isHandle")
             .material(
                 """
-                float hash21(float2 p) {
-                    p = fract(p * float2(123.34, 456.21));
-                    p += dot(p, p + 45.32);
-                    return fract(p.x * p.y);
+                float hash21(highp float2 p) {
+                    highp float3 p3 = fract(float3(p.xyx) * 0.1031);
+                    p3 += dot(p3, p3.yzx + 33.33);
+                    return fract((p3.x + p3.y) * p3.z);
                 }
 
-                float noise2(float2 p) {
-                    float2 i = floor(p);
+                float noise2(highp float2 p) {
+                    highp float2 i = floor(p);
                     float2 f = fract(p);
                     float2 u = f * f * (3.0 - 2.0 * f);
                     return mix(
@@ -325,7 +325,7 @@ internal object FilamentCandleMaterialCache {
 
                     // Leggero scurimento naturale dentro la conca alla base del colletto porta-candela
                     if (materialParams.isHandle < 0.5) {
-                        float troughMask = exp(-pow((radial - 0.335) * 14.0, 2.0)) * smoothstep(0.04, -0.01, wp.y);
+                        float troughMask = exp(-pow((radial - 0.335) * 14.0, 2.0)) * (1.0 - smoothstep(-0.01, 0.04, wp.y));
                         albedo *= mix(1.0, 0.72, troughMask);
                     }
 
@@ -402,7 +402,7 @@ internal object FilamentCandleMaterialCache {
             .depthWrite(false)
             .flipUV(false)
             .require(MaterialBuilder.VertexAttribute.UV0)
-            .uniformParameter(MaterialBuilder.UniformType.FLOAT, "time")
+            .uniformParameter(MaterialBuilder.UniformType.FLOAT, MaterialBuilder.ParameterPrecision.HIGH, "time")
             .uniformParameter(MaterialBuilder.UniformType.FLOAT, "sway")
             .uniformParameter(MaterialBuilder.UniformType.FLOAT, "stretch")
             .uniformParameter(MaterialBuilder.UniformType.FLOAT, "litFactor")
@@ -410,14 +410,14 @@ internal object FilamentCandleMaterialCache {
             .uniformParameter(MaterialBuilder.UniformType.FLOAT3, "midColor")
             .material(
                 """
-                float hash21(float2 p) {
-                    p = fract(p * float2(127.1, 311.7));
-                    p += dot(p, p + 34.53);
-                    return fract(p.x * p.y);
+                float hash21(highp float2 p) {
+                    highp float3 p3 = fract(float3(p.xyx) * 0.1031);
+                    p3 += dot(p3, p3.yzx + 33.33);
+                    return fract((p3.x + p3.y) * p3.z);
                 }
 
-                float noise(float2 p) {
-                    float2 i = floor(p);
+                float noise(highp float2 p) {
+                    highp float2 i = floor(p);
                     float2 f = fract(p);
                     float2 u = f * f * (3.0 - 2.0 * f);
                     return mix(
@@ -427,7 +427,7 @@ internal object FilamentCandleMaterialCache {
                     );
                 }
 
-                float fbm(float2 p) {
+                float fbm(highp float2 p) {
                     float v = 0.0;
                     float a = 0.5;
                     for (int i = 0; i < 4; i++) {
@@ -452,11 +452,11 @@ internal object FilamentCandleMaterialCache {
                         float h = (uv.y - baseY) / max(flameH, 0.05);
                         float hClamped = clamp(h, 0.0, 1.0);
 
-                        // Domain-warped fBm per moti convettivi reali dell'aria calda
-                        float t = materialParams.time;
-                        float2 flowUv = float2(uv.x * 5.2, uv.y * 4.4 - t * 3.1);
+                        // Domain-warped fBm per moti convettivi reali dell'aria calda (in highp per evitare overflow fp16 su Mali)
+                        highp float t = materialParams.time;
+                        highp float2 flowUv = float2(uv.x * 5.2, uv.y * 4.4 - t * 3.1);
                         float warp = fbm(flowUv) - 0.5;
-                        float turb = (fbm(flowUv * 1.45 + float2(warp * 1.1, -t * 1.4)) - 0.5);
+                        float turb = fbm(flowUv * 1.45 + float2(warp * 1.1, -t * 1.4)) - 0.5;
 
                         // Asse centrale che si piega progressivamente verso la punta seguendo vento/inclinazione
                         float xCenter = 0.5 + materialParams.sway * pow(hClamped, 1.65) * 0.16
@@ -468,23 +468,23 @@ internal object FilamentCandleMaterialCache {
                             * 0.290 * (0.45 + 0.55 * lit);
                         float dist = dx / max(halfW, 0.0012);
 
-                        float verticalMask = smoothstep(-0.02, 0.06, h) * smoothstep(1.04, 0.82, h);
-                        float outerMask = smoothstep(1.12, 0.24, dist) * verticalMask;
+                        float verticalMask = smoothstep(-0.02, 0.06, h) * (1.0 - smoothstep(0.82, 1.04, h));
+                        float outerMask = (1.0 - smoothstep(0.24, 1.12, dist)) * verticalMask;
 
                         // 1) Zona scura interna (cono di vapore non ancora combusto attorno allo stoppino)
-                        float darkCone = smoothstep(0.46, 0.12, dist)
+                        float darkCone = (1.0 - smoothstep(0.12, 0.46, dist))
                             * smoothstep(0.01, 0.09, h)
-                            * smoothstep(0.32, 0.12, h);
+                            * (1.0 - smoothstep(0.12, 0.32, h));
 
                         // 2) Guaina blu cobalto di combustione completa alla base della fiamma
-                        float blueSheath = smoothstep(1.06, 0.42, dist)
+                        float blueSheath = (1.0 - smoothstep(0.42, 1.06, dist))
                             * smoothstep(0.0, 0.05, h)
-                            * smoothstep(0.27, 0.06, h);
+                            * (1.0 - smoothstep(0.06, 0.27, h));
 
                         // 3) Nucleo bianco-crema incandescente (zona luminosa di radiazione termica)
-                        float hotCore = smoothstep(0.68, 0.08, dist)
+                        float hotCore = (1.0 - smoothstep(0.08, 0.68, dist))
                             * smoothstep(0.14, 0.34, h)
-                            * smoothstep(0.86, 0.44, h);
+                            * (1.0 - smoothstep(0.44, 0.86, h));
 
                         // 4) Curva cromatica fisica blackbody fusa delicatamente col tema
                         float3 amberOuter = mix(float3(1.05, 0.34, 0.03), materialParams.outerColor * 1.15, 0.28);
@@ -501,23 +501,24 @@ internal object FilamentCandleMaterialCache {
                         // 5) Alone atmosferico radiale soffuso (si azzera ben prima dei bordi del quad!)
                         float2 haloCenter = float2(0.5 + materialParams.sway * 0.05, baseY + flameH * 0.44);
                         float haloDist = length((uv - haloCenter) * float2(1.0, 0.94));
-                        float haloWindow = smoothstep(0.45, 0.10, haloDist);
+                        float haloWindow = 1.0 - smoothstep(0.10, 0.45, haloDist);
                         float halo = exp(-haloDist * 7.0) * haloWindow * 0.56 * lit;
                         float3 haloCol = mix(amberOuter, goldenMid, 0.42);
 
                         // 6) Micro-scintille calde ascendenti sopra la punta della fiamma (come la candela originale)
                         float sparkAlpha = 0.0;
-                        for (int s = 0; s < 5; s++) {
+                        float sparkTopFade = 1.0 - smoothstep(0.90, 0.99, uv.y);
+                        for (int s = 0; s < 8; s++) {
                             float fs = float(s);
-                            float life = fract(t * (0.28 + 0.06 * fs) + fs * 0.213);
-                            float sx = 0.5 + materialParams.sway * 0.14 * (0.6 + life * 0.5)
-                                + sin(life * 5.2 + fs * 2.4) * (0.028 + 0.038 * life);
-                            float sy = baseY + flameH * 0.72 + life * 0.24;
+                            highp float life = fract(t * (0.20 + 0.045 * fs) + fs * 0.371);
+                            float sx = 0.5 + materialParams.sway * 0.14 * (0.6 + life * 0.65)
+                                + sin(life * 5.6 + fs * 2.4) * (0.030 + 0.055 * life);
+                            float sy = baseY + flameH * 0.72 + life * 0.43;
                             float dSpark = length((uv - float2(sx, sy)) * float2(1.0, 1.12));
-                            float sparkFade = sin(life * 3.14159265) * (1.0 - life * 0.45);
-                            sparkAlpha += smoothstep(0.014, 0.002, dSpark) * sparkFade * 0.58 * lit;
+                            float sparkFade = sin(life * 3.14159265) * (1.0 - life * 0.35);
+                            sparkAlpha += (1.0 - smoothstep(0.002, 0.014, dSpark)) * sparkFade * 0.68 * lit;
                         }
-                        sparkAlpha = clamp(sparkAlpha, 0.0, 0.75);
+                        sparkAlpha = clamp(sparkAlpha * sparkTopFade, 0.0, 0.85);
 
                         float bodyAlpha = clamp(outerMask * (1.0 - darkCone * 0.52) + blueSheath * 0.35, 0.0, 1.0) * lit;
                         float totalAlpha = clamp(bodyAlpha + halo * 0.65 + sparkAlpha, 0.0, 1.0);
@@ -549,14 +550,14 @@ internal object FilamentCandleMaterialCache {
             .uniformParameter(MaterialBuilder.UniformType.FLOAT, "time")
             .material(
                 """
-                float hash21(float2 p) {
-                    p = fract(p * float2(127.1, 311.7));
-                    p += dot(p, p + 34.53);
-                    return fract(p.x * p.y);
+                float hash21(highp float2 p) {
+                    highp float3 p3 = fract(float3(p.xyx) * 0.1031);
+                    p3 += dot(p3, p3.yzx + 33.33);
+                    return fract((p3.x + p3.y) * p3.z);
                 }
 
-                float noise(float2 p) {
-                    float2 i = floor(p);
+                float noise(highp float2 p) {
+                    highp float2 i = floor(p);
                     float2 f = fract(p);
                     float2 u = f * f * (3.0 - 2.0 * f);
                     return mix(
@@ -566,7 +567,7 @@ internal object FilamentCandleMaterialCache {
                     );
                 }
 
-                float fbm(float2 p) {
+                float fbm(highp float2 p) {
                     float v = 0.0;
                     float a = 0.5;
                     for (int i = 0; i < 4; i++) {
@@ -590,7 +591,7 @@ internal object FilamentCandleMaterialCache {
                         float head = clamp(p / 0.58, 0.0, 1.0);
                         head = 1.0 - (1.0 - head) * (1.0 - head);
                         float tail = clamp((p - 0.28) / 0.72, 0.0, 1.0);
-                        float envelope = smoothstep(tail - 0.04, tail + 0.14, h) * smoothstep(head + 0.05, head - 0.16, h);
+                        float envelope = smoothstep(tail - 0.04, tail + 0.14, h) * (1.0 - smoothstep(head - 0.16, head + 0.05, h));
 
                         // Transizione laminare -> turbolenta tipica del fumo reale di candela
                         float curl = (fbm(float2(uv.x * 3.8, h * 4.5 - p * 4.2)) - 0.5);
@@ -599,12 +600,12 @@ internal object FilamentCandleMaterialCache {
 
                         float halfWidth = 0.014 + 0.125 * pow(h, 1.35) + 0.045 * p;
                         float dx = abs(uv.x - centerX);
-                        float filament = smoothstep(halfWidth, halfWidth * 0.15, dx);
+                        float filament = 1.0 - smoothstep(halfWidth * 0.15, halfWidth, dx);
 
                         float wisps = 0.55 + 0.45 * fbm(float2((uv.x - centerX) * 9.0, h * 7.0 - p * 5.0));
                         float fadeIn = smoothstep(0.0, 0.08, p);
                         float fadeOut = pow(1.0 - p, 1.35);
-                        float edgeFade = smoothstep(0.0, 0.08, uv.x) * smoothstep(1.0, 0.92, uv.x) * smoothstep(1.0, 0.86, h);
+                        float edgeFade = smoothstep(0.0, 0.08, uv.x) * (1.0 - smoothstep(0.92, 1.0, uv.x)) * (1.0 - smoothstep(0.86, 1.0, h));
 
                         float alpha = clamp(filament * envelope * wisps * fadeIn * fadeOut * edgeFade * 0.52, 0.0, 0.55);
                         float3 smokeCol = float3(0.76, 0.80, 0.86);
