@@ -16,12 +16,10 @@ import com.google.android.filament.IndirectLight
 import com.google.android.filament.LightManager
 import com.google.android.filament.Material
 import com.google.android.filament.MaterialInstance
-import com.google.android.filament.MathUtils
 import com.google.android.filament.RenderableManager
 import com.google.android.filament.Renderer
 import com.google.android.filament.Scene
 import com.google.android.filament.SwapChain
-import com.google.android.filament.ToneMapper
 import com.google.android.filament.VertexBuffer
 import com.google.android.filament.View
 import com.google.android.filament.Viewport
@@ -85,13 +83,8 @@ internal object FilamentHourglassMaterialCache {
         }
     }
 
-    private fun extractBytes(pkg: MaterialPackage, label: String): ByteArray {
-        check(pkg.isValid) { "Impossibile compilare il materiale Filament della clessidra: $label" }
-        val buf = pkg.buffer
-        val out = ByteArray(buf.remaining())
-        buf.get(out)
-        return out
-    }
+    private fun extractBytes(pkg: MaterialPackage, label: String): ByteArray =
+        extractFilamatBytes(pkg, label)
 
     private fun buildWoodMaterialPackage(): ByteArray {
         val pkg = MaterialBuilder()
@@ -329,12 +322,7 @@ internal object FilamentHourglassMaterialCache {
 /**
  * Contenitore per una mesh statica 3D della clessidra.
  */
-private class HourglassMeshData(
-    val vertexBuffer: VertexBuffer,
-    val indexBuffer: IndexBuffer,
-    val indexCount: Int,
-    val boundingBox: Box
-)
+private typealias HourglassMeshData = FilamentStaticMesh
 
 /**
  * Contenitore riutilizzabile (zero allocazioni per frame) per le mesh dinamiche della sabbia 3D.
@@ -420,41 +408,8 @@ private object HourglassGeometryProfile {
  */
 private object FilamentHourglassMeshBuilder {
 
-    private fun packTangents(normals: FloatArray, tangentsOut: FloatArray) {
-        val vertexCount = normals.size / 3
-        val quat = FloatArray(4)
-        for (i in 0 until vertexCount) {
-            var nx = normals[i * 3]
-            var ny = normals[i * 3 + 1]
-            var nz = normals[i * 3 + 2]
-            val nLen = sqrt(nx * nx + ny * ny + nz * nz).coerceAtLeast(1e-6f)
-            nx /= nLen
-            ny /= nLen
-            nz /= nLen
-
-            val upX = if (abs(ny) < 0.95f) 0f else 1f
-            val upY = if (abs(ny) < 0.95f) 1f else 0f
-            val upZ = 0f
-
-            var tx = upY * nz - upZ * ny
-            var ty = upZ * nx - upX * nz
-            var tz = upX * ny - upY * nx
-            val tLen = sqrt(tx * tx + ty * ty + tz * tz).coerceAtLeast(1e-6f)
-            tx /= tLen
-            ty /= tLen
-            tz /= tLen
-
-            val bx = ny * tz - nz * ty
-            val by = nz * tx - nx * tz
-            val bz = nx * ty - ny * tx
-
-            MathUtils.packTangentFrame(tx, ty, tz, bx, by, bz, nx, ny, nz, quat)
-            tangentsOut[i * 4] = quat[0]
-            tangentsOut[i * 4 + 1] = quat[1]
-            tangentsOut[i * 4 + 2] = quat[2]
-            tangentsOut[i * 4 + 3] = quat[3]
-        }
-    }
+    private fun packTangents(normals: FloatArray, tangentsOut: FloatArray) =
+        packFilamentTangents(normals, tangentsOut)
 
     private fun createBuffers(
         engine: Engine,
@@ -462,124 +417,7 @@ private object FilamentHourglassMeshBuilder {
         normals: FloatArray,
         uvs: FloatArray,
         indices: ShortArray
-    ): HourglassMeshData {
-        val vertexCount = positions.size / 3
-        val tangents = FloatArray(vertexCount * 4)
-        packTangents(normals, tangents)
-
-        var minX = Float.POSITIVE_INFINITY
-        var minY = Float.POSITIVE_INFINITY
-        var minZ = Float.POSITIVE_INFINITY
-        var maxX = Float.NEGATIVE_INFINITY
-        var maxY = Float.NEGATIVE_INFINITY
-        var maxZ = Float.NEGATIVE_INFINITY
-        for (i in 0 until vertexCount) {
-            val px = positions[i * 3]
-            val py = positions[i * 3 + 1]
-            val pz = positions[i * 3 + 2]
-            if (px < minX) minX = px
-            if (py < minY) minY = py
-            if (pz < minZ) minZ = pz
-            if (px > maxX) maxX = px
-            if (py > maxY) maxY = py
-            if (pz > maxZ) maxZ = pz
-        }
-
-        val posBuffer = ByteBuffer.allocateDirect(positions.size * 4).order(ByteOrder.nativeOrder())
-        posBuffer.asFloatBuffer().put(positions)
-        posBuffer.rewind()
-
-        val tanBuffer = ByteBuffer.allocateDirect(tangents.size * 4).order(ByteOrder.nativeOrder())
-        tanBuffer.asFloatBuffer().put(tangents)
-        tanBuffer.rewind()
-
-        val uvBuffer = ByteBuffer.allocateDirect(uvs.size * 4).order(ByteOrder.nativeOrder())
-        uvBuffer.asFloatBuffer().put(uvs)
-        uvBuffer.rewind()
-
-        val idxBuffer = ByteBuffer.allocateDirect(indices.size * 2).order(ByteOrder.nativeOrder())
-        idxBuffer.asShortBuffer().put(indices)
-        idxBuffer.rewind()
-
-        val vb = VertexBuffer.Builder()
-            .bufferCount(3)
-            .vertexCount(vertexCount)
-            .attribute(VertexBuffer.VertexAttribute.POSITION, 0, VertexBuffer.AttributeType.FLOAT3, 0, 12)
-            .attribute(VertexBuffer.VertexAttribute.TANGENTS, 1, VertexBuffer.AttributeType.FLOAT4, 0, 16)
-            .attribute(VertexBuffer.VertexAttribute.UV0, 2, VertexBuffer.AttributeType.FLOAT2, 0, 8)
-            .build(engine)
-        vb.setBufferAt(engine, 0, posBuffer)
-        vb.setBufferAt(engine, 1, tanBuffer)
-        vb.setBufferAt(engine, 2, uvBuffer)
-
-        val ib = IndexBuffer.Builder()
-            .indexCount(indices.size)
-            .bufferType(IndexBuffer.Builder.IndexType.USHORT)
-            .build(engine)
-        ib.setBuffer(engine, idxBuffer)
-
-        val cx = (minX + maxX) * 0.5f
-        val cy = (minY + maxY) * 0.5f
-        val cz = (minZ + maxZ) * 0.5f
-        val hx = ((maxX - minX) * 0.5f).coerceAtLeast(0.05f)
-        val hy = ((maxY - minY) * 0.5f).coerceAtLeast(0.05f)
-        val hz = ((maxZ - minZ) * 0.5f).coerceAtLeast(0.05f)
-        return HourglassMeshData(vb, ib, indices.size, Box(cx, cy, cz, hx, hy, hz))
-    }
-
-    private fun accumulateSmoothNormals(
-        positions: FloatArray,
-        indices: ShortArray,
-        normals: FloatArray
-    ) {
-        normals.fill(0f)
-        var i = 0
-        while (i < indices.size) {
-            val ia = (indices[i].toInt() and 0xFFFF) * 3
-            val ib = (indices[i + 1].toInt() and 0xFFFF) * 3
-            val ic = (indices[i + 2].toInt() and 0xFFFF) * 3
-
-            val abx = positions[ib] - positions[ia]
-            val aby = positions[ib + 1] - positions[ia + 1]
-            val abz = positions[ib + 2] - positions[ia + 2]
-
-            val acx = positions[ic] - positions[ia]
-            val acy = positions[ic + 1] - positions[ia + 1]
-            val acz = positions[ic + 2] - positions[ia + 2]
-
-            val nx = aby * acz - abz * acy
-            val ny = abz * acx - abx * acz
-            val nz = abx * acy - aby * acx
-
-            normals[ia] += nx
-            normals[ia + 1] += ny
-            normals[ia + 2] += nz
-            normals[ib] += nx
-            normals[ib + 1] += ny
-            normals[ib + 2] += nz
-            normals[ic] += nx
-            normals[ic + 1] += ny
-            normals[ic + 2] += nz
-            i += 3
-        }
-    }
-
-    private fun weldSeamNormals(normals: FloatArray, rings: Int, radialSegments: Int) {
-        val cols = radialSegments + 1
-        for (r in 0 until rings) {
-            val i0 = (r * cols) * 3
-            val i1 = (r * cols + radialSegments) * 3
-            val nx = normals[i0] + normals[i1]
-            val ny = normals[i0 + 1] + normals[i1 + 1]
-            val nz = normals[i0 + 2] + normals[i1 + 2]
-            normals[i0] = nx
-            normals[i0 + 1] = ny
-            normals[i0 + 2] = nz
-            normals[i1] = nx
-            normals[i1 + 1] = ny
-            normals[i1 + 2] = nz
-        }
-    }
+    ): HourglassMeshData = createFilamentStaticMesh(engine, positions, normals, uvs, indices)
 
     private fun createLatheMesh(
         engine: Engine,
@@ -1009,7 +847,7 @@ private object FilamentHourglassMeshBuilder {
 internal class FilamentHourglassController(
     context: Context,
     private val textureView: TextureView
-) {
+) : FilamentSceneController {
     companion object {
         const val GRAIN_COUNT = 40
         const val GRAIN_STRIDE = 8
@@ -1079,226 +917,213 @@ internal class FilamentHourglassController(
         engine = Engine.Builder()
             .backend(Engine.Backend.OPENGL)
             .build()
-
-        renderer = engine.createRenderer()
-        scene = engine.createScene()
-        view = engine.createView()
-
-        val em = EntityManager.get()
-        cameraEntity = em.create()
-        camera = engine.createCamera(cameraEntity)
-        camera.setExposure(1.0f)
-
-        view.scene = scene
-        view.camera = camera
-        view.blendMode = View.BlendMode.TRANSLUCENT
-        view.isPostProcessingEnabled = true
-        view.antiAliasing = View.AntiAliasing.FXAA
-        view.dithering = View.Dithering.TEMPORAL
-        view.setShadowingEnabled(true)
-        view.bloomOptions = View.BloomOptions().apply { enabled = false }
-
-        colorGrading = ColorGrading.Builder()
-            .toneMapper(ToneMapper.Agx())
-            .build(engine)
-            .also { view.colorGrading = it }
-
-        scene.skybox = null
-        renderer.clearOptions = Renderer.ClearOptions().apply {
-            clearColor = doubleArrayOf(0.0, 0.0, 0.0, 0.0)
-            clear = true
-        }
-
-        // Compila/carica i 3 materiali PBR dai pacchetti binari in cache
-        woodMaterial = createMaterial(packages.wood)
-        sandMaterial = createMaterial(packages.sand)
-        glassMaterial = createMaterial(packages.glass)
-
-        woodCapInstance = woodMaterial.createInstance()
-        woodPillarInstance = woodMaterial.createInstance()
-        sandBodyInstance = sandMaterial.createInstance()
-        sandBrightGrainInstance = sandMaterial.createInstance()
-        glassInstance = glassMaterial.createInstance()
-
-        woodCapInstance.setParameter("isPillar", 0.0f)
-        woodPillarInstance.setParameter("isPillar", 1.0f)
-        sandBodyInstance.setParameter("sparkleBoost", 0.0f)
-        sandBrightGrainInstance.setParameter("sparkleBoost", 1.0f)
-        glassInstance.setParameter("camPos", camPosX, camPosY, camPosZ)
-
-        // Costruisce le mesh 3D procedurali
-        val woodCapMesh = FilamentHourglassMeshBuilder.createWoodCap(engine).also { staticMeshes.add(it) }
-        val pillarMesh = FilamentHourglassMeshBuilder.createTurnedPillar(engine).also { staticMeshes.add(it) }
-        val glassMesh = FilamentHourglassMeshBuilder.createBlownGlassBulbs(engine).also { staticMeshes.add(it) }
-        val grainMesh = FilamentHourglassMeshBuilder.createSandGrain(engine).also { staticMeshes.add(it) }
-
-        upperSandMesh = FilamentHourglassMeshBuilder.createDynamicSandMesh(engine, isUpper = true)
-        lowerSandMesh = FilamentHourglassMeshBuilder.createDynamicSandMesh(engine, isUpper = false)
-
-        // Nodo radice per ruotare l'intera clessidra in modo rigido (gesto manuale + capovolgimento 180°)
-        val tm = engine.transformManager
-        rootEntity = em.create()
-        tm.create(rootEntity)
-        val rootInstance = tm.getInstance(rootEntity)
-
-        // Crea le entità figlie con ordine di priorità corretto (opachi -> granelli sparpagliati -> vetro trasparente)
-        topCapEntity = buildRenderable(woodCapMesh, woodCapInstance, castShadows = true, receiveShadows = true, priority = 3, parent = rootInstance)
-        bottomCapEntity = buildRenderable(woodCapMesh, woodCapInstance, castShadows = true, receiveShadows = true, priority = 3, parent = rootInstance)
-        leftPillarEntity = buildRenderable(pillarMesh, woodPillarInstance, castShadows = true, receiveShadows = true, priority = 3, parent = rootInstance)
-        rightPillarEntity = buildRenderable(pillarMesh, woodPillarInstance, castShadows = true, receiveShadows = true, priority = 3, parent = rootInstance)
-        upperSandEntity = buildDynamicRenderable(upperSandMesh, sandBodyInstance, parent = rootInstance)
-        lowerSandEntity = buildDynamicRenderable(lowerSandMesh, sandBodyInstance, parent = rootInstance)
-        glassEntity = buildRenderable(glassMesh, glassInstance, castShadows = false, receiveShadows = false, priority = 6, parent = rootInstance)
-
-        for (i in 0 until GRAIN_COUNT) {
-            val isBright = ((i * 89 + 11) % 100) / 100f >= 0.72f
-            grainEntities[i] = buildRenderable(
-                grainMesh,
-                if (isBright) sandBrightGrainInstance else sandBodyInstance,
-                castShadows = false,
-                receiveShadows = false,
-                priority = 5,
-                parent = rootInstance
-            )
-            scene.addEntity(grainEntities[i])
-        }
-
-        scene.addEntity(topCapEntity)
-        scene.addEntity(bottomCapEntity)
-        scene.addEntity(leftPillarEntity)
-        scene.addEntity(rightPillarEntity)
-        scene.addEntity(upperSandEntity)
-        scene.addEntity(lowerSandEntity)
-        scene.addEntity(glassEntity)
-
-        // Trasformazioni locali fisse dei componenti rigidi rispetto a rootEntity
-        val h = HourglassGeometryProfile.BULB_HALF_HEIGHT
-        tm.openLocalTransformTransaction()
+        val guard = FilamentInitGuard(engine)
         try {
-            // Base inferiore a y = -h
-            Matrix.setIdentityM(tempMatrix, 0)
-            Matrix.translateM(tempMatrix, 0, 0f, -h, 0f)
-            setEntityTransform(bottomCapEntity, tempMatrix)
+            renderer = guard.trackRenderer(engine.createRenderer())
+            scene = guard.trackScene(engine.createScene())
+            view = guard.trackView(engine.createView())
 
-            // Base superiore a y = +h, capovolta di 180° attorno all'asse X
-            Matrix.setIdentityM(tempMatrix, 0)
-            Matrix.translateM(tempMatrix, 0, 0f, h, 0f)
-            Matrix.rotateM(tempMatrix, 0, 180f, 1f, 0f, 0f)
-            setEntityTransform(topCapEntity, tempMatrix)
+            val em = EntityManager.get()
+            cameraEntity = em.create()
+            camera = engine.createCamera(cameraEntity)
+            guard.trackCamera(cameraEntity)
+            colorGrading = configureTransparentFilamentView(engine, renderer, scene, view, camera, guard)
 
-            // Colonnina sinistra e destra
-            Matrix.setIdentityM(tempMatrix, 0)
-            Matrix.translateM(tempMatrix, 0, -HourglassGeometryProfile.PILLAR_X, 0f, 0f)
-            setEntityTransform(leftPillarEntity, tempMatrix)
+            // Compila/carica i 3 materiali PBR dai pacchetti binari in cache
+            woodMaterial = guard.createMaterial(packages.wood)
+            sandMaterial = guard.createMaterial(packages.sand)
+            glassMaterial = guard.createMaterial(packages.glass)
 
-            Matrix.setIdentityM(tempMatrix, 0)
-            Matrix.translateM(tempMatrix, 0, HourglassGeometryProfile.PILLAR_X, 0f, 0f)
-            setEntityTransform(rightPillarEntity, tempMatrix)
+            woodCapInstance = guard.createInstance(woodMaterial)
+            woodPillarInstance = guard.createInstance(woodMaterial)
+            sandBodyInstance = guard.createInstance(sandMaterial)
+            sandBrightGrainInstance = guard.createInstance(sandMaterial)
+            glassInstance = guard.createInstance(glassMaterial)
 
-            // Vetro centrato sull'origine
-            Matrix.setIdentityM(tempMatrix, 0)
-            setEntityTransform(glassEntity, tempMatrix)
-        } finally {
-            tm.commitLocalTransformTransaction()
-        }
+            woodCapInstance.setParameter("isPillar", 0.0f)
+            woodPillarInstance.setParameter("isPillar", 1.0f)
+            sandBodyInstance.setParameter("sparkleBoost", 0.0f)
+            sandBrightGrainInstance.setParameter("sparkleBoost", 1.0f)
+            glassInstance.setParameter("camPos", camPosX, camPosY, camPosZ)
 
-        // Illuminazione da studio morbida per far risaltare legno tornito, sabbia calda e riflessi cristallo
-        keyLightEntity = em.create()
-        LightManager.Builder(LightManager.Type.DIRECTIONAL)
-            .color(1.0f, 0.94f, 0.84f)
-            .intensity(2.05f)
-            .direction(0.54f, -0.52f, -0.66f)
-            .castShadows(true)
-            .build(engine, keyLightEntity)
-        scene.addEntity(keyLightEntity)
+            fun addMesh(mesh: HourglassMeshData): HourglassMeshData =
+                guard.trackMesh(mesh).also { staticMeshes.add(it) }
 
-        rimLightEntity = em.create()
-        LightManager.Builder(LightManager.Type.DIRECTIONAL)
-            .color(0.84f, 0.90f, 1.0f)
-            .intensity(1.15f)
-            .direction(-0.62f, -0.24f, -0.75f)
-            .castShadows(false)
-            .build(engine, rimLightEntity)
-        scene.addEntity(rimLightEntity)
+            // Costruisce le mesh 3D procedurali
+            val woodCapMesh = addMesh(FilamentHourglassMeshBuilder.createWoodCap(engine))
+            val pillarMesh = addMesh(FilamentHourglassMeshBuilder.createTurnedPillar(engine))
+            val glassMesh = addMesh(FilamentHourglassMeshBuilder.createBlownGlassBulbs(engine))
+            val grainMesh = addMesh(FilamentHourglassMeshBuilder.createSandGrain(engine))
 
-        warmFillLightEntity = em.create()
-        LightManager.Builder(LightManager.Type.DIRECTIONAL)
-            .color(1.0f, 0.86f, 0.68f)
-            .intensity(0.65f)
-            .direction(0.10f, 0.58f, -0.80f)
-            .castShadows(false)
-            .build(engine, warmFillLightEntity)
-        scene.addEntity(warmFillLightEntity)
-
-        val shIrradiance = floatArrayOf(
-            0.46f, 0.42f, 0.37f,
-            0.03f, 0.03f, 0.04f,
-            0.16f, 0.15f, 0.14f,
-            0.06f, 0.05f, 0.04f,
-            0.01f, 0.01f, 0.01f,
-            0.02f, 0.02f, 0.01f,
-            0.06f, 0.05f, 0.04f,
-            0.01f, 0.01f, 0.01f,
-            0.03f, 0.02f, 0.02f
-        )
-        indirectLight = IndirectLight.Builder()
-            .irradiance(3, shIrradiance)
-            .intensity(0.78f)
-            .build(engine)
-            .also { scene.indirectLight = it }
-
-        // Collega UiHelper al TextureView in modalità trasparente (isOpaque = false PRIMA di attachTo!)
-        displayHelper = DisplayHelper(context)
-        uiHelper = UiHelper(UiHelper.ContextErrorPolicy.DONT_CHECK).apply {
-            isOpaque = false
-            renderCallback = object : UiHelper.RendererCallback {
-                override fun onNativeWindowChanged(surface: Surface) {
-                    if (isDestroyed) return
-                    swapChain?.let { engine.destroySwapChain(it) }
-                    swapChain = engine.createSwapChain(surface, uiHelper.swapChainFlags)
-                    textureView.display?.let { displayHelper.attach(renderer, it) }
-                    val st = latestState
-                    val pool = latestGrainPool
-                    if (st != null && pool != null) {
-                        applyStateToScene(st, pool)
-                        renderFrame(System.nanoTime())
-                    }
-                }
-
-                override fun onDetachedFromSurface() {
-                    displayHelper.detach()
-                    swapChain?.let {
-                        engine.destroySwapChain(it)
-                        engine.flushAndWait()
-                        swapChain = null
-                    }
-                }
-
-                override fun onResized(width: Int, height: Int) {
-                    if (isDestroyed || width <= 0 || height <= 0) return
-                    lastViewportWidth = width
-                    lastViewportHeight = height
-                    view.viewport = Viewport(0, 0, width, height)
-                    updateCameraProjection(width, height)
-                    val st = latestState
-                    val pool = latestGrainPool
-                    if (st != null && pool != null) {
-                        applyStateToScene(st, pool)
-                        renderFrame(System.nanoTime())
-                    }
-                }
+            upperSandMesh = FilamentHourglassMeshBuilder.createDynamicSandMesh(engine, isUpper = true).also {
+                guard.trackBuffers(it.vertexBuffer, it.indexBuffer)
             }
-        }
-        uiHelper.attachTo(textureView)
-    }
+            lowerSandMesh = FilamentHourglassMeshBuilder.createDynamicSandMesh(engine, isUpper = false).also {
+                guard.trackBuffers(it.vertexBuffer, it.indexBuffer)
+            }
 
-    private fun createMaterial(bytes: ByteArray): Material {
-        val buf = ByteBuffer.allocateDirect(bytes.size).order(ByteOrder.nativeOrder())
-        buf.put(bytes)
-        buf.rewind()
-        return Material.Builder()
-            .payload(buf, buf.remaining())
-            .build(engine)
+            // Nodo radice per ruotare l'intera clessidra in modo rigido (gesto manuale + capovolgimento 180°)
+            val tm = engine.transformManager
+            rootEntity = guard.trackEntity(em.create())
+            tm.create(rootEntity)
+            val rootInstance = tm.getInstance(rootEntity)
+
+            // Crea le entità figlie con ordine di priorità corretto (opachi -> granelli sparpagliati -> vetro trasparente)
+            topCapEntity = guard.trackEntity(buildRenderable(woodCapMesh, woodCapInstance, castShadows = true, receiveShadows = true, priority = 3, parent = rootInstance))
+            bottomCapEntity = guard.trackEntity(buildRenderable(woodCapMesh, woodCapInstance, castShadows = true, receiveShadows = true, priority = 3, parent = rootInstance))
+            leftPillarEntity = guard.trackEntity(buildRenderable(pillarMesh, woodPillarInstance, castShadows = true, receiveShadows = true, priority = 3, parent = rootInstance))
+            rightPillarEntity = guard.trackEntity(buildRenderable(pillarMesh, woodPillarInstance, castShadows = true, receiveShadows = true, priority = 3, parent = rootInstance))
+            upperSandEntity = guard.trackEntity(buildDynamicRenderable(upperSandMesh, sandBodyInstance, parent = rootInstance))
+            lowerSandEntity = guard.trackEntity(buildDynamicRenderable(lowerSandMesh, sandBodyInstance, parent = rootInstance))
+            glassEntity = guard.trackEntity(buildRenderable(glassMesh, glassInstance, castShadows = false, receiveShadows = false, priority = 6, parent = rootInstance))
+
+            for (i in 0 until GRAIN_COUNT) {
+                val isBright = ((i * 89 + 11) % 100) / 100f >= 0.72f
+                grainEntities[i] = guard.trackEntity(
+                    buildRenderable(
+                        grainMesh,
+                        if (isBright) sandBrightGrainInstance else sandBodyInstance,
+                        castShadows = false,
+                        receiveShadows = false,
+                        priority = 5,
+                        parent = rootInstance
+                    )
+                )
+                scene.addEntity(grainEntities[i])
+            }
+
+            scene.addEntity(topCapEntity)
+            scene.addEntity(bottomCapEntity)
+            scene.addEntity(leftPillarEntity)
+            scene.addEntity(rightPillarEntity)
+            scene.addEntity(upperSandEntity)
+            scene.addEntity(lowerSandEntity)
+            scene.addEntity(glassEntity)
+
+            // Trasformazioni locali fisse dei componenti rigidi rispetto a rootEntity
+            val h = HourglassGeometryProfile.BULB_HALF_HEIGHT
+            tm.openLocalTransformTransaction()
+            try {
+                Matrix.setIdentityM(tempMatrix, 0)
+                Matrix.translateM(tempMatrix, 0, 0f, -h, 0f)
+                setEntityTransform(bottomCapEntity, tempMatrix)
+
+                Matrix.setIdentityM(tempMatrix, 0)
+                Matrix.translateM(tempMatrix, 0, 0f, h, 0f)
+                Matrix.rotateM(tempMatrix, 0, 180f, 1f, 0f, 0f)
+                setEntityTransform(topCapEntity, tempMatrix)
+
+                Matrix.setIdentityM(tempMatrix, 0)
+                Matrix.translateM(tempMatrix, 0, -HourglassGeometryProfile.PILLAR_X, 0f, 0f)
+                setEntityTransform(leftPillarEntity, tempMatrix)
+
+                Matrix.setIdentityM(tempMatrix, 0)
+                Matrix.translateM(tempMatrix, 0, HourglassGeometryProfile.PILLAR_X, 0f, 0f)
+                setEntityTransform(rightPillarEntity, tempMatrix)
+
+                Matrix.setIdentityM(tempMatrix, 0)
+                setEntityTransform(glassEntity, tempMatrix)
+            } finally {
+                tm.commitLocalTransformTransaction()
+            }
+
+            // Illuminazione da studio morbida per far risaltare legno tornito, sabbia calda e riflessi cristallo
+            keyLightEntity = guard.trackEntity(em.create())
+            LightManager.Builder(LightManager.Type.DIRECTIONAL)
+                .color(1.0f, 0.94f, 0.84f)
+                .intensity(2.05f)
+                .direction(0.54f, -0.52f, -0.66f)
+                .castShadows(true)
+                .build(engine, keyLightEntity)
+            scene.addEntity(keyLightEntity)
+
+            rimLightEntity = guard.trackEntity(em.create())
+            LightManager.Builder(LightManager.Type.DIRECTIONAL)
+                .color(0.84f, 0.90f, 1.0f)
+                .intensity(1.15f)
+                .direction(-0.62f, -0.24f, -0.75f)
+                .castShadows(false)
+                .build(engine, rimLightEntity)
+            scene.addEntity(rimLightEntity)
+
+            warmFillLightEntity = guard.trackEntity(em.create())
+            LightManager.Builder(LightManager.Type.DIRECTIONAL)
+                .color(1.0f, 0.86f, 0.68f)
+                .intensity(0.65f)
+                .direction(0.10f, 0.58f, -0.80f)
+                .castShadows(false)
+                .build(engine, warmFillLightEntity)
+            scene.addEntity(warmFillLightEntity)
+
+            val shIrradiance = floatArrayOf(
+                0.46f, 0.42f, 0.37f,
+                0.03f, 0.03f, 0.04f,
+                0.16f, 0.15f, 0.14f,
+                0.06f, 0.05f, 0.04f,
+                0.01f, 0.01f, 0.01f,
+                0.02f, 0.02f, 0.01f,
+                0.06f, 0.05f, 0.04f,
+                0.01f, 0.01f, 0.01f,
+                0.03f, 0.02f, 0.02f
+            )
+            indirectLight = IndirectLight.Builder()
+                .irradiance(3, shIrradiance)
+                .intensity(0.78f)
+                .build(engine)
+                .also {
+                    guard.trackIndirectLight(it)
+                    scene.indirectLight = it
+                }
+
+            // Collega UiHelper al TextureView in modalità trasparente (isOpaque = false PRIMA di attachTo!)
+            displayHelper = guard.trackDisplayHelper(DisplayHelper(context))
+            uiHelper = guard.trackUiHelper(
+                UiHelper(UiHelper.ContextErrorPolicy.DONT_CHECK).apply {
+                    isOpaque = false
+                    renderCallback = object : UiHelper.RendererCallback {
+                        override fun onNativeWindowChanged(surface: Surface) {
+                            if (isDestroyed) return
+                            swapChain?.let { engine.destroySwapChain(it) }
+                            swapChain = engine.createSwapChain(surface, uiHelper.swapChainFlags)
+                            textureView.display?.let { displayHelper.attach(renderer, it) }
+                            val st = latestState
+                            val pool = latestGrainPool
+                            if (st != null && pool != null) {
+                                applyStateToScene(st, pool)
+                                renderFrame(System.nanoTime())
+                            }
+                        }
+
+                        override fun onDetachedFromSurface() {
+                            displayHelper.detach()
+                            swapChain?.let {
+                                engine.destroySwapChain(it)
+                                engine.flushAndWait()
+                                swapChain = null
+                            }
+                        }
+
+                        override fun onResized(width: Int, height: Int) {
+                            if (isDestroyed || width <= 0 || height <= 0) return
+                            lastViewportWidth = width
+                            lastViewportHeight = height
+                            view.viewport = Viewport(0, 0, width, height)
+                            updateCameraProjection(width, height)
+                            val st = latestState
+                            val pool = latestGrainPool
+                            if (st != null && pool != null) {
+                                applyStateToScene(st, pool)
+                                renderFrame(System.nanoTime())
+                            }
+                        }
+                    }
+                }
+            )
+            uiHelper.attachTo(textureView)
+        } catch (t: Throwable) {
+            guard.rollback()
+            throw t
+        }
     }
 
     @Entity
@@ -1568,7 +1393,7 @@ internal class FilamentHourglassController(
         }
     }
 
-    fun destroy() {
+    override fun destroy() {
         if (isDestroyed) return
         isDestroyed = true
 
@@ -1638,14 +1463,5 @@ internal class FilamentHourglassController(
 
         engine.flushAndWait()
         engine.destroy()
-    }
-
-    private fun srgbToLinear(c: Float): Float {
-        val clamped = c.coerceIn(0f, 1f)
-        return if (clamped <= 0.04045f) {
-            clamped / 12.92f
-        } else {
-            ((clamped + 0.055f) / 1.055f).pow(2.4f)
-        }
     }
 }

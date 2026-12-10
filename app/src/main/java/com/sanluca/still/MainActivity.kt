@@ -1,10 +1,14 @@
 package com.sanluca.still
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.content.SharedPreferences
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
+import android.media.AudioManager
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -98,9 +102,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Se il processo è stato terminato durante una sessione con DND automatico, ripristina il filtro salvato
+        volumeControlStream = AudioManager.STREAM_MUSIC
+        applyAdaptiveOrientationPolicy(resources.configuration)
+        // Se il processo è stato terminato durante una sessione attiva, ripristina DND e volume salvati
         if (!StillTimerService.isRunning) {
             disableDoNotDisturb(this)
+            SystemMediaVolumeGuard.restoreIfIdle(this)
         }
         val isHealthRationaleIntent = checkIsHealthRationale(intent)
         showHealthRationaleState.value = isHealthRationaleIntent
@@ -211,6 +218,23 @@ class MainActivity : ComponentActivity() {
             if (appUpdateInfo.installStatus() == InstallStatus.DOWNLOADED) {
                 isUpdateDownloadedState.value = true
             }
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        applyAdaptiveOrientationPolicy(newConfig)
+    }
+
+    @SuppressLint("SourceLockedOrientationActivity")
+    private fun applyAdaptiveOrientationPolicy(config: Configuration) {
+        val targetOrientation = if (config.smallestScreenWidthDp >= 600 || isInMultiWindowMode) {
+            ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        } else {
+            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        }
+        if (requestedOrientation != targetOrientation) {
+            requestedOrientation = targetOrientation
         }
     }
 

@@ -16,12 +16,10 @@ import com.google.android.filament.IndirectLight
 import com.google.android.filament.LightManager
 import com.google.android.filament.Material
 import com.google.android.filament.MaterialInstance
-import com.google.android.filament.MathUtils
 import com.google.android.filament.RenderableManager
 import com.google.android.filament.Renderer
 import com.google.android.filament.Scene
 import com.google.android.filament.SwapChain
-import com.google.android.filament.ToneMapper
 import com.google.android.filament.VertexBuffer
 import com.google.android.filament.View
 import com.google.android.filament.Viewport
@@ -92,13 +90,8 @@ internal object FilamentZenWheelMaterialCache {
         }
     }
 
-    private fun extractBytes(pkg: MaterialPackage, label: String): ByteArray {
-        check(pkg.isValid) { "Impossibile compilare il materiale Filament della Ruota Zen: $label" }
-        val buf = pkg.buffer
-        val out = ByteArray(buf.remaining())
-        buf.get(out)
-        return out
-    }
+    private fun extractBytes(pkg: MaterialPackage, label: String): ByteArray =
+        extractFilamatBytes(pkg, label)
 
     private fun buildPondMaterialPackage(): ByteArray {
         val pkg = MaterialBuilder()
@@ -359,12 +352,7 @@ internal object FilamentZenWheelMaterialCache {
     }
 }
 
-private class ZenMeshData(
-    val vertexBuffer: VertexBuffer,
-    val indexBuffer: IndexBuffer,
-    val indexCount: Int,
-    val boundingBox: Box
-)
+private typealias ZenMeshData = FilamentStaticMesh
 
 private class DynamicZenArcMesh(
     val vertexBuffer: VertexBuffer,
@@ -390,41 +378,8 @@ private object FilamentZenWheelMeshBuilder {
     const val ARC_TUBE_RADIUS = 0.023f
     const val ARC_Z_OFFSET = 0.014f
 
-    private fun packTangents(normals: FloatArray, tangentsOut: FloatArray) {
-        val vertexCount = normals.size / 3
-        val quat = FloatArray(4)
-        for (i in 0 until vertexCount) {
-            var nx = normals[i * 3]
-            var ny = normals[i * 3 + 1]
-            var nz = normals[i * 3 + 2]
-            val nLen = sqrt(nx * nx + ny * ny + nz * nz).coerceAtLeast(1e-6f)
-            nx /= nLen
-            ny /= nLen
-            nz /= nLen
-
-            val upX = if (abs(ny) < 0.95f) 0f else 1f
-            val upY = if (abs(ny) < 0.95f) 1f else 0f
-            val upZ = 0f
-
-            var tx = upY * nz - upZ * ny
-            var ty = upZ * nx - upX * nz
-            var tz = upX * ny - upY * nx
-            val tLen = sqrt(tx * tx + ty * ty + tz * tz).coerceAtLeast(1e-6f)
-            tx /= tLen
-            ty /= tLen
-            tz /= tLen
-
-            val bx = ny * tz - nz * ty
-            val by = nz * tx - nx * tz
-            val bz = nx * ty - ny * tx
-
-            MathUtils.packTangentFrame(tx, ty, tz, bx, by, bz, nx, ny, nz, quat)
-            tangentsOut[i * 4] = quat[0]
-            tangentsOut[i * 4 + 1] = quat[1]
-            tangentsOut[i * 4 + 2] = quat[2]
-            tangentsOut[i * 4 + 3] = quat[3]
-        }
-    }
+    private fun packTangents(normals: FloatArray, tangentsOut: FloatArray) =
+        packFilamentTangents(normals, tangentsOut)
 
     private fun createBuffers(
         engine: Engine,
@@ -432,70 +387,7 @@ private object FilamentZenWheelMeshBuilder {
         normals: FloatArray,
         uvs: FloatArray,
         indices: ShortArray
-    ): ZenMeshData {
-        val vertexCount = positions.size / 3
-        val tangents = FloatArray(vertexCount * 4)
-        packTangents(normals, tangents)
-
-        var minX = Float.POSITIVE_INFINITY
-        var minY = Float.POSITIVE_INFINITY
-        var minZ = Float.POSITIVE_INFINITY
-        var maxX = Float.NEGATIVE_INFINITY
-        var maxY = Float.NEGATIVE_INFINITY
-        var maxZ = Float.NEGATIVE_INFINITY
-        for (i in 0 until vertexCount) {
-            val px = positions[i * 3]
-            val py = positions[i * 3 + 1]
-            val pz = positions[i * 3 + 2]
-            if (px < minX) minX = px
-            if (py < minY) minY = py
-            if (pz < minZ) minZ = pz
-            if (px > maxX) maxX = px
-            if (py > maxY) maxY = py
-            if (pz > maxZ) maxZ = pz
-        }
-
-        val posBuffer = ByteBuffer.allocateDirect(positions.size * 4).order(ByteOrder.nativeOrder())
-        posBuffer.asFloatBuffer().put(positions)
-        posBuffer.rewind()
-
-        val tanBuffer = ByteBuffer.allocateDirect(tangents.size * 4).order(ByteOrder.nativeOrder())
-        tanBuffer.asFloatBuffer().put(tangents)
-        tanBuffer.rewind()
-
-        val uvBuffer = ByteBuffer.allocateDirect(uvs.size * 4).order(ByteOrder.nativeOrder())
-        uvBuffer.asFloatBuffer().put(uvs)
-        uvBuffer.rewind()
-
-        val idxBuffer = ByteBuffer.allocateDirect(indices.size * 2).order(ByteOrder.nativeOrder())
-        idxBuffer.asShortBuffer().put(indices)
-        idxBuffer.rewind()
-
-        val vb = VertexBuffer.Builder()
-            .bufferCount(3)
-            .vertexCount(vertexCount)
-            .attribute(VertexBuffer.VertexAttribute.POSITION, 0, VertexBuffer.AttributeType.FLOAT3, 0, 12)
-            .attribute(VertexBuffer.VertexAttribute.TANGENTS, 1, VertexBuffer.AttributeType.FLOAT4, 0, 16)
-            .attribute(VertexBuffer.VertexAttribute.UV0, 2, VertexBuffer.AttributeType.FLOAT2, 0, 8)
-            .build(engine)
-        vb.setBufferAt(engine, 0, posBuffer)
-        vb.setBufferAt(engine, 1, tanBuffer)
-        vb.setBufferAt(engine, 2, uvBuffer)
-
-        val ib = IndexBuffer.Builder()
-            .indexCount(indices.size)
-            .bufferType(IndexBuffer.Builder.IndexType.USHORT)
-            .build(engine)
-        ib.setBuffer(engine, idxBuffer)
-
-        val cx = (minX + maxX) * 0.5f
-        val cy = (minY + maxY) * 0.5f
-        val cz = (minZ + maxZ) * 0.5f
-        val hx = ((maxX - minX) * 0.5f).coerceAtLeast(0.05f)
-        val hy = ((maxY - minY) * 0.5f).coerceAtLeast(0.05f)
-        val hz = ((maxZ - minZ) * 0.5f).coerceAtLeast(0.05f)
-        return ZenMeshData(vb, ib, indices.size, Box(cx, cy, cz, hx, hy, hz))
-    }
+    ): ZenMeshData = createFilamentStaticMesh(engine, positions, normals, uvs, indices)
 
     /**
      * 1. Disco dello stagno d'acqua Zen 3D (nel piano XY a z = -0.020, UV in [-1, 1] per onde radiali).
@@ -884,7 +776,7 @@ private object FilamentZenWheelMeshBuilder {
 internal class FilamentZenWheelController(
     context: Context,
     private val textureView: TextureView
-) {
+) : FilamentSceneController {
     // 4 micro-particelle di luce attorno alla goccia (angleOffset, speed, radialNorm, radiusScale)
     private val moteSeeds = floatArrayOf(
         -0.35f, 0.22f, -0.8f, 0.014f,
@@ -949,216 +841,205 @@ internal class FilamentZenWheelController(
         engine = Engine.Builder()
             .backend(Engine.Backend.OPENGL)
             .build()
-
-        renderer = engine.createRenderer()
-        scene = engine.createScene()
-        view = engine.createView()
-
-        val em = EntityManager.get()
-        cameraEntity = em.create()
-        camera = engine.createCamera(cameraEntity)
-        camera.setExposure(1.0f)
-
-        view.scene = scene
-        view.camera = camera
-        view.blendMode = View.BlendMode.TRANSLUCENT
-        view.isPostProcessingEnabled = true
-        view.antiAliasing = View.AntiAliasing.FXAA
-        view.dithering = View.Dithering.TEMPORAL
-        view.setShadowingEnabled(true)
-        view.bloomOptions = View.BloomOptions().apply { enabled = false }
-
-        colorGrading = ColorGrading.Builder()
-            .toneMapper(ToneMapper.Agx())
-            .build(engine)
-            .also { view.colorGrading = it }
-
-        scene.skybox = null
-        renderer.clearOptions = Renderer.ClearOptions().apply {
-            clearColor = doubleArrayOf(0.0, 0.0, 0.0, 0.0)
-            clear = true
-        }
-
-        pondMaterial = createMaterial(packages.pond)
-        ringMaterial = createMaterial(packages.ring)
-        arcMaterial = createMaterial(packages.arc)
-        dropletMaterial = createMaterial(packages.droplet)
-        haloMaterial = createMaterial(packages.halo)
-
-        pondInstance = pondMaterial.createInstance()
-        ringInstance = ringMaterial.createInstance()
-        cardinalDewInstance = ringMaterial.createInstance()
-        minorDewInstance = ringMaterial.createInstance()
-        arcInstance = arcMaterial.createInstance()
-        dropletInstance = dropletMaterial.createInstance()
-        haloInstance = haloMaterial.createInstance()
-
-        ringInstance.setParameter("isDewdrop", 0.0f)
-        ringInstance.setParameter("isCardinal", 0.0f)
-        cardinalDewInstance.setParameter("isDewdrop", 1.0f)
-        cardinalDewInstance.setParameter("isCardinal", 1.0f)
-        minorDewInstance.setParameter("isDewdrop", 1.0f)
-        minorDewInstance.setParameter("isCardinal", 0.0f)
-
-        val pondMesh = FilamentZenWheelMeshBuilder.createPondDisk(engine).also { staticMeshes.add(it) }
-        val ringMesh = FilamentZenWheelMeshBuilder.createZenRing(engine).also { staticMeshes.add(it) }
-        val sphereMesh = FilamentZenWheelMeshBuilder.createUnitSphere(engine).also { staticMeshes.add(it) }
-        val haloMesh = FilamentZenWheelMeshBuilder.createGlowQuad(engine, size = 0.28f).also { staticMeshes.add(it) }
-        dynamicArcMesh = FilamentZenWheelMeshBuilder.createDynamicArc(engine)
-
-        val tm = engine.transformManager
-        rootEntity = em.create()
-        tm.create(rootEntity)
-        val rootInstance = tm.getInstance(rootEntity)
-
-        // Ordine priorità pulito: stagno trasparente dietro (3) -> anello & gocce rugiada (4) -> arco luminoso (5) -> goccia/particelle (6) -> alone (7)
-        pondEntity = buildRenderable(pondMesh, pondInstance, priority = 3, parent = rootInstance)
-        ringEntity = buildRenderable(ringMesh, ringInstance, priority = 4, parent = rootInstance)
-        arcEntity = buildDynamicArcRenderable(dynamicArcMesh, arcInstance, parent = rootInstance)
-        dropletEntity = buildRenderable(sphereMesh, dropletInstance, priority = 6, parent = rootInstance)
-        haloEntity = buildRenderable(haloMesh, haloInstance, priority = 7, parent = rootInstance)
-
-        val dewOrbitR = FilamentZenWheelMeshBuilder.RING_RADIUS + 0.070f
-        tm.openLocalTransformTransaction()
+        val guard = FilamentInitGuard(engine)
         try {
-            Matrix.setIdentityM(tempMatrix, 0)
-            setEntityTransform(pondEntity, tempMatrix)
-            setEntityTransform(ringEntity, tempMatrix)
-            setEntityTransform(arcEntity, tempMatrix)
+            renderer = guard.trackRenderer(engine.createRenderer())
+            scene = guard.trackScene(engine.createScene())
+            view = guard.trackView(engine.createView())
 
-            for (i in 0 until 12) {
-                val isCardinal = i % 3 == 0
-                dewdropEntities[i] = buildRenderable(
-                    sphereMesh,
-                    if (isCardinal) cardinalDewInstance else minorDewInstance,
-                    priority = 4,
-                    parent = rootInstance
-                )
-                scene.addEntity(dewdropEntities[i])
-                val angle = (i * 30.0) * (PI / 180.0)
-                val dx = dewOrbitR * sin(angle).toFloat()
-                val dy = dewOrbitR * cos(angle).toFloat()
-                val rDew = if (isCardinal) 0.017f else 0.010f
+            val em = EntityManager.get()
+            cameraEntity = em.create()
+            camera = engine.createCamera(cameraEntity)
+            guard.trackCamera(cameraEntity)
+            colorGrading = configureTransparentFilamentView(engine, renderer, scene, view, camera, guard)
+
+            pondMaterial = guard.createMaterial(packages.pond)
+            ringMaterial = guard.createMaterial(packages.ring)
+            arcMaterial = guard.createMaterial(packages.arc)
+            dropletMaterial = guard.createMaterial(packages.droplet)
+            haloMaterial = guard.createMaterial(packages.halo)
+
+            pondInstance = guard.createInstance(pondMaterial)
+            ringInstance = guard.createInstance(ringMaterial)
+            cardinalDewInstance = guard.createInstance(ringMaterial)
+            minorDewInstance = guard.createInstance(ringMaterial)
+            arcInstance = guard.createInstance(arcMaterial)
+            dropletInstance = guard.createInstance(dropletMaterial)
+            haloInstance = guard.createInstance(haloMaterial)
+
+            ringInstance.setParameter("isDewdrop", 0.0f)
+            ringInstance.setParameter("isCardinal", 0.0f)
+            cardinalDewInstance.setParameter("isDewdrop", 1.0f)
+            cardinalDewInstance.setParameter("isCardinal", 1.0f)
+            minorDewInstance.setParameter("isDewdrop", 1.0f)
+            minorDewInstance.setParameter("isCardinal", 0.0f)
+
+            fun addMesh(mesh: ZenMeshData): ZenMeshData =
+                guard.trackMesh(mesh).also { staticMeshes.add(it) }
+
+            val pondMesh = addMesh(FilamentZenWheelMeshBuilder.createPondDisk(engine))
+            val ringMesh = addMesh(FilamentZenWheelMeshBuilder.createZenRing(engine))
+            val sphereMesh = addMesh(FilamentZenWheelMeshBuilder.createUnitSphere(engine))
+            val haloMesh = addMesh(FilamentZenWheelMeshBuilder.createGlowQuad(engine, size = 0.28f))
+            dynamicArcMesh = FilamentZenWheelMeshBuilder.createDynamicArc(engine).also {
+                guard.trackBuffers(it.vertexBuffer, it.indexBuffer)
+            }
+
+            val tm = engine.transformManager
+            rootEntity = guard.trackEntity(em.create())
+            tm.create(rootEntity)
+            val rootInstance = tm.getInstance(rootEntity)
+
+            pondEntity = guard.trackEntity(buildRenderable(pondMesh, pondInstance, priority = 3, parent = rootInstance))
+            ringEntity = guard.trackEntity(buildRenderable(ringMesh, ringInstance, priority = 4, parent = rootInstance))
+            arcEntity = guard.trackEntity(buildDynamicArcRenderable(dynamicArcMesh, arcInstance, parent = rootInstance))
+            dropletEntity = guard.trackEntity(buildRenderable(sphereMesh, dropletInstance, priority = 6, parent = rootInstance))
+            haloEntity = guard.trackEntity(buildRenderable(haloMesh, haloInstance, priority = 7, parent = rootInstance))
+
+            val dewOrbitR = FilamentZenWheelMeshBuilder.RING_RADIUS + 0.070f
+            tm.openLocalTransformTransaction()
+            try {
                 Matrix.setIdentityM(tempMatrix, 0)
-                Matrix.translateM(tempMatrix, 0, dx, dy, 0.004f)
-                Matrix.scaleM(tempMatrix, 0, rDew, rDew, rDew)
-                setEntityTransform(dewdropEntities[i], tempMatrix)
+                setEntityTransform(pondEntity, tempMatrix)
+                setEntityTransform(ringEntity, tempMatrix)
+                setEntityTransform(arcEntity, tempMatrix)
+
+                for (i in 0 until 12) {
+                    val isCardinal = i % 3 == 0
+                    dewdropEntities[i] = guard.trackEntity(
+                        buildRenderable(
+                            sphereMesh,
+                            if (isCardinal) cardinalDewInstance else minorDewInstance,
+                            priority = 4,
+                            parent = rootInstance
+                        )
+                    )
+                    scene.addEntity(dewdropEntities[i])
+                    val angle = (i * 30.0) * (PI / 180.0)
+                    val dx = dewOrbitR * sin(angle).toFloat()
+                    val dy = dewOrbitR * cos(angle).toFloat()
+                    val rDew = if (isCardinal) 0.017f else 0.010f
+                    Matrix.setIdentityM(tempMatrix, 0)
+                    Matrix.translateM(tempMatrix, 0, dx, dy, 0.004f)
+                    Matrix.scaleM(tempMatrix, 0, rDew, rDew, rDew)
+                    setEntityTransform(dewdropEntities[i], tempMatrix)
+                }
+
+                for (m in 0 until 4) {
+                    moteEntities[m] = guard.trackEntity(
+                        buildRenderable(
+                            sphereMesh,
+                            dropletInstance,
+                            priority = 6,
+                            parent = rootInstance
+                        )
+                    )
+                    scene.addEntity(moteEntities[m])
+                    Matrix.setIdentityM(tempMatrix, 0)
+                    Matrix.scaleM(tempMatrix, 0, 0f, 0f, 0f)
+                    setEntityTransform(moteEntities[m], tempMatrix)
+                }
+            } finally {
+                tm.commitLocalTransformTransaction()
             }
 
-            for (m in 0 until 4) {
-                moteEntities[m] = buildRenderable(
-                    sphereMesh,
-                    dropletInstance,
-                    priority = 6,
-                    parent = rootInstance
-                )
-                scene.addEntity(moteEntities[m])
-                Matrix.setIdentityM(tempMatrix, 0)
-                Matrix.scaleM(tempMatrix, 0, 0f, 0f, 0f)
-                setEntityTransform(moteEntities[m], tempMatrix)
-            }
-        } finally {
-            tm.commitLocalTransformTransaction()
+            scene.addEntity(pondEntity)
+            scene.addEntity(ringEntity)
+            scene.addEntity(arcEntity)
+            scene.addEntity(dropletEntity)
+            scene.addEntity(haloEntity)
+
+            keyLightEntity = guard.trackEntity(em.create())
+            LightManager.Builder(LightManager.Type.DIRECTIONAL)
+                .color(1.0f, 0.96f, 0.90f)
+                .intensity(1.75f)
+                .direction(0.38f, -0.50f, -0.78f)
+                .castShadows(false)
+                .build(engine, keyLightEntity)
+            scene.addEntity(keyLightEntity)
+
+            rimLightEntity = guard.trackEntity(em.create())
+            LightManager.Builder(LightManager.Type.DIRECTIONAL)
+                .color(0.80f, 0.90f, 1.0f)
+                .intensity(1.10f)
+                .direction(-0.55f, 0.42f, -0.72f)
+                .castShadows(false)
+                .build(engine, rimLightEntity)
+            scene.addEntity(rimLightEntity)
+
+            dropletPointLightEntity = guard.trackEntity(em.create())
+            LightManager.Builder(LightManager.Type.POINT)
+                .color(1.0f, 0.90f, 0.72f)
+                .intensity(0.0f)
+                .falloff(2.2f)
+                .position(0.0f, FilamentZenWheelMeshBuilder.RING_RADIUS, 0.16f)
+                .build(engine, dropletPointLightEntity)
+            scene.addEntity(dropletPointLightEntity)
+
+            val shIrradiance = floatArrayOf(
+                0.38f, 0.37f, 0.36f,
+                0.02f, 0.03f, 0.04f,
+                0.14f, 0.14f, 0.14f,
+                0.03f, 0.03f, 0.02f,
+                0.01f, 0.01f, 0.01f,
+                0.02f, 0.02f, 0.02f,
+                0.04f, 0.04f, 0.04f,
+                0.01f, 0.01f, 0.01f,
+                0.02f, 0.02f, 0.02f
+            )
+            indirectLight = IndirectLight.Builder()
+                .irradiance(3, shIrradiance)
+                .intensity(0.76f)
+                .build(engine)
+                .also {
+                    guard.trackIndirectLight(it)
+                    scene.indirectLight = it
+                }
+
+            displayHelper = guard.trackDisplayHelper(DisplayHelper(context))
+            uiHelper = guard.trackUiHelper(
+                UiHelper(UiHelper.ContextErrorPolicy.DONT_CHECK).apply {
+                    isOpaque = false
+                    renderCallback = object : UiHelper.RendererCallback {
+                        override fun onNativeWindowChanged(surface: Surface) {
+                            if (isDestroyed) return
+                            swapChain?.let { engine.destroySwapChain(it) }
+                            swapChain = engine.createSwapChain(surface, uiHelper.swapChainFlags)
+                            textureView.display?.let { displayHelper.attach(renderer, it) }
+                            latestState?.let {
+                                applyStateToScene(it)
+                                renderFrame(System.nanoTime())
+                            }
+                        }
+
+                        override fun onDetachedFromSurface() {
+                            displayHelper.detach()
+                            swapChain?.let {
+                                engine.destroySwapChain(it)
+                                engine.flushAndWait()
+                                swapChain = null
+                            }
+                        }
+
+                        override fun onResized(width: Int, height: Int) {
+                            if (isDestroyed || width <= 0 || height <= 0) return
+                            lastViewportWidth = width
+                            lastViewportHeight = height
+                            view.viewport = Viewport(0, 0, width, height)
+                            updateCameraProjection(width, height)
+                            latestState?.let {
+                                applyStateToScene(it)
+                                renderFrame(System.nanoTime())
+                            }
+                        }
+                    }
+                }
+            )
+            uiHelper.attachTo(textureView)
+        } catch (t: Throwable) {
+            guard.rollback()
+            throw t
         }
-
-        scene.addEntity(pondEntity)
-        scene.addEntity(ringEntity)
-        scene.addEntity(arcEntity)
-        scene.addEntity(dropletEntity)
-        scene.addEntity(haloEntity)
-
-        // Illuminazione da studio soffusa + luce puntuale dinamica della goccia che si riflette sulle onde dello stagno
-        keyLightEntity = em.create()
-        LightManager.Builder(LightManager.Type.DIRECTIONAL)
-            .color(1.0f, 0.96f, 0.90f)
-            .intensity(1.75f)
-            .direction(0.38f, -0.50f, -0.78f)
-            .castShadows(false)
-            .build(engine, keyLightEntity)
-        scene.addEntity(keyLightEntity)
-
-        rimLightEntity = em.create()
-        LightManager.Builder(LightManager.Type.DIRECTIONAL)
-            .color(0.80f, 0.90f, 1.0f)
-            .intensity(1.10f)
-            .direction(-0.55f, 0.42f, -0.72f)
-            .castShadows(false)
-            .build(engine, rimLightEntity)
-        scene.addEntity(rimLightEntity)
-
-        dropletPointLightEntity = em.create()
-        LightManager.Builder(LightManager.Type.POINT)
-            .color(1.0f, 0.90f, 0.72f)
-            .intensity(0.0f)
-            .falloff(2.2f)
-            .position(0.0f, FilamentZenWheelMeshBuilder.RING_RADIUS, 0.16f)
-            .build(engine, dropletPointLightEntity)
-        scene.addEntity(dropletPointLightEntity)
-
-        val shIrradiance = floatArrayOf(
-            0.38f, 0.37f, 0.36f,
-            0.02f, 0.03f, 0.04f,
-            0.14f, 0.14f, 0.14f,
-            0.03f, 0.03f, 0.02f,
-            0.01f, 0.01f, 0.01f,
-            0.02f, 0.02f, 0.02f,
-            0.04f, 0.04f, 0.04f,
-            0.01f, 0.01f, 0.01f,
-            0.02f, 0.02f, 0.02f
-        )
-        indirectLight = IndirectLight.Builder()
-            .irradiance(3, shIrradiance)
-            .intensity(0.76f)
-            .build(engine)
-            .also { scene.indirectLight = it }
-
-        displayHelper = DisplayHelper(context)
-        uiHelper = UiHelper(UiHelper.ContextErrorPolicy.DONT_CHECK).apply {
-            isOpaque = false
-            renderCallback = object : UiHelper.RendererCallback {
-                override fun onNativeWindowChanged(surface: Surface) {
-                    if (isDestroyed) return
-                    swapChain?.let { engine.destroySwapChain(it) }
-                    swapChain = engine.createSwapChain(surface, uiHelper.swapChainFlags)
-                    textureView.display?.let { displayHelper.attach(renderer, it) }
-                    latestState?.let {
-                        applyStateToScene(it)
-                        renderFrame(System.nanoTime())
-                    }
-                }
-
-                override fun onDetachedFromSurface() {
-                    displayHelper.detach()
-                    swapChain?.let {
-                        engine.destroySwapChain(it)
-                        engine.flushAndWait()
-                        swapChain = null
-                    }
-                }
-
-                override fun onResized(width: Int, height: Int) {
-                    if (isDestroyed || width <= 0 || height <= 0) return
-                    lastViewportWidth = width
-                    lastViewportHeight = height
-                    view.viewport = Viewport(0, 0, width, height)
-                    updateCameraProjection(width, height)
-                    latestState?.let {
-                        applyStateToScene(it)
-                        renderFrame(System.nanoTime())
-                    }
-                }
-            }
-        }
-        uiHelper.attachTo(textureView)
-    }
-
-    private fun createMaterial(bytes: ByteArray): Material {
-        val buf = ByteBuffer.allocateDirect(bytes.size).order(ByteOrder.nativeOrder())
-        buf.put(bytes)
-        buf.rewind()
-        return Material.Builder()
-            .payload(buf, buf.remaining())
-            .build(engine)
     }
 
     @Entity
@@ -1443,7 +1324,7 @@ internal class FilamentZenWheelController(
         }
     }
 
-    fun destroy() {
+    override fun destroy() {
         if (isDestroyed) return
         isDestroyed = true
 
@@ -1514,14 +1395,5 @@ internal class FilamentZenWheelController(
 
         engine.flushAndWait()
         engine.destroy()
-    }
-
-    private fun srgbToLinear(c: Float): Float {
-        val clamped = c.coerceIn(0f, 1f)
-        return if (clamped <= 0.04045f) {
-            clamped / 12.92f
-        } else {
-            ((clamped + 0.055f) / 1.055f).pow(2.4f)
-        }
     }
 }

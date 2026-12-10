@@ -1,6 +1,5 @@
 package com.sanluca.still
 
-import android.view.TextureView
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
@@ -9,10 +8,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -33,7 +29,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import com.sanluca.still.ui.theme.LocalStillColors
 import kotlin.math.abs
 import kotlin.math.sign
@@ -207,13 +202,13 @@ internal fun AutumnHourglassGraphic(
         return
     }
 
-    var controller by remember { mutableStateOf<FilamentHourglassController?>(null) }
     val tickTimeRef = remember { FloatArray(1) }
+    val spawnState = remember { FloatArray(1) }
+    val nextSpawnIndexRef = remember { IntArray(1) }
 
     val flipValue = flipAnimatable.value
     val flipActive = (wasInitialState && !isInitialState) || flipValue > 0f
 
-    // Snapshot immutabile con value-equality per propagare in modo deterministico ogni stato nel loop 3D
     val currentInput = HourglassRenderInput(
         topSandFraction = animatedTopSand,
         effectiveFlowing = effectiveFlowing,
@@ -230,9 +225,7 @@ internal fun AutumnHourglassGraphic(
         woodColor = stillColors.woodFrame,
         glassAccentColor = stillColors.glassOutline
     )
-    val latestInputState = rememberUpdatedState(currentInput)
 
-    // Risparmio batteria: il loop GPU a ~40 fps gira solo quando scorre sabbia/animazioni e non è coperto da dialog
     val isAnimating = !isRenderingPaused && (
         effectiveFlowing ||
             hasGrainsInFlight ||
@@ -242,127 +235,81 @@ internal fun AutumnHourglassGraphic(
             abs(dragAngle.value) > 0.05f
         )
 
-    LaunchedEffect(controller, isAnimating) {
-        val activeController = controller ?: return@LaunchedEffect
-        if (!isAnimating) return@LaunchedEffect
-
-        var lastFrameNanos = -1L
-        var spawnAccumulator = 0f
-        var nextSpawnIndex = 0
-
-        while (true) {
-            androidx.compose.runtime.withFrameNanos { frameNanos ->
-                val input = latestInputState.value
-                if (lastFrameNanos < 0L) {
-                    lastFrameNanos = frameNanos
-                    activeController.updateAndRender(
-                        input.toRenderState(tickTimeRef[0], hasGrainsInFlight),
-                        grainPool,
-                        frameNanos
-                    )
-                } else if (frameNanos - lastFrameNanos >= 25_000_000L) {
-                    val dt = ((frameNanos - lastFrameNanos).coerceAtMost(100_000_000L)).toFloat() / 1_000_000_000f
-                    lastFrameNanos = frameNanos
-
-                    // Emette nuovi granelli lenti e ben spaziati; in pausa lascia esaurire quelli in volo
-                    if (input.effectiveFlowing) {
-                        spawnAccumulator += dt * 12.5f
-                        while (spawnAccumulator >= 1f) {
-                            spawnAccumulator -= 1f
-                            for (attempt in 0 until grainCount) {
-                                val candidate = (nextSpawnIndex + attempt) % grainCount
-                                val base = candidate * stride
-                                if (grainPool[base] < 0f) {
-                                    grainPool[base] = 0f
-                                    nextSpawnIndex = (candidate + 1) % grainCount
-                                    break
-                                }
-                            }
-                        }
-                    }
-
-                    var anyActive = false
-                    for (i in 0 until grainCount) {
-                        val base = i * stride
-                        val p = grainPool[base]
-                        if (p >= 0f) {
-                            val fallDur = grainPool[base + 1]
-                            val nextP = if (p < 1f) {
-                                p + dt / fallDur
-                            } else {
-                                // Fase di scivolamento dolce lungo il pendio del cono inferiore (~0.54s)
-                                p + dt * 0.65f
-                            }
-                            if (nextP >= 1.35f) {
-                                grainPool[base] = -1f
-                            } else {
-                                grainPool[base] = nextP
-                                anyActive = true
-                            }
-                        }
-                    }
-
-                    if (hasGrainsInFlight != anyActive) {
-                        hasGrainsInFlight = anyActive
-                    }
-                    tickTimeRef[0] = (tickTimeRef[0] + dt) % 3600f
-
-                    activeController.updateAndRender(
-                        input.toRenderState(tickTimeRef[0], anyActive),
-                        grainPool,
-                        frameNanos
-                    )
-                }
-            }
-        }
-    }
-
-    // Ridisegna un frame pulito quando cambia lo stato statico (es. pausa, inerzia -1m/+1m, cambio tema o reset)
-    LaunchedEffect(controller, currentInput, isAnimating, isRenderingPaused) {
-        val activeController = controller ?: return@LaunchedEffect
-        if (!isAnimating && !isRenderingPaused) {
-            activeController.updateAndRender(
-                currentInput.toRenderState(tickTimeRef[0], hasGrainsInFlight),
+    FilamentTextureHost(
+        currentInput = currentInput,
+        isAnimating = isAnimating,
+        isRenderingPaused = isRenderingPaused,
+        modifier = modifier.then(gestureModifier),
+        createController = { ctx, textureView -> FilamentHourglassController(ctx, textureView) },
+        renderStaticFrame = { ctrl, input, frameNanos ->
+            ctrl.updateAndRender(
+                input.toRenderState(tickTimeRef[0], hasGrainsInFlight),
                 grainPool,
-                System.nanoTime()
+                frameNanos
             )
-        }
-    }
+        },
+        renderAnimatedFrame = { ctrl, input, deltaNanos, frameNanos ->
+            if (deltaNanos == 0L) {
+                spawnState[0] = 0f
+                nextSpawnIndexRef[0] = 0
+                ctrl.updateAndRender(
+                    input.toRenderState(tickTimeRef[0], hasGrainsInFlight),
+                    grainPool,
+                    frameNanos
+                )
+            } else {
+                val dt = deltaNanos.coerceAtMost(100_000_000L).toFloat() / 1_000_000_000f
 
-    DisposableEffect(Unit) {
-        onDispose {
-            controller?.destroy()
-            controller = null
-        }
-    }
-
-    Box(modifier = modifier.then(gestureModifier)) {
-        AndroidView(
-            modifier = Modifier.fillMaxSize(),
-            factory = { ctx ->
-                TextureView(ctx).apply {
-                    isOpaque = false
-                    isClickable = false
-                    isFocusable = false
-                    try {
-                        val created = FilamentHourglassController(ctx, this)
-                        controller = created
-                        created.updateAndRender(
-                            latestInputState.value.toRenderState(tickTimeRef[0], hasGrainsInFlight),
-                            grainPool,
-                            System.nanoTime()
-                        )
-                    } catch (_: Throwable) {
-                        filamentFailed = true
+                if (input.effectiveFlowing) {
+                    spawnState[0] += dt * 12.5f
+                    while (spawnState[0] >= 1f) {
+                        spawnState[0] -= 1f
+                        for (attempt in 0 until grainCount) {
+                            val candidate = (nextSpawnIndexRef[0] + attempt) % grainCount
+                            val base = candidate * stride
+                            if (grainPool[base] < 0f) {
+                                grainPool[base] = 0f
+                                nextSpawnIndexRef[0] = (candidate + 1) % grainCount
+                                break
+                            }
+                        }
                     }
                 }
-            },
-            onRelease = {
-                controller?.destroy()
-                controller = null
+
+                var anyActive = false
+                for (i in 0 until grainCount) {
+                    val base = i * stride
+                    val p = grainPool[base]
+                    if (p >= 0f) {
+                        val fallDur = grainPool[base + 1]
+                        val nextP = if (p < 1f) {
+                            p + dt / fallDur
+                        } else {
+                            p + dt * 0.65f
+                        }
+                        if (nextP >= 1.35f) {
+                            grainPool[base] = -1f
+                        } else {
+                            grainPool[base] = nextP
+                            anyActive = true
+                        }
+                    }
+                }
+
+                if (hasGrainsInFlight != anyActive) {
+                    hasGrainsInFlight = anyActive
+                }
+                tickTimeRef[0] = (tickTimeRef[0] + dt) % 3600f
+
+                ctrl.updateAndRender(
+                    input.toRenderState(tickTimeRef[0], anyActive),
+                    grainPool,
+                    frameNanos
+                )
             }
-        )
-    }
+        },
+        onFilamentFailed = { filamentFailed = true }
+    )
 }
 
 private data class HourglassRenderInput(

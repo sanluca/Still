@@ -198,7 +198,9 @@
     <string name="guide_section_privacy_title">Privacidad en resumen</string>
     <string name="guide_section_privacy_body">Sin cuenta, sin anuncios y sin servidores externos. La app no requiere acceso a Internet: tus preferencias, historial y sesiones se guardan solo localmente en tu teléfono y reloj.</string>
     <string name="whats_new_dialog_title">Novedades de Still v%1$s</string>
-    <string name="whats_new_item_1">• Nuevo motor gráfico 3D PBR Google Filament en los 4 estilos del temporizador, incluida la Vela con portavelas de latón cepillado.</string>
-    <string name="whats_new_item_2">• Ajustes rediseñados en 4 pestañas adaptables (Campanas, Ambiente, Estilo y Sistema) y diálogos unificados para pantallas compactas, fuentes grandes y tablets.</string>
-    <string name="whats_new_item_3">• Soporte completo en 5 idiomas (EN, IT, ES, FR, DE) y mejoras en Ambient Mode, Tile y temas estacionales en Wear OS.</string>
+    <string name="whats_new_item_1">• Nuevo motor gráfico 3D PBR Google Filament en los 4 estilos del temporizador, incluida la Vela con portavelas de latón cepillado, llama dinámica y chispas ascendentes.</string>
+    <string name="whats_new_item_2">• Volumen de audio independiente: las campanas y los fondos suenan al nivel elegido en la app aunque el volumen multimedia del teléfono esté bajo o en silencio, con límite protector en auriculares y restauración automática al finalizar la sesión.</string>
+    <string name="whats_new_item_3">• Ajustes rediseñados en 4 pestañas adaptables (Campanas, Ambiente, Estilo y Sistema) y diálogos unificados para pantallas compactas, fuentes grandes y tablets.</string>
+    <string name="whats_new_item_4">• Soporte completo en 5 idiomas (EN, IT, ES, FR, DE) y mejoras en Ambient Mode, pausa persistente, Tile y temas estacionales en Wear OS.</string>
+    <string name="whats_new_item_5">• Memoria y rendimiento optimizados en teléfono y reloj (menor consumo de RAM, rotación libre en tablets y plegables, gesto Atrás predictivo y compatibilidad total con Android 15 y 16).</string>
 </resources>

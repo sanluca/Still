@@ -1,6 +1,6 @@
 # Privacy Policy - Still (Informativa sulla Privacy — v4.0.0)
 
-*Ultimo aggiornamento / Last updated: 5 Dicembre 2026*
+*Ultimo aggiornamento / Last updated: 10 Dicembre 2026 / December 10, 2026*
 
 ---
 
@@ -10,7 +10,7 @@ Questa informativa sulla privacy descrive come l'applicazione **Still** (sia per
 
 ### 1. Filosofia e Trasparenza
 **Still** è un'applicazione open source per la meditazione progettata nel pieno rispetto della privacy dell'utente:
-- **100% Offline (nessun permesso `INTERNET`)**: né il modulo smartphone né il modulo Wear OS dichiarano il permesso di accesso a Internet.
+- **100% Offline (nessun permesso `INTERNET` né `ACCESS_NETWORK_STATE`)**: nessuno dei moduli dell'applicazione dichiara permessi di accesso o lettura dello stato della rete; tutti i suoni `.ogg` e i materiali grafici 3D PBR (Google Filament) sono interamente inclusi in locale nel pacchetto dell'app.
 - **Nessun account esterno richiesto**: non è richiesta alcuna registrazione o creazione di profilo.
 - **Nessun server proprietario**: Still non possiede server proprietari e non trasmette alcun dato a server di terze parti o servizi analytics.
 - **Nessuna pubblicità o tracker**: l'app non contiene annunci pubblicitari, librerie di profilazione o strumenti di tracciamento o analytics di terze parti.
@@ -36,12 +36,14 @@ L'app per smartwatch Wear OS dichiara esclusivamente il permesso locale opzional
 - **File Audio Personali (Opzionale — Smartphone)**: se l'utente sceglie una propria traccia di sottofondo (`.mp3` o `.ogg`) nelle impostazioni globali o in un preset tramite il selettore file di sistema di Android (*Storage Access Framework* / `OpenDocument`), Still salva localmente solo l'URI persistente e il nome del file per riprodurlo in locale sul dispositivo. Still non accede ad altri file del telefono e non carica né condivide mai i file audio selezionati.
 - **Storico Locale**: l'elenco delle sessioni completate (inclusi gli eventuali dati BPM rilevati dall'orologio) viene conservato esclusivamente in locale sul dispositivo. L'utente può eliminare in qualsiasi momento le singole sessioni dallo storico interno dell'app.
 - **Esportazione e Importazione Manuale (Backup CSV)**: dallo storico dello smartphone l'utente può esportare o reimportare manualmente l'intero storico delle sessioni in un file **CSV UTF-8** utilizzando il selettore file di sistema di Android (*Storage Access Framework*). Il file esportato contiene le sessioni registrate (inclusi gli eventuali valori BPM associati) e viene salvato esclusivamente nella posizione scelta dall'utente; in fase di importazione i duplicati vengono filtrati automaticamente.
+- **Stato Temporaneo Locale (Non Disturbare e Ripristino Volume — Smartphone)**: durante una sessione attiva o un'anteprima audio su smartphone, Still salva temporaneamente in file locali dedicati lo stato precedente della modalità Non Disturbare (`still_dnd_state.xml`, se la funzione è abilitata dall'utente) e il precedente livello del volume multimediale con il tipo generico di uscita audio (`still_volume_guard_state.xml`: altoparlante, cavo o cuffie Bluetooth, qualora il volume di sistema fosse basso o azzerato) al solo scopo di applicare il limite protettivo per l'udito in cuffia e ripristinare automaticamente le impostazioni originarie del telefono al termine della riproduzione o dopo un'eventuale chiusura imprevista. Still non richiede alcun permesso Bluetooth (`BLUETOOTH` / `BLUETOOTH_CONNECT`) e non legge né memorizza mai nomi, indirizzi MAC o identificativi dei dispositivi audio collegati.
 - **Backup di Sistema Android**:
-  - Su **smartphone (`:app`)**, se l'utente ha abilitato il backup del dispositivo nelle impostazioni di Android, solo `still_prefs.xml` (impostazioni, preset, promemoria e storico locale) viene incluso nel servizio di backup cifrato di Google (Google Drive o trasferimento verso un nuovo dispositivo), mentre lo stato temporaneo Non Disturbare (`still_dnd_state.xml`) rimane escluso.
+  - Su **smartphone (`:app`)**, se l'utente ha abilitato il backup del dispositivo nelle impostazioni di Android, solo `still_prefs.xml` (impostazioni, preset, promemoria e storico locale) viene incluso nel servizio di backup cifrato di Google (Google Drive o trasferimento verso un nuovo dispositivo), mentre gli stati tecnici temporanei del dispositivo (`still_dnd_state.xml` e `still_volume_guard_state.xml`) rimangono esclusi.
   - Su **smartwatch (`:wear`)**, il backup di sistema è disabilitato (`allowBackup="false"`).
 
-### 4. Comunicazione tra Smartphone e Smartwatch (Wear OS)
-La comunicazione tra l'app per smartwatch (Wear OS) e l'app per smartphone avviene esclusivamente in modo locale e sicuro tramite i servizi ufficiali di Google (`Google Play Services Wearable Data Layer`), via Bluetooth o rete locale sicura. Il canale viene utilizzato **unicamente per trasferire le sessioni di meditazione completate dall'orologio allo smartphone** (durata, timestamp di inizio/fine ed eventuali valori BPM opzionali rilevati durante la sessione) ai fini dell'archiviazione nello storico locale e dell'invio della sola sessione mindfulness a Health Connect. Non viene effettuata alcuna sincronizzazione automatica delle impostazioni tra i due dispositivi.
+### 4. Comunicazione Locale di Sistema: Smartwatch (Wear OS) e Aggiornamenti Play Store
+- **Smartphone e Smartwatch (Wear OS)**: la comunicazione tra l'app per smartwatch (Wear OS) e l'app per smartphone avviene esclusivamente in modo locale e sicuro tramite i servizi ufficiali di Google (`Google Play Services Wearable Data Layer`), via Bluetooth o rete locale sicura. Il canale viene utilizzato **unicamente per trasferire le sessioni di meditazione completate dall'orologio allo smartphone** (durata, timestamp di inizio/fine ed eventuali valori BPM opzionali rilevati durante la sessione) ai fini dell'archiviazione nello storico locale e dell'invio della sola sessione mindfulness a Health Connect. Non viene effettuata alcuna sincronizzazione automatica delle impostazioni tra i due dispositivi.
+- **Verifica Aggiornamenti In-App (Google Play)**: su smartphone con Google Play Store installato, Still utilizza esclusivamente l'API locale di sistema `Google Play In-App Updates` (IPC locale verso l'app Google Play Store, senza alcun permesso di rete nell'app Still) per verificare all'avvio se è disponibile una versione aggiornata dell'app, senza trasmettere dati personali o di meditazione.
 
 ### 5. Controllo dell'Utente e Cancellazione dei Dati
 - L'utente ha il pieno controllo sui permessi di Health Connect, che possono essere revocati in qualsiasi momento tramite le *Impostazioni di Sistema Android > Sicurezza e Privacy > Connessione Salute*.
@@ -62,7 +64,7 @@ This Privacy Policy describes how the **Still** application (for Android smartph
 
 ### 1. Core Principles
 **Still** is an open-source meditation timer built with privacy as a foundational principle:
-- **100% Offline (No `INTERNET` Permission)**: Neither the smartphone module nor the Wear OS module declares the Internet access permission.
+- **100% Offline (No `INTERNET` or `ACCESS_NETWORK_STATE` Permission)**: None of the application modules declares Internet access or network-state permissions; all `.ogg` audio recordings and 3D PBR visual materials (Google Filament) are bundled 100% offline inside the app package.
 - **No Account Required**: No account creation, login, or personal profile is needed.
 - **No Proprietary Servers**: Still does not operate remote servers and never transmits user data to any external backend or third-party analytics service.
 - **Zero Ads & Trackers**: The application contains no advertisements, analytics SDKs, tracking libraries, or profiling services.
@@ -88,12 +90,14 @@ The Wear OS smartwatch app declares exclusively the optional local `android.perm
 - **Custom Local Audio Files (Optional — Smartphone)**: If the user selects a personal background track (`.mp3` or `.ogg`) in global settings or in a preset via Android's system file picker (*Storage Access Framework* / `OpenDocument`), Still stores only the persistable file URI and display name locally to play the file on-device. Still cannot access any other files on the device and never uploads or shares selected audio files.
 - **Session History**: Meditation logs (including any optional BPM values recorded from the watch) are saved solely on the local device. Users can manually delete any session record from the history screen at any time.
 - **Manual CSV Backup (Export / Import)**: From the smartphone history screen, users can manually export or import their complete session history in **UTF-8 CSV** format via Android's system file picker (*Storage Access Framework*). Exported CSV files include any BPM data saved in local history and are written only to the location chosen by the user; duplicate sessions are automatically skipped on import.
+- **Temporary Local Device State (Do Not Disturb & Volume Restore — Smartphone)**: During an active session or audio preview on smartphones, Still temporarily stores in dedicated local files the previous Do Not Disturb filter (`still_dnd_state.xml`, when enabled by the user) and the device's previous media stream volume together with a generic audio route category (`still_volume_guard_state.xml`: speaker, wired, or Bluetooth headset, when phone media volume was low or muted) solely to apply a hearing-safe headphone volume cap and automatically restore the phone's original settings after playback or upon recovery from an unexpected process termination. Still requests no Bluetooth permissions (`BLUETOOTH` / `BLUETOOTH_CONNECT`) and never reads or stores names, MAC addresses, or identifiers of connected audio devices.
 - **Android System Backup**:
-  - On **smartphones (`:app`)**, if the user has enabled device backup in Android settings, only `still_prefs.xml` (preferences, presets, reminders, and local session history) is included in Google's encrypted system backup service (Google Drive or device-to-device transfer), while temporary Do Not Disturb state (`still_dnd_state.xml`) is excluded.
+  - On **smartphones (`:app`)**, if the user has enabled device backup in Android settings, only `still_prefs.xml` (preferences, presets, reminders, and local session history) is included in Google's encrypted system backup service (Google Drive or device-to-device transfer), while temporary device runtime state files (`still_dnd_state.xml` and `still_volume_guard_state.xml`) are excluded.
   - On **smartwatches (`:wear`)**, system backup is disabled (`allowBackup="false"`).
 
-### 4. Watch and Phone Communication (Wear OS)
-Communication between the Wear OS watch and paired Android phone takes place locally and securely via official Google Play Services (`Wearable Data Layer`) over Bluetooth or local Wi-Fi. This channel is strictly limited to **transferring completed meditation sessions from the watch to the phone** (duration, start/end timestamps, and any optional BPM metrics recorded during the session) for local history logging and writing the mindfulness session to Health Connect. No automatic synchronization of app settings occurs between devices.
+### 4. Local System Communication: Wear OS Sync & Google Play In-App Updates
+- **Watch and Phone Communication (Wear OS)**: Communication between the Wear OS watch and paired Android phone takes place locally and securely via official Google Play Services (`Wearable Data Layer`) over Bluetooth or local Wi-Fi. This channel is strictly limited to **transferring completed meditation sessions from the watch to the phone** (duration, start/end timestamps, and any optional BPM metrics recorded during the session) for local history logging and writing the mindfulness session to Health Connect. No automatic synchronization of app settings occurs between devices.
+- **Google Play In-App Updates**: On smartphones with Google Play Store installed, Still uses solely the official local system IPC (`Google Play In-App Updates`, requiring no network permissions in Still) on idle startup to check whether a newer app version is available, without transmitting any personal or meditation data.
 
 ### 5. User Rights and Data Deletion
 - Users can revoke Health Connect permissions at any time via Android *Settings > Security & Privacy > Health Connect*.

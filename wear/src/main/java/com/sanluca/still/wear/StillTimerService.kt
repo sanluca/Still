@@ -29,30 +29,49 @@ import kotlinx.coroutines.launch
 
 internal data class WearTimerSnapshot(
     val isRunning: Boolean = false,
+    val isPaused: Boolean = false,
     val isPreparing: Boolean = false,
     val prepLeft: Int = 0,
     val timeLeft: Int = 300,
     val isOvertime: Boolean = false,
     val overtimeSeconds: Int = 0,
-    val initialTime: Int = 300
+    val initialTime: Int = 300,
+    val sessionStartEpochMilli: Long? = null
 )
 
 class StillTimerService : Service() {
     private val serviceJob = SupervisorJob()
     private val serviceScope = CoroutineScope(Dispatchers.Default + serviceJob)
-    private val heartRateTracker by lazy { WearHeartRateTracker(this, serviceScope) }
+    private val heartRateTracker by lazy { WearHeartRateTracker(applicationContext, serviceScope) }
     private val ongoingActivityHelper by lazy { WearOngoingActivityHelper(this) }
 
     @Volatile private var isTimerRunning = false
     @Volatile private var isCurrentlyPreparing = false
+    @Volatile private var isStoppingForPause = false
+    @Volatile private var activeSessionStartEpochMilli: Long? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var timerJob: Job? = null
     private var gongJob: Job? = null
 
     companion object {
         @Volatile internal var isServiceRunning = false
+            private set
         private val _timerState = MutableStateFlow(WearTimerSnapshot())
         internal val timerState: StateFlow<WearTimerSnapshot> = _timerState.asStateFlow()
+
+        internal fun clearPausedSnapshot(selectedTimeSeconds: Int = 300) {
+            _timerState.value = WearTimerSnapshot(
+                isRunning = false,
+                isPaused = false,
+                isPreparing = false,
+                prepLeft = 0,
+                timeLeft = if (selectedTimeSeconds == -1) 0 else selectedTimeSeconds,
+                isOvertime = false,
+                overtimeSeconds = 0,
+                initialTime = selectedTimeSeconds,
+                sessionStartEpochMilli = null
+            )
+        }
 
         internal fun getHeartRateSummary(): HeartRateSummary = WearHeartRateStore.getSummary()
 
@@ -64,6 +83,7 @@ class StillTimerService : Service() {
         private const val WAKELOCK_RENEW_SEC = 10 * 60
 
         internal const val ACTION_START = "START"
+        internal const val ACTION_PAUSE = "PAUSE"
         internal const val ACTION_STOP = "STOP"
 
         internal const val EXTRA_FREQ = "FREQ"
@@ -123,10 +143,16 @@ class StillTimerService : Service() {
                 clearHeartRateSamples()
             }
 
+            isStoppingForPause = false
             startForegroundCompat(notification, fgsType)
             startTimer(freq, selectedTime, prepTime, isOvertimeStart, overtimeSecsStart, initialTime, alertMode, gongVolume)
+        } else if (intent?.action == ACTION_PAUSE) {
+            isStoppingForPause = true
+            stopTimer(keepPausedState = true)
+            stopSelf(startId)
         } else if (intent?.action == ACTION_STOP) {
-            stopTimer()
+            isStoppingForPause = false
+            stopTimer(keepPausedState = false)
             stopSelf(startId)
         }
         return START_NOT_STICKY
@@ -163,14 +189,19 @@ class StillTimerService : Service() {
         overtimeSec: Int,
         initialTime: Int
     ) {
+        if (!isPreparing && activeSessionStartEpochMilli == null && isTimerRunning) {
+            activeSessionStartEpochMilli = System.currentTimeMillis()
+        }
         _timerState.value = WearTimerSnapshot(
             isRunning = isTimerRunning,
+            isPaused = false,
             isPreparing = isPreparing,
             prepLeft = prepLeft,
             timeLeft = timeLeft,
             isOvertime = isOvertime,
             overtimeSeconds = overtimeSec,
-            initialTime = initialTime
+            initialTime = initialTime,
+            sessionStartEpochMilli = activeSessionStartEpochMilli
         )
     }
 
@@ -188,6 +219,13 @@ class StillTimerService : Service() {
         isTimerRunning = true
         isServiceRunning = true
         isCurrentlyPreparing = prepTimeSeconds > 0
+        activeSessionStartEpochMilli = if (prepTimeSeconds < 0) {
+            _timerState.value.sessionStartEpochMilli ?: System.currentTimeMillis()
+        } else if (prepTimeSeconds == 0) {
+            System.currentTimeMillis()
+        } else {
+            null
+        }
         if (prepTimeSeconds >= 0) {
             clearHeartRateSamples()
         }
@@ -350,15 +388,30 @@ class StillTimerService : Service() {
         heartRateTracker.startSamplingIfPermitted { isTimerRunning && !isCurrentlyPreparing }
     }
 
-    private fun stopTimer() {
+    private fun stopTimer(keepPausedState: Boolean = false) {
         val wasRunning = isTimerRunning || isServiceRunning
+        val snapshot = _timerState.value
+        val canRemainPaused = keepPausedState && snapshot.sessionStartEpochMilli != null
         isTimerRunning = false
         isServiceRunning = false
         isCurrentlyPreparing = false
-        _timerState.value = _timerState.value.copy(
-            isRunning = false,
-            isPreparing = false
-        )
+        _timerState.value = if (canRemainPaused) {
+            snapshot.copy(
+                isRunning = false,
+                isPaused = true,
+                isPreparing = false,
+                prepLeft = 0
+            )
+        } else {
+            activeSessionStartEpochMilli = null
+            snapshot.copy(
+                isRunning = false,
+                isPaused = false,
+                isPreparing = false,
+                prepLeft = 0,
+                sessionStartEpochMilli = null
+            )
+        }
         timerJob?.cancel()
         timerJob = null
         gongJob?.cancel()
@@ -393,7 +446,7 @@ class StillTimerService : Service() {
 
     override fun onDestroy() {
         super.onDestroy()
-        stopTimer()
+        stopTimer(keepPausedState = isStoppingForPause)
         serviceJob.cancel()
     }
 

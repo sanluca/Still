@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-feature android:name="android.hardware.type.watch" />
 
@@ -14,11 +15,13 @@
 
     <application
         android:allowBackup="false"
+        android:enableOnBackInvokedCallback="true"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
-        android:theme="@android:style/Theme.DeviceDefault">
+        android:theme="@android:style/Theme.DeviceDefault"
+        tools:targetApi="33">
 
         <uses-library
             android:name="com.google.android.wearable"
@@ -34,6 +37,7 @@
             android:exported="true"
             android:launchMode="singleTask"
             android:showWhenLocked="true"
+            android:taskAffinity=""
             android:turnScreenOn="true"
             android:theme="@android:style/Theme.DeviceDefault">
             <intent-filter>

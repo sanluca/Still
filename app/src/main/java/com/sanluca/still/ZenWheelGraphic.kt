@@ -1,11 +1,5 @@
 package com.sanluca.still
 
-import android.content.Context
-import android.hardware.Sensor
-import android.hardware.SensorEvent
-import android.hardware.SensorEventListener
-import android.hardware.SensorManager
-import android.view.TextureView
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
@@ -15,14 +9,10 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -33,13 +23,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.sanluca.still.ui.theme.LocalStillColors
 import kotlinx.coroutines.launch
 
@@ -165,65 +150,7 @@ internal fun ZenWheelTimerGraphic(
         Modifier
     }
 
-    // Leggerissima parallasse fisica 3D tramite accelerometro (nessun permesso, attiva solo in foreground col timer avviato)
-    val context = LocalContext.current
-    val lifecycleOwner = LocalLifecycleOwner.current
-    var smoothedTiltX by remember { mutableFloatStateOf(0f) }
-    var smoothedTiltY by remember { mutableFloatStateOf(0f) }
-
-    DisposableEffect(context, lifecycleOwner, isRunning, isInspectionMode) {
-        if (isInspectionMode || !isRunning) {
-            smoothedTiltX = 0f
-            smoothedTiltY = 0f
-            onDispose { }
-        } else {
-            val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
-            val accelSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
-            var isRegistered = false
-
-            val listener = object : SensorEventListener {
-                override fun onSensorChanged(event: SensorEvent) {
-                    val normX = (event.values[0] / 9.81f).coerceIn(-0.85f, 0.85f)
-                    val normY = ((event.values[1] - 5.0f) / 9.81f).coerceIn(-0.85f, 0.85f)
-                    smoothedTiltX += (normX - smoothedTiltX) * 0.12f
-                    smoothedTiltY += (normY - smoothedTiltY) * 0.12f
-                }
-
-                override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
-            }
-
-            fun registerIfPossible() {
-                if (!isRegistered && sensorManager != null && accelSensor != null) {
-                    isRegistered = sensorManager.registerListener(listener, accelSensor, SensorManager.SENSOR_DELAY_UI)
-                }
-            }
-
-            fun unregisterIfNeeded() {
-                if (isRegistered && sensorManager != null) {
-                    sensorManager.unregisterListener(listener)
-                    isRegistered = false
-                }
-            }
-
-            val lifecycleObserver = LifecycleEventObserver { _, event ->
-                when (event) {
-                    Lifecycle.Event.ON_RESUME -> registerIfPossible()
-                    Lifecycle.Event.ON_PAUSE -> unregisterIfNeeded()
-                    else -> Unit
-                }
-            }
-
-            lifecycleOwner.lifecycle.addObserver(lifecycleObserver)
-            if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-                registerIfPossible()
-            }
-
-            onDispose {
-                lifecycleOwner.lifecycle.removeObserver(lifecycleObserver)
-                unregisterIfNeeded()
-            }
-        }
-    }
+    val tilt = rememberAccelerometerTilt(isRunning = isRunning, smoothing = 0.12f)
 
     val mainLightColor = when {
         isOvertime -> stillColors.overtime
@@ -249,11 +176,8 @@ internal fun ZenWheelTimerGraphic(
         return
     }
 
-    var controller by remember { mutableStateOf<FilamentZenWheelController?>(null) }
-
     val awake = if (isInitialState) touchGlow.value else awakeAnimatable.value
 
-    // Snapshot immutabile con value-equality per propagare in modo deterministico ogni stato nel loop 3D
     val currentInput = ZenWheelRenderInput(
         isRunning = isRunning,
         isInitialState = isInitialState,
@@ -264,17 +188,15 @@ internal fun ZenWheelTimerGraphic(
         awake = awake,
         activeGlowBoost = activeGlowBoost,
         startWave = startWaveAnimatable.value,
-        tiltX = smoothedTiltX,
-        tiltY = smoothedTiltY,
+        tiltX = tilt.x,
+        tiltY = tilt.y,
         mainLightColor = mainLightColor,
         deepLightColor = deepLightColor,
         skyBottomColor = stillColors.skyBottom,
         skyTopColor = stillColors.skyTop,
         glassOutlineColor = stillColors.glassOutline
     )
-    val latestInputState = rememberUpdatedState(currentInput)
 
-    // Risparmio batteria: il loop GPU a ~40 fps gira solo mentre il timer scorre/animazioni attive e non è coperto da dialog
     val isAnimating = !isRenderingPaused && (
         isRunning ||
             awakeAnimatable.isRunning ||
@@ -284,80 +206,25 @@ internal fun ZenWheelTimerGraphic(
             startWaveAnimatable.value > 0.005f
         )
 
-    LaunchedEffect(controller, isAnimating) {
-        val activeController = controller ?: return@LaunchedEffect
-        if (!isAnimating) return@LaunchedEffect
-
-        var lastFrameNanos = -1L
-        while (true) {
-            androidx.compose.runtime.withFrameNanos { frameNanos ->
-                val input = latestInputState.value
-                if (lastFrameNanos < 0L) {
-                    lastFrameNanos = frameNanos
-                    activeController.updateAndRender(
-                        input.toRenderState(accumulatedSecRef[0], pulseSecRef[0]),
-                        frameNanos
-                    )
-                } else if (frameNanos - lastFrameNanos >= 25_000_000L) {
-                    val deltaSec = ((frameNanos - lastFrameNanos) / 1_000_000_000f).coerceIn(0f, 0.25f)
-                    lastFrameNanos = frameNanos
-                    if (input.isRunning) {
-                        accumulatedSecRef[0] = (accumulatedSecRef[0] + deltaSec) % 60f
-                        pulseSecRef[0] = (pulseSecRef[0] + deltaSec) % 3600f
-                    }
-                    activeController.updateAndRender(
-                        input.toRenderState(accumulatedSecRef[0], pulseSecRef[0]),
-                        frameNanos
-                    )
-                }
+    FilamentTextureHost(
+        currentInput = currentInput,
+        isAnimating = isAnimating,
+        isRenderingPaused = isRenderingPaused,
+        modifier = modifier.then(gestureModifier),
+        createController = { ctx, textureView -> FilamentZenWheelController(ctx, textureView) },
+        renderStaticFrame = { ctrl, input, frameNanos ->
+            ctrl.updateAndRender(input.toRenderState(accumulatedSecRef[0], pulseSecRef[0]), frameNanos)
+        },
+        renderAnimatedFrame = { ctrl, input, deltaNanos, frameNanos ->
+            if (deltaNanos > 0L && input.isRunning) {
+                val deltaSec = (deltaNanos / 1_000_000_000f).coerceIn(0f, 0.25f)
+                accumulatedSecRef[0] = (accumulatedSecRef[0] + deltaSec) % 60f
+                pulseSecRef[0] = (pulseSecRef[0] + deltaSec) % 3600f
             }
-        }
-    }
-
-    // Ridisegna un frame pulito quando cambia lo stato statico (pausa, cambio tema, -1m/+1m, reset)
-    LaunchedEffect(controller, currentInput, isAnimating, isRenderingPaused) {
-        val activeController = controller ?: return@LaunchedEffect
-        if (!isAnimating && !isRenderingPaused) {
-            activeController.updateAndRender(
-                currentInput.toRenderState(accumulatedSecRef[0], pulseSecRef[0]),
-                System.nanoTime()
-            )
-        }
-    }
-
-    DisposableEffect(Unit) {
-        onDispose {
-            controller?.destroy()
-            controller = null
-        }
-    }
-
-    Box(modifier = modifier.then(gestureModifier)) {
-        AndroidView(
-            modifier = Modifier.fillMaxSize(),
-            factory = { ctx ->
-                TextureView(ctx).apply {
-                    isOpaque = false
-                    isClickable = false
-                    isFocusable = false
-                    try {
-                        val created = FilamentZenWheelController(ctx, this)
-                        controller = created
-                        created.updateAndRender(
-                            latestInputState.value.toRenderState(accumulatedSecRef[0], pulseSecRef[0]),
-                            System.nanoTime()
-                        )
-                    } catch (_: Throwable) {
-                        filamentFailed = true
-                    }
-                }
-            },
-            onRelease = {
-                controller?.destroy()
-                controller = null
-            }
-        )
-    }
+            ctrl.updateAndRender(input.toRenderState(accumulatedSecRef[0], pulseSecRef[0]), frameNanos)
+        },
+        onFilamentFailed = { filamentFailed = true }
+    )
 }
 
 private data class ZenWheelRenderInput(

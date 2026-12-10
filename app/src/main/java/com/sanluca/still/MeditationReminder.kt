@@ -324,7 +324,7 @@ class MeditationReminderReceiver : BroadcastReceiver() {
                     (DayOfWeek.from(ZonedDateTime.now()).value in settings.selectedDays)
 
                 if (isDayMatching &&
-                    !StillTimerService.isRunning &&
+                    !StillSessionRunFlag.isRunning &&
                     !hasMeditatedToday(appContext)
                 ) {
                     showMeditationReminderNotification(appContext)

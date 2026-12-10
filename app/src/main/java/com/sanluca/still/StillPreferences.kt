@@ -6,6 +6,13 @@ import com.sanluca.still.core.BellSound
 import com.sanluca.still.core.TINGSHA_FREQ_HZ
 import com.sanluca.still.ui.theme.StillColorPalette
 
+// Flag runtime disaccoppiato dalla classe StillTimerService per evitare riferimenti statici
+// tra MeditationReminderReceiver (BOOT_COMPLETED) e il Foreground Service mediaPlayback (Play Console Android 15+).
+internal object StillSessionRunFlag {
+    @Volatile
+    var isRunning: Boolean = false
+}
+
 // --- FUNZIONI DI SALVATAGGIO DELLE IMPOSTAZIONI E STORICO ---
 internal const val PREFS_NAME = "still_prefs"
 private const val KEY_SELECTED_TIME = "selected_time_seconds"

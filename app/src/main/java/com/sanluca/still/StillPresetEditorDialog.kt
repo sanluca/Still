@@ -20,10 +20,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -840,51 +838,23 @@ private fun PresetEditorBellCard(
             }
             gongVolumePercent?.let { currentVol ->
                 Spacer(modifier = Modifier.height(6.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    OutlinedButton(
-                        onClick = {
-                            if (currentVol > 20) {
-                                val newVol = (currentVol - 10).coerceAtLeast(20)
-                                onGongVolumeChange(newVol)
-                                onPreviewGong(gongFreqHz ?: defaultGongFreqHz, newVol)
-                            }
-                        },
-                        enabled = isSoundEnabled && currentVol > 20,
-                        modifier = Modifier
-                            .widthIn(min = 48.dp)
-                            .heightIn(min = 36.dp),
-                        contentPadding = PaddingValues(0.dp)
-                    ) {
-                        Text("−", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                StillVolumeStepperControl(
+                    valuePercent = currentVol,
+                    minPercent = 20,
+                    enabled = isSoundEnabled,
+                    compactSpacing = true,
+                    minButtonHeight = 36.dp,
+                    onDecrease = {
+                        val newVol = (currentVol - 10).coerceAtLeast(20)
+                        onGongVolumeChange(newVol)
+                        onPreviewGong(gongFreqHz ?: defaultGongFreqHz, newVol)
+                    },
+                    onIncrease = {
+                        val newVol = (currentVol + 10).coerceAtMost(100)
+                        onGongVolumeChange(newVol)
+                        onPreviewGong(gongFreqHz ?: defaultGongFreqHz, newVol)
                     }
-                    Text(
-                        text = "$currentVol%",
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (isSoundEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
-                        modifier = Modifier.padding(horizontal = 16.dp)
-                    )
-                    OutlinedButton(
-                        onClick = {
-                            if (currentVol < 100) {
-                                val newVol = (currentVol + 10).coerceAtMost(100)
-                                onGongVolumeChange(newVol)
-                                onPreviewGong(gongFreqHz ?: defaultGongFreqHz, newVol)
-                            }
-                        },
-                        enabled = isSoundEnabled && currentVol < 100,
-                        modifier = Modifier
-                            .widthIn(min = 48.dp)
-                            .heightIn(min = 36.dp),
-                        contentPadding = PaddingValues(0.dp)
-                    ) {
-                        Text("+", fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
+                )
             }
 
             Spacer(modifier = Modifier.height(10.dp))
@@ -976,79 +946,13 @@ private fun PresetEditorAmbientCard(
 
             if (selectedAmbientSoundscape == AmbientSoundscape.CUSTOM) {
                 Spacer(modifier = Modifier.height(6.dp))
-                val fileLabel = when {
-                    customAmbientUri.isNullOrBlank() -> stringResource(R.string.settings_custom_audio_choose)
-                    !customAudioAvailable -> stringResource(R.string.settings_custom_audio_missing)
-                    else -> customAmbientName ?: stringResource(R.string.ambient_sound_custom)
-                }
-                val fileLabelColor = if (!customAmbientUri.isNullOrBlank() && !customAudioAvailable) {
-                    MaterialTheme.colorScheme.error
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                }
-                val pickButtonLabel = stringResource(
-                    if (customAmbientUri.isNullOrBlank()) R.string.settings_custom_audio_choose
-                    else R.string.settings_custom_audio_change
+                StillCustomAudioPickerRow(
+                    customAmbientUri = customAmbientUri,
+                    customAmbientName = customAmbientName,
+                    customAudioAvailable = customAudioAvailable,
+                    useStackedRowLayout = useStackedRowLayout,
+                    onPickCustomAudio = onPickCustomAudio
                 )
-                if (useStackedRowLayout) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text(
-                            text = fileLabel,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = fileLabelColor,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        OutlinedButton(
-                            onClick = onPickCustomAudio,
-                            shape = RoundedCornerShape(14.dp),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 38.dp)
-                        ) {
-                            Text(
-                                text = pickButtonLabel,
-                                fontSize = 12.sp,
-                                textAlign = TextAlign.Center
-                            )
-                        }
-                    }
-                } else {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = fileLabel,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = fileLabelColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(end = 8.dp)
-                        )
-                        OutlinedButton(
-                            onClick = onPickCustomAudio,
-                            shape = RoundedCornerShape(14.dp),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                            modifier = Modifier.heightIn(min = 38.dp)
-                        ) {
-                            Text(
-                                text = pickButtonLabel,
-                                fontSize = 12.sp,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                }
             }
 
             if (selectedAmbientSoundscape != AmbientSoundscape.OFF) {
@@ -1080,47 +984,19 @@ private fun PresetEditorAmbientCard(
                 }
                 ambientVolumePercent?.let { currentVol ->
                     Spacer(modifier = Modifier.height(6.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        OutlinedButton(
-                            onClick = {
-                                if (currentVol > 10) {
-                                    onAdjustAmbientVolume((currentVol - 10).coerceAtLeast(10))
-                                }
-                            },
-                            enabled = currentVol > 10,
-                            modifier = Modifier
-                                .widthIn(min = 48.dp)
-                                .heightIn(min = 36.dp),
-                            contentPadding = PaddingValues(0.dp)
-                        ) {
-                            Text("−", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    StillVolumeStepperControl(
+                        valuePercent = currentVol,
+                        minPercent = 10,
+                        enabled = true,
+                        compactSpacing = true,
+                        minButtonHeight = 36.dp,
+                        onDecrease = {
+                            onAdjustAmbientVolume((currentVol - 10).coerceAtLeast(10))
+                        },
+                        onIncrease = {
+                            onAdjustAmbientVolume((currentVol + 10).coerceAtMost(100))
                         }
-                        Text(
-                            text = "$currentVol%",
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(horizontal = 16.dp)
-                        )
-                        OutlinedButton(
-                            onClick = {
-                                if (currentVol < 100) {
-                                    onAdjustAmbientVolume((currentVol + 10).coerceAtMost(100))
-                                }
-                            },
-                            enabled = currentVol < 100,
-                            modifier = Modifier
-                                .widthIn(min = 48.dp)
-                                .heightIn(min = 36.dp),
-                            contentPadding = PaddingValues(0.dp)
-                        ) {
-                            Text("+", fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
+                    )
                 }
             }
         }

@@ -37,6 +37,8 @@ import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sanluca.still.core.formatTime
@@ -167,7 +169,6 @@ internal fun StillTimerCenterStage(
             val essentialArcColor = when {
                 isPreparing -> MaterialTheme.colorScheme.tertiary
                 isOvertime -> overtimeColor
-                isInitialState -> MaterialTheme.colorScheme.primary
                 else -> MaterialTheme.colorScheme.primary
             }
             val essentialInnerPadding = if (isCompactHeight || circleSize < 210.dp) 28.dp else 36.dp
@@ -200,130 +201,14 @@ internal fun StillTimerCenterStage(
                     modifier = Modifier.fillMaxSize()
                 )
 
-                val initialLabelAutoSize = TextAutoSize.StepBased(
-                    minFontSize = 8.sp,
-                    maxFontSize = 12.sp,
-                    stepSize = 0.5.sp
+                StillCircularTimerOverlayReadout(
+                    uiState = uiState,
+                    initialLabelText = initialLabelText,
+                    overtimeColor = overtimeColor,
+                    timerDigitsColor = stillColors.timerDigitsColor,
+                    innerPadding = essentialInnerPadding,
+                    isEssentialTypography = true
                 )
-                if (isPreparing) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.padding(horizontal = essentialInnerPadding)
-                    ) {
-                        Text(
-                            text = stringResource(R.string.text_prepare),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.tertiary
-                        )
-                        Text(
-                            text = "${prepTimeLeftSeconds}s",
-                            maxLines = 1,
-                            softWrap = false,
-                            autoSize = TextAutoSize.StepBased(
-                                minFontSize = 18.sp,
-                                maxFontSize = 48.sp,
-                                stepSize = 1.sp
-                            ),
-                            style = MaterialTheme.typography.displayLarge.copy(
-                                fontSize = 48.sp,
-                                fontWeight = FontWeight.Light,
-                                fontFeatureSettings = "tnum"
-                            ),
-                            color = MaterialTheme.colorScheme.tertiary
-                        )
-                    }
-                } else if (isOvertime) {
-                    val overtimeMaxSp = if (overtimeSeconds >= 6000) 40.sp else 48.sp
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier
-                            .padding(horizontal = essentialInnerPadding)
-                            .alpha(if (hideTimerNumbers) 0f else 1f)
-                    ) {
-                        Text(
-                            text = stringResource(R.string.text_extra),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.titleSmall,
-                            color = overtimeColor
-                        )
-                        Text(
-                            text = "+${formatTime(overtimeSeconds)}",
-                            maxLines = 1,
-                            softWrap = false,
-                            autoSize = TextAutoSize.StepBased(
-                                minFontSize = 16.sp,
-                                maxFontSize = overtimeMaxSp,
-                                stepSize = 1.sp
-                            ),
-                            style = MaterialTheme.typography.displayLarge.copy(
-                                fontSize = overtimeMaxSp,
-                                fontWeight = FontWeight.Light,
-                                fontFeatureSettings = "tnum"
-                            ),
-                            color = overtimeColor
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = initialLabelText ?: " ",
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis,
-                            autoSize = initialLabelAutoSize,
-                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
-                            modifier = Modifier.alpha(if (initialLabelText != null) 1f else 0f)
-                        )
-                    }
-                } else {
-                    val digitsMaxSp = when {
-                        selectedTimeInSeconds == -1 && !isTimerRunning && timeLeftInSeconds == 0 -> 76.sp
-                        timeLeftInSeconds >= 6000 -> 44.sp
-                        else -> 54.sp
-                    }
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier
-                            .padding(horizontal = essentialInnerPadding)
-                            .alpha(if (hideTimerNumbers && isTimerRunning) 0f else 1f)
-                    ) {
-                        Text(
-                            text = if (selectedTimeInSeconds == -1 && !isTimerRunning && timeLeftInSeconds == 0) {
-                                "∞"
-                            } else {
-                                formatTime(timeLeftInSeconds)
-                            },
-                            maxLines = 1,
-                            softWrap = false,
-                            textAlign = TextAlign.Center,
-                            autoSize = TextAutoSize.StepBased(
-                                minFontSize = 16.sp,
-                                maxFontSize = digitsMaxSp,
-                                stepSize = 1.sp
-                            ),
-                            style = MaterialTheme.typography.displayLarge.copy(
-                                fontSize = digitsMaxSp,
-                                fontWeight = FontWeight.ExtraLight,
-                                fontFeatureSettings = "tnum",
-                                color = stillColors.timerDigitsColor,
-                                platformStyle = PlatformTextStyle(includeFontPadding = false)
-                            )
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = initialLabelText ?: " ",
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis,
-                            autoSize = initialLabelAutoSize,
-                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
-                            modifier = Modifier.alpha(if (initialLabelText != null) 1f else 0f)
-                        )
-                    }
-                }
             }
         } else if (timerStyle == 1 || timerStyle == 2) {
             val digitsAutoSize = TextAutoSize.StepBased(
@@ -450,20 +335,7 @@ internal fun StillTimerCenterStage(
                             )
                         }
                         Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = initialLabelText ?: " ",
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis,
-                            autoSize = TextAutoSize.StepBased(
-                                minFontSize = 8.sp,
-                                maxFontSize = 12.sp,
-                                stepSize = 0.5.sp
-                            ),
-                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
-                            modifier = Modifier.alpha(if (initialLabelText != null) 1f else 0f)
-                        )
+                        StillInitialTimerLabel(initialLabelText = initialLabelText)
                     }
                 }
             }
@@ -493,125 +365,161 @@ internal fun StillTimerCenterStage(
                     onTouchToStart = if (isInitialState) onStartTimer else null
                 )
 
-                val wheelLabelAutoSize = TextAutoSize.StepBased(
-                    minFontSize = 8.sp,
-                    maxFontSize = 12.sp,
-                    stepSize = 0.5.sp
+                StillCircularTimerOverlayReadout(
+                    uiState = uiState,
+                    initialLabelText = initialLabelText,
+                    overtimeColor = overtimeColor,
+                    timerDigitsColor = stillColors.timerDigitsColor,
+                    innerPadding = circleInnerPadding,
+                    isEssentialTypography = false
                 )
-                if (isPreparing) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.padding(horizontal = circleInnerPadding)
-                    ) {
-                        Text(
-                            text = stringResource(R.string.text_prepare),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.tertiary
-                        )
-                        Text(
-                            text = "${prepTimeLeftSeconds}s",
-                            maxLines = 1,
-                            softWrap = false,
-                            autoSize = TextAutoSize.StepBased(
-                                minFontSize = 16.sp,
-                                maxFontSize = 42.sp,
-                                stepSize = 1.sp
-                            ),
-                            style = MaterialTheme.typography.displayMedium.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.tertiary
-                        )
-                    }
-                } else if (isOvertime) {
-                    val overtimeMaxSp = if (overtimeSeconds >= 6000) 36.sp else 42.sp
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier
-                            .padding(horizontal = circleInnerPadding)
-                            .alpha(if (hideTimerNumbers) 0f else 1f)
-                    ) {
-                        Text(
-                            text = stringResource(R.string.text_extra),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.titleSmall,
-                            color = overtimeColor
-                        )
-                        Text(
-                            text = "+${formatTime(overtimeSeconds)}",
-                            maxLines = 1,
-                            softWrap = false,
-                            autoSize = TextAutoSize.StepBased(
-                                minFontSize = 14.sp,
-                                maxFontSize = overtimeMaxSp,
-                                stepSize = 1.sp
-                            ),
-                            style = MaterialTheme.typography.displayLarge.copy(
-                                fontSize = overtimeMaxSp,
-                                fontWeight = FontWeight.Bold
-                            ),
-                            color = overtimeColor
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = initialLabelText ?: " ",
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis,
-                            autoSize = wheelLabelAutoSize,
-                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
-                            modifier = Modifier.alpha(if (initialLabelText != null) 1f else 0f)
-                        )
-                    }
-                } else {
-                    val digitsMaxSp = when {
-                        selectedTimeInSeconds == -1 && !isTimerRunning && timeLeftInSeconds == 0 -> 72.sp
-                        timeLeftInSeconds >= 6000 -> 38.sp
-                        else -> 44.sp
-                    }
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier
-                            .padding(horizontal = circleInnerPadding)
-                            .alpha(if (hideTimerNumbers && isTimerRunning) 0f else 1f)
-                    ) {
-                        Text(
-                            text = if (selectedTimeInSeconds == -1 && !isTimerRunning && timeLeftInSeconds == 0) {
-                                "∞"
-                            } else {
-                                formatTime(timeLeftInSeconds)
-                            },
-                            maxLines = 1,
-                            softWrap = false,
-                            textAlign = TextAlign.Center,
-                            autoSize = TextAutoSize.StepBased(
-                                minFontSize = 14.sp,
-                                maxFontSize = digitsMaxSp,
-                                stepSize = 1.sp
-                            ),
-                            style = MaterialTheme.typography.displayLarge.copy(
-                                fontSize = digitsMaxSp,
-                                fontWeight = FontWeight.Light,
-                                color = stillColors.timerDigitsColor,
-                                platformStyle = PlatformTextStyle(includeFontPadding = false)
-                            )
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = initialLabelText ?: " ",
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis,
-                            autoSize = wheelLabelAutoSize,
-                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
-                            modifier = Modifier.alpha(if (initialLabelText != null) 1f else 0f)
-                        )
-                    }
-                }
             }
+        }
+    }
+}
+
+@Composable
+private fun StillInitialTimerLabel(initialLabelText: String?) {
+    Text(
+        text = initialLabelText ?: " ",
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis,
+        autoSize = TextAutoSize.StepBased(
+            minFontSize = 8.sp,
+            maxFontSize = 12.sp,
+            stepSize = 0.5.sp
+        ),
+        style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+        modifier = Modifier.alpha(if (initialLabelText != null) 1f else 0f)
+    )
+}
+
+@Composable
+private fun StillCircularTimerOverlayReadout(
+    uiState: StillTimerCenterStageUiState,
+    initialLabelText: String?,
+    overtimeColor: Color,
+    timerDigitsColor: Color,
+    innerPadding: Dp,
+    isEssentialTypography: Boolean
+) {
+    val labelSpacerHeight = if (isEssentialTypography) 4.dp else 2.dp
+    val fontFeatureSettings = if (isEssentialTypography) "tnum" else null
+
+    if (uiState.isPreparing) {
+        val prepMinSp: TextUnit = if (isEssentialTypography) 18.sp else 16.sp
+        val prepMaxSp: TextUnit = if (isEssentialTypography) 48.sp else 42.sp
+        val prepStyle = if (isEssentialTypography) {
+            MaterialTheme.typography.displayLarge.copy(
+                fontSize = 48.sp,
+                fontWeight = FontWeight.Light,
+                fontFeatureSettings = fontFeatureSettings
+            )
+        } else {
+            MaterialTheme.typography.displayMedium.copy(fontWeight = FontWeight.Bold)
+        }
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.padding(horizontal = innerPadding)
+        ) {
+            Text(
+                text = stringResource(R.string.text_prepare),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.tertiary
+            )
+            Text(
+                text = "${uiState.prepTimeLeftSeconds}s",
+                maxLines = 1,
+                softWrap = false,
+                autoSize = TextAutoSize.StepBased(
+                    minFontSize = prepMinSp,
+                    maxFontSize = prepMaxSp,
+                    stepSize = 1.sp
+                ),
+                style = prepStyle,
+                color = MaterialTheme.colorScheme.tertiary
+            )
+        }
+    } else if (uiState.isOvertime) {
+        val overtimeMinSp = if (isEssentialTypography) 16.sp else 14.sp
+        val overtimeMaxSp = when {
+            isEssentialTypography && uiState.overtimeSeconds >= 6000 -> 40.sp
+            isEssentialTypography -> 48.sp
+            uiState.overtimeSeconds >= 6000 -> 36.sp
+            else -> 42.sp
+        }
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier
+                .padding(horizontal = innerPadding)
+                .alpha(if (uiState.hideTimerNumbers) 0f else 1f)
+        ) {
+            Text(
+                text = stringResource(R.string.text_extra),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.titleSmall,
+                color = overtimeColor
+            )
+            Text(
+                text = "+${formatTime(uiState.overtimeSeconds)}",
+                maxLines = 1,
+                softWrap = false,
+                autoSize = TextAutoSize.StepBased(
+                    minFontSize = overtimeMinSp,
+                    maxFontSize = overtimeMaxSp,
+                    stepSize = 1.sp
+                ),
+                style = MaterialTheme.typography.displayLarge.copy(
+                    fontSize = overtimeMaxSp,
+                    fontWeight = if (isEssentialTypography) FontWeight.Light else FontWeight.Bold,
+                    fontFeatureSettings = fontFeatureSettings
+                ),
+                color = overtimeColor
+            )
+            Spacer(modifier = Modifier.height(labelSpacerHeight))
+            StillInitialTimerLabel(initialLabelText = initialLabelText)
+        }
+    } else {
+        val digitsMinSp = if (isEssentialTypography) 16.sp else 14.sp
+        val isIdleInfinite = uiState.selectedTimeInSeconds == -1 &&
+            !uiState.isTimerRunning &&
+            uiState.timeLeftInSeconds == 0
+        val digitsMaxSp = when {
+            isIdleInfinite -> if (isEssentialTypography) 76.sp else 72.sp
+            uiState.timeLeftInSeconds >= 6000 -> if (isEssentialTypography) 44.sp else 38.sp
+            else -> if (isEssentialTypography) 54.sp else 44.sp
+        }
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier
+                .padding(horizontal = innerPadding)
+                .alpha(if (uiState.hideTimerNumbers && uiState.isTimerRunning) 0f else 1f)
+        ) {
+            Text(
+                text = if (isIdleInfinite) "∞" else formatTime(uiState.timeLeftInSeconds),
+                maxLines = 1,
+                softWrap = false,
+                textAlign = TextAlign.Center,
+                autoSize = TextAutoSize.StepBased(
+                    minFontSize = digitsMinSp,
+                    maxFontSize = digitsMaxSp,
+                    stepSize = 1.sp
+                ),
+                style = MaterialTheme.typography.displayLarge.copy(
+                    fontSize = digitsMaxSp,
+                    fontWeight = if (isEssentialTypography) FontWeight.ExtraLight else FontWeight.Light,
+                    fontFeatureSettings = fontFeatureSettings,
+                    color = timerDigitsColor,
+                    platformStyle = PlatformTextStyle(includeFontPadding = false)
+                )
+            )
+            Spacer(modifier = Modifier.height(labelSpacerHeight))
+            StillInitialTimerLabel(initialLabelText = initialLabelText)
         }
     }
 }

@@ -71,6 +71,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -796,7 +797,7 @@ private fun SettingsBellsTabContent(
                 color = MaterialTheme.colorScheme.onSurface
             )
             Spacer(modifier = Modifier.height(6.dp))
-            SettingsVolumeControl(
+            StillVolumeStepperControl(
                 valuePercent = gongVolumePercent,
                 minPercent = 20,
                 enabled = isSoundEnabled,
@@ -887,82 +888,13 @@ private fun SettingsAmbientTabContent(
 
             if (ambientSoundscape == AmbientSoundscape.CUSTOM) {
                 Spacer(modifier = Modifier.height(8.dp))
-                val fileLabel = when {
-                    customAmbientUri.isNullOrBlank() -> stringResource(R.string.settings_custom_audio_choose)
-                    !customAudioAvailable -> stringResource(R.string.settings_custom_audio_missing)
-                    else -> customAmbientName ?: stringResource(R.string.ambient_sound_custom)
-                }
-                val fileLabelColor = if (!customAmbientUri.isNullOrBlank() && !customAudioAvailable) {
-                    MaterialTheme.colorScheme.error
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                }
-                val buttonLabel = stringResource(
-                    if (customAmbientUri.isNullOrBlank()) {
-                        R.string.settings_custom_audio_choose
-                    } else {
-                        R.string.settings_custom_audio_change
-                    }
+                StillCustomAudioPickerRow(
+                    customAmbientUri = customAmbientUri,
+                    customAmbientName = customAmbientName,
+                    customAudioAvailable = customAudioAvailable,
+                    useStackedRowLayout = useStackedRowLayout,
+                    onPickCustomAudio = onPickCustomAudio
                 )
-
-                if (useStackedRowLayout) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = fileLabel,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = fileLabelColor,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        OutlinedButton(
-                            onClick = onPickCustomAudio,
-                            shape = RoundedCornerShape(14.dp),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 40.dp)
-                        ) {
-                            Text(
-                                text = buttonLabel,
-                                fontSize = 12.sp,
-                                textAlign = TextAlign.Center
-                            )
-                        }
-                    }
-                } else {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = fileLabel,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = fileLabelColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(end = 8.dp)
-                        )
-                        OutlinedButton(
-                            onClick = onPickCustomAudio,
-                            shape = RoundedCornerShape(14.dp),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                            modifier = Modifier.heightIn(min = 38.dp)
-                        ) {
-                            Text(
-                                text = buttonLabel,
-                                fontSize = 12.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                }
             }
         }
     }
@@ -983,7 +915,7 @@ private fun SettingsAmbientTabContent(
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Spacer(modifier = Modifier.height(6.dp))
-                SettingsVolumeControl(
+                StillVolumeStepperControl(
                     valuePercent = ambientVolumePercent,
                     minPercent = 10,
                     enabled = true,
@@ -1068,13 +1000,14 @@ private fun SettingsStyleTabContent(
 }
 
 @Composable
-private fun SettingsVolumeControl(
+internal fun StillVolumeStepperControl(
     valuePercent: Int,
     minPercent: Int,
     enabled: Boolean,
     compactSpacing: Boolean,
     onDecrease: () -> Unit,
-    onIncrease: () -> Unit
+    onIncrease: () -> Unit,
+    minButtonHeight: Dp = 40.dp
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -1090,7 +1023,7 @@ private fun SettingsVolumeControl(
             enabled = enabled && valuePercent > minPercent,
             modifier = Modifier
                 .widthIn(min = 48.dp)
-                .heightIn(min = 40.dp),
+                .heightIn(min = minButtonHeight),
             contentPadding = PaddingValues(0.dp)
         ) {
             Text("−", fontSize = 18.sp, fontWeight = FontWeight.Bold)
@@ -1119,10 +1052,97 @@ private fun SettingsVolumeControl(
             enabled = enabled && valuePercent < 100,
             modifier = Modifier
                 .widthIn(min = 48.dp)
-                .heightIn(min = 40.dp),
+                .heightIn(min = minButtonHeight),
             contentPadding = PaddingValues(0.dp)
         ) {
             Text("+", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+internal fun StillCustomAudioPickerRow(
+    customAmbientUri: String?,
+    customAmbientName: String?,
+    customAudioAvailable: Boolean,
+    useStackedRowLayout: Boolean,
+    onPickCustomAudio: () -> Unit
+) {
+    val fileLabel = when {
+        customAmbientUri.isNullOrBlank() -> stringResource(R.string.settings_custom_audio_choose)
+        !customAudioAvailable -> stringResource(R.string.settings_custom_audio_missing)
+        else -> customAmbientName ?: stringResource(R.string.ambient_sound_custom)
+    }
+    val fileLabelColor = if (!customAmbientUri.isNullOrBlank() && !customAudioAvailable) {
+        MaterialTheme.colorScheme.error
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val buttonLabel = stringResource(
+        if (customAmbientUri.isNullOrBlank()) {
+            R.string.settings_custom_audio_choose
+        } else {
+            R.string.settings_custom_audio_change
+        }
+    )
+
+    if (useStackedRowLayout) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = fileLabel,
+                style = MaterialTheme.typography.bodySmall,
+                color = fileLabelColor,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            OutlinedButton(
+                onClick = onPickCustomAudio,
+                shape = RoundedCornerShape(14.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 40.dp)
+            ) {
+                Text(
+                    text = buttonLabel,
+                    fontSize = 12.sp,
+                    textAlign = TextAlign.Center
+                )
+            }
+        }
+    } else {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = fileLabel,
+                style = MaterialTheme.typography.bodySmall,
+                color = fileLabelColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 8.dp)
+            )
+            OutlinedButton(
+                onClick = onPickCustomAudio,
+                shape = RoundedCornerShape(14.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                modifier = Modifier.heightIn(min = 38.dp)
+            ) {
+                Text(
+                    text = buttonLabel,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }

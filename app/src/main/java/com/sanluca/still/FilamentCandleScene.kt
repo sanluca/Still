@@ -5,7 +5,6 @@ import android.opengl.Matrix
 import android.view.Surface
 import android.view.TextureView
 import androidx.compose.ui.graphics.Color
-import com.google.android.filament.Box
 import com.google.android.filament.Camera
 import com.google.android.filament.ColorGrading
 import com.google.android.filament.Engine
@@ -17,12 +16,10 @@ import com.google.android.filament.IndirectLight
 import com.google.android.filament.LightManager
 import com.google.android.filament.Material
 import com.google.android.filament.MaterialInstance
-import com.google.android.filament.MathUtils
 import com.google.android.filament.RenderableManager
 import com.google.android.filament.Renderer
 import com.google.android.filament.Scene
 import com.google.android.filament.SwapChain
-import com.google.android.filament.ToneMapper
 import com.google.android.filament.VertexBuffer
 import com.google.android.filament.View
 import com.google.android.filament.Viewport
@@ -30,8 +27,6 @@ import com.google.android.filament.android.DisplayHelper
 import com.google.android.filament.android.UiHelper
 import com.google.android.filament.filamat.MaterialBuilder
 import com.google.android.filament.filamat.MaterialPackage
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -119,13 +114,8 @@ internal object FilamentCandleMaterialCache {
         }
     }
 
-    private fun extractBytes(pkg: MaterialPackage, label: String): ByteArray {
-        check(pkg.isValid) { "Impossibile compilare il materiale Filament: $label" }
-        val buf = pkg.buffer
-        val out = ByteArray(buf.remaining())
-        buf.get(out)
-        return out
-    }
+    private fun extractBytes(pkg: MaterialPackage, label: String): ByteArray =
+        extractFilamatBytes(pkg, label)
 
     private fun buildWaxMaterialPackage(): ByteArray {
         val pkg = MaterialBuilder()
@@ -547,7 +537,6 @@ internal object FilamentCandleMaterialCache {
             .flipUV(false)
             .require(MaterialBuilder.VertexAttribute.UV0)
             .uniformParameter(MaterialBuilder.UniformType.FLOAT, "smokeProgress")
-            .uniformParameter(MaterialBuilder.UniformType.FLOAT, "time")
             .material(
                 """
                 float hash21(highp float2 p) {
@@ -622,12 +611,7 @@ internal object FilamentCandleMaterialCache {
 /**
  * Struttura container per una mesh 3D Filament e le sue risorse native.
  */
-private class CandleMeshData(
-    val vertexBuffer: VertexBuffer,
-    val indexBuffer: IndexBuffer,
-    val indexCount: Int,
-    val boundingBox: Box
-)
+private typealias CandleMeshData = FilamentStaticMesh
 
 /**
  * Generatore procedurale di mesh 3D ad alta definizione con normali analitiche e tangent quaternion.
@@ -640,103 +624,7 @@ private object FilamentCandleMeshBuilder {
         normals: FloatArray,
         uvs: FloatArray,
         indices: ShortArray
-    ): CandleMeshData {
-        val vertexCount = positions.size / 3
-        val tangents = FloatArray(vertexCount * 4)
-        val quat = FloatArray(4)
-
-        var minX = Float.POSITIVE_INFINITY
-        var minY = Float.POSITIVE_INFINITY
-        var minZ = Float.POSITIVE_INFINITY
-        var maxX = Float.NEGATIVE_INFINITY
-        var maxY = Float.NEGATIVE_INFINITY
-        var maxZ = Float.NEGATIVE_INFINITY
-
-        for (i in 0 until vertexCount) {
-            val px = positions[i * 3]
-            val py = positions[i * 3 + 1]
-            val pz = positions[i * 3 + 2]
-            if (px < minX) minX = px
-            if (py < minY) minY = py
-            if (pz < minZ) minZ = pz
-            if (px > maxX) maxX = px
-            if (py > maxY) maxY = py
-            if (pz > maxZ) maxZ = pz
-
-            var nx = normals[i * 3]
-            var ny = normals[i * 3 + 1]
-            var nz = normals[i * 3 + 2]
-            val nLen = sqrt(nx * nx + ny * ny + nz * nz).coerceAtLeast(1e-6f)
-            nx /= nLen
-            ny /= nLen
-            nz /= nLen
-
-            // Costruisce una base ortonormale destrorsa (T, B, N) per packTangentFrame
-            val upX = if (abs(ny) < 0.95f) 0f else 1f
-            val upY = if (abs(ny) < 0.95f) 1f else 0f
-            val upZ = 0f
-
-            var tx = upY * nz - upZ * ny
-            var ty = upZ * nx - upX * nz
-            var tz = upX * ny - upY * nx
-            val tLen = sqrt(tx * tx + ty * ty + tz * tz).coerceAtLeast(1e-6f)
-            tx /= tLen
-            ty /= tLen
-            tz /= tLen
-
-            val bx = ny * tz - nz * ty
-            val by = nz * tx - nx * tz
-            val bz = nx * ty - ny * tx
-
-            MathUtils.packTangentFrame(tx, ty, tz, bx, by, bz, nx, ny, nz, quat)
-            tangents[i * 4] = quat[0]
-            tangents[i * 4 + 1] = quat[1]
-            tangents[i * 4 + 2] = quat[2]
-            tangents[i * 4 + 3] = quat[3]
-        }
-
-        val posBuffer = ByteBuffer.allocateDirect(positions.size * 4).order(ByteOrder.nativeOrder())
-        posBuffer.asFloatBuffer().put(positions)
-        posBuffer.rewind()
-
-        val tanBuffer = ByteBuffer.allocateDirect(tangents.size * 4).order(ByteOrder.nativeOrder())
-        tanBuffer.asFloatBuffer().put(tangents)
-        tanBuffer.rewind()
-
-        val uvBuffer = ByteBuffer.allocateDirect(uvs.size * 4).order(ByteOrder.nativeOrder())
-        uvBuffer.asFloatBuffer().put(uvs)
-        uvBuffer.rewind()
-
-        val idxBuffer = ByteBuffer.allocateDirect(indices.size * 2).order(ByteOrder.nativeOrder())
-        idxBuffer.asShortBuffer().put(indices)
-        idxBuffer.rewind()
-
-        val vb = VertexBuffer.Builder()
-            .bufferCount(3)
-            .vertexCount(vertexCount)
-            .attribute(VertexBuffer.VertexAttribute.POSITION, 0, VertexBuffer.AttributeType.FLOAT3, 0, 12)
-            .attribute(VertexBuffer.VertexAttribute.TANGENTS, 1, VertexBuffer.AttributeType.FLOAT4, 0, 16)
-            .attribute(VertexBuffer.VertexAttribute.UV0, 2, VertexBuffer.AttributeType.FLOAT2, 0, 8)
-            .build(engine)
-        vb.setBufferAt(engine, 0, posBuffer)
-        vb.setBufferAt(engine, 1, tanBuffer)
-        vb.setBufferAt(engine, 2, uvBuffer)
-
-        val ib = IndexBuffer.Builder()
-            .indexCount(indices.size)
-            .bufferType(IndexBuffer.Builder.IndexType.USHORT)
-            .build(engine)
-        ib.setBuffer(engine, idxBuffer)
-
-        val cx = (minX + maxX) * 0.5f
-        val cy = (minY + maxY) * 0.5f
-        val cz = (minZ + maxZ) * 0.5f
-        val hx = ((maxX - minX) * 0.5f).coerceAtLeast(0.05f)
-        val hy = ((maxY - minY) * 0.5f).coerceAtLeast(0.05f)
-        val hz = ((maxZ - minZ) * 0.5f).coerceAtLeast(0.05f)
-
-        return CandleMeshData(vb, ib, indices.size, Box(cx, cy, cz, hx, hy, hz))
-    }
+    ): CandleMeshData = createFilamentStaticMesh(engine, positions, normals, uvs, indices)
 
     /**
      * Genera un solido di rivoluzione 3D con profilo (r, y) e normali lisce.
@@ -819,43 +707,6 @@ private object FilamentCandleMeshBuilder {
         }
 
         return createBuffers(engine, positions, normals, uvs, indices)
-    }
-
-    private fun accumulateSmoothNormals(
-        positions: FloatArray,
-        indices: ShortArray,
-        normals: FloatArray
-    ) {
-        var i = 0
-        while (i < indices.size) {
-            val ia = (indices[i].toInt() and 0xFFFF) * 3
-            val ib = (indices[i + 1].toInt() and 0xFFFF) * 3
-            val ic = (indices[i + 2].toInt() and 0xFFFF) * 3
-
-            val abx = positions[ib] - positions[ia]
-            val aby = positions[ib + 1] - positions[ia + 1]
-            val abz = positions[ib + 2] - positions[ia + 2]
-
-            val acx = positions[ic] - positions[ia]
-            val acy = positions[ic + 1] - positions[ia + 1]
-            val acz = positions[ic + 2] - positions[ia + 2]
-
-            val nx = aby * acz - abz * acy
-            val ny = abz * acx - abx * acz
-            val nz = abx * acy - aby * acx
-
-            normals[ia] += nx
-            normals[ia + 1] += ny
-            normals[ia + 2] += nz
-            normals[ib] += nx
-            normals[ib + 1] += ny
-            normals[ib + 2] += nz
-            normals[ic] += nx
-            normals[ic + 1] += ny
-            normals[ic + 2] += nz
-
-            i += 3
-        }
     }
 
     /**
@@ -1364,7 +1215,7 @@ private object FilamentCandleMeshBuilder {
 internal class FilamentCandleController(
     context: Context,
     private val textureView: TextureView
-) {
+) : FilamentSceneController {
     private data class DripSpec(
         val angleRad: Float,
         val reach: Float,
@@ -1463,236 +1314,226 @@ internal class FilamentCandleController(
         engine = Engine.Builder()
             .backend(Engine.Backend.OPENGL)
             .build()
+        val guard = FilamentInitGuard(engine)
+        try {
+            renderer = guard.trackRenderer(engine.createRenderer())
+            scene = guard.trackScene(engine.createScene())
+            view = guard.trackView(engine.createView())
 
-        renderer = engine.createRenderer()
-        scene = engine.createScene()
-        view = engine.createView()
+            val entityManager = EntityManager.get()
+            cameraEntity = entityManager.create()
+            camera = engine.createCamera(cameraEntity)
+            guard.trackCamera(cameraEntity)
+            colorGrading = configureTransparentFilamentView(engine, renderer, scene, view, camera, guard)
 
-        val entityManager = EntityManager.get()
-        cameraEntity = entityManager.create()
-        camera = engine.createCamera(cameraEntity)
-        // Esposizione unitaria per lavorare direttamente in lumen/lux calibrati e ACES pulito
-        camera.setExposure(1.0f)
+            // Compila/carica i 5 materiali PBR dai pacchetti binari in cache
+            waxMaterial = guard.createMaterial(packages.wax)
+            saucerMaterial = guard.createMaterial(packages.saucer)
+            wickMaterial = guard.createMaterial(packages.wick)
+            flameMaterial = guard.createMaterial(packages.flame)
+            smokeMaterial = guard.createMaterial(packages.smoke)
 
-        view.scene = scene
-        view.camera = camera
-        // Configurazione obbligatoria per sfondo trasparente sopra StillAtmosphericBackground
-        view.blendMode = View.BlendMode.TRANSLUCENT
-        view.isPostProcessingEnabled = true
-        view.antiAliasing = View.AntiAliasing.FXAA
-        view.dithering = View.Dithering.TEMPORAL
-        view.setShadowingEnabled(true)
-        view.bloomOptions = View.BloomOptions().apply { enabled = false }
+            waxShaftInstance = guard.createInstance(waxMaterial)
+            waxCrownInstance = guard.createInstance(waxMaterial)
+            waxDripInstance = guard.createInstance(waxMaterial)
+            saucerInstance = guard.createInstance(saucerMaterial)
+            handleInstance = guard.createInstance(saucerMaterial)
+            wickInstance = guard.createInstance(wickMaterial)
+            flameInstance = guard.createInstance(flameMaterial)
+            smokeInstance = guard.createInstance(smokeMaterial)
 
-        colorGrading = ColorGrading.Builder()
-            .toneMapper(ToneMapper.Agx())
-            .build(engine)
-            .also { view.colorGrading = it }
+            saucerInstance.setParameter("isHandle", 0.0f)
+            handleInstance.setParameter("isHandle", 1.0f)
 
-        scene.skybox = null
-        renderer.clearOptions = Renderer.ClearOptions().apply {
-            clearColor = doubleArrayOf(0.0, 0.0, 0.0, 0.0)
-            clear = true
-        }
+            // Parametri fissi per distinguere fusto (0), pozzetto liquido (1) e colature/gocce lucide (2)
+            waxShaftInstance.setParameter("baseColor", 0.86f, 0.77f, 0.60f, 1.0f)
+            waxShaftInstance.setParameter("subsurfaceColor", 0.96f, 0.34f, 0.06f)
+            waxShaftInstance.setParameter("poolMode", 0.0f)
 
-        // Compila/carica i 5 materiali PBR dai pacchetti binari in cache
-        waxMaterial = createMaterial(packages.wax)
-        saucerMaterial = createMaterial(packages.saucer)
-        wickMaterial = createMaterial(packages.wick)
-        flameMaterial = createMaterial(packages.flame)
-        smokeMaterial = createMaterial(packages.smoke)
+            waxCrownInstance.setParameter("baseColor", 0.89f, 0.80f, 0.63f, 1.0f)
+            waxCrownInstance.setParameter("subsurfaceColor", 1.0f, 0.42f, 0.08f)
+            waxCrownInstance.setParameter("poolMode", 1.0f)
 
-        waxShaftInstance = waxMaterial.createInstance()
-        waxCrownInstance = waxMaterial.createInstance()
-        waxDripInstance = waxMaterial.createInstance()
-        saucerInstance = saucerMaterial.createInstance()
-        handleInstance = saucerMaterial.createInstance()
-        wickInstance = wickMaterial.createInstance()
-        flameInstance = flameMaterial.createInstance()
-        smokeInstance = smokeMaterial.createInstance()
+            waxDripInstance.setParameter("baseColor", 0.95f, 0.89f, 0.74f, 1.0f)
+            waxDripInstance.setParameter("subsurfaceColor", 1.0f, 0.45f, 0.10f)
+            waxDripInstance.setParameter("poolMode", 2.0f)
 
-        saucerInstance.setParameter("isHandle", 0.0f)
-        handleInstance.setParameter("isHandle", 1.0f)
+            // Costruisce le mesh 3D procedurali
+            fun addMesh(mesh: CandleMeshData): CandleMeshData =
+                guard.trackMesh(mesh).also { allMeshes.add(it) }
 
-        // Parametri fissi per distinguere fusto (0), pozzetto liquido (1) e colature/gocce lucide (2)
-        waxShaftInstance.setParameter("baseColor", 0.86f, 0.77f, 0.60f, 1.0f)
-        waxShaftInstance.setParameter("subsurfaceColor", 0.96f, 0.34f, 0.06f)
-        waxShaftInstance.setParameter("poolMode", 0.0f)
-
-        waxCrownInstance.setParameter("baseColor", 0.89f, 0.80f, 0.63f, 1.0f)
-        waxCrownInstance.setParameter("subsurfaceColor", 1.0f, 0.42f, 0.08f)
-        waxCrownInstance.setParameter("poolMode", 1.0f)
-
-        waxDripInstance.setParameter("baseColor", 0.95f, 0.89f, 0.74f, 1.0f)
-        waxDripInstance.setParameter("subsurfaceColor", 1.0f, 0.45f, 0.10f)
-        waxDripInstance.setParameter("poolMode", 2.0f)
-
-        // Costruisce le mesh 3D procedurali
-        val saucerMesh = FilamentCandleMeshBuilder.createSaucer(engine).also { allMeshes.add(it) }
-        val handleMesh = FilamentCandleMeshBuilder.createChamberstickHandle(engine).also { allMeshes.add(it) }
-        val waxShaftMesh = FilamentCandleMeshBuilder.createWaxShaft(engine).also { allMeshes.add(it) }
-        val waxCrownMesh = FilamentCandleMeshBuilder.createSculptedWaxCrown(engine).also { allMeshes.add(it) }
-        val waxDripMesh = FilamentCandleMeshBuilder.createWaxDrip(engine).also { allMeshes.add(it) }
-        val waxFootMesh = FilamentCandleMeshBuilder.createWaxFootPuddle(engine).also { allMeshes.add(it) }
-        val waxDropletMesh = FilamentCandleMeshBuilder.createWaxDroplet(engine).also { allMeshes.add(it) }
-        val wickMesh = FilamentCandleMeshBuilder.createCurvedWick(engine).also { allMeshes.add(it) }
-        val flameMesh = FilamentCandleMeshBuilder.createBillboardQuad(
-            engine = engine,
-            width = 0.64f,
-            yBottom = -0.14f,
-            yTop = 0.54f
-        ).also { allMeshes.add(it) }
-        val smokeMesh = FilamentCandleMeshBuilder.createBillboardQuad(
-            engine = engine,
-            width = 0.60f,
-            yBottom = -0.02f,
-            yTop = 0.68f
-        ).also { allMeshes.add(it) }
-
-        // Registra i renderable nella scena
-        saucerEntity = buildRenderable(saucerMesh, saucerInstance, castShadows = true, receiveShadows = true, priority = 4)
-        handleEntity = buildRenderable(handleMesh, handleInstance, castShadows = true, receiveShadows = true, priority = 4)
-        waxShaftEntity = buildRenderable(waxShaftMesh, waxShaftInstance, castShadows = true, receiveShadows = true, priority = 4)
-        waxCrownEntity = buildRenderable(waxCrownMesh, waxCrownInstance, castShadows = true, receiveShadows = true, priority = 4)
-        waxFootEntity = buildRenderable(waxFootMesh, waxDripInstance, castShadows = false, receiveShadows = true, priority = 4)
-        wickEntity = buildRenderable(wickMesh, wickInstance, castShadows = false, receiveShadows = true, priority = 4)
-        flameEntity = buildRenderable(flameMesh, flameInstance, castShadows = false, receiveShadows = false, priority = 6)
-        smokeEntity = buildRenderable(smokeMesh, smokeInstance, castShadows = false, receiveShadows = false, priority = 7)
-
-        for (i in dripSpecs.indices) {
-            dripEntities[i] = buildRenderable(
-                waxDripMesh,
-                waxDripInstance,
-                castShadows = true,
-                receiveShadows = true,
-                priority = 4
+            val saucerMesh = addMesh(FilamentCandleMeshBuilder.createSaucer(engine))
+            val handleMesh = addMesh(FilamentCandleMeshBuilder.createChamberstickHandle(engine))
+            val waxShaftMesh = addMesh(FilamentCandleMeshBuilder.createWaxShaft(engine))
+            val waxCrownMesh = addMesh(FilamentCandleMeshBuilder.createSculptedWaxCrown(engine))
+            val waxDripMesh = addMesh(FilamentCandleMeshBuilder.createWaxDrip(engine))
+            val waxFootMesh = addMesh(FilamentCandleMeshBuilder.createWaxFootPuddle(engine))
+            val waxDropletMesh = addMesh(FilamentCandleMeshBuilder.createWaxDroplet(engine))
+            val wickMesh = addMesh(FilamentCandleMeshBuilder.createCurvedWick(engine))
+            val flameMesh = addMesh(
+                FilamentCandleMeshBuilder.createBillboardQuad(
+                    engine = engine,
+                    width = 0.64f,
+                    yBottom = -0.14f,
+                    yTop = 0.54f
+                )
             )
-            scene.addEntity(dripEntities[i])
-        }
-
-        for (i in waxSpeckSpecs.indices) {
-            waxSpeckEntities[i] = buildRenderable(
-                waxDropletMesh,
-                waxDripInstance,
-                castShadows = false,
-                receiveShadows = true,
-                priority = 4
+            val smokeMesh = addMesh(
+                FilamentCandleMeshBuilder.createBillboardQuad(
+                    engine = engine,
+                    width = 0.60f,
+                    yBottom = -0.02f,
+                    yTop = 0.68f
+                )
             )
-            scene.addEntity(waxSpeckEntities[i])
-        }
 
-        scene.addEntity(saucerEntity)
-        scene.addEntity(handleEntity)
-        scene.addEntity(waxShaftEntity)
-        scene.addEntity(waxCrownEntity)
-        scene.addEntity(waxFootEntity)
-        scene.addEntity(wickEntity)
-        scene.addEntity(flameEntity)
-        scene.addEntity(smokeEntity)
+            // Registra i renderable nella scena
+            saucerEntity = guard.trackEntity(buildRenderable(saucerMesh, saucerInstance, castShadows = true, receiveShadows = true, priority = 4))
+            handleEntity = guard.trackEntity(buildRenderable(handleMesh, handleInstance, castShadows = true, receiveShadows = true, priority = 4))
+            waxShaftEntity = guard.trackEntity(buildRenderable(waxShaftMesh, waxShaftInstance, castShadows = true, receiveShadows = true, priority = 4))
+            waxCrownEntity = guard.trackEntity(buildRenderable(waxCrownMesh, waxCrownInstance, castShadows = true, receiveShadows = true, priority = 4))
+            waxFootEntity = guard.trackEntity(buildRenderable(waxFootMesh, waxDripInstance, castShadows = false, receiveShadows = true, priority = 4))
+            wickEntity = guard.trackEntity(buildRenderable(wickMesh, wickInstance, castShadows = false, receiveShadows = true, priority = 4))
+            flameEntity = guard.trackEntity(buildRenderable(flameMesh, flameInstance, castShadows = false, receiveShadows = false, priority = 6))
+            smokeEntity = guard.trackEntity(buildRenderable(smokeMesh, smokeInstance, castShadows = false, receiveShadows = false, priority = 7))
 
-        // Illuminazione 3D fisica: PointLight dinamica nella fiamma + Rim & Fill da studio + IBL SH morbida
-        flamePointLightEntity = entityManager.create()
-        LightManager.Builder(LightManager.Type.POINT)
-            .color(1.0f, 0.66f, 0.28f)
-            .intensity(0.0f)
-            .falloff(3.2f)
-            .position(0.0f, 1.0f, 0.02f)
-            .build(engine, flamePointLightEntity)
-        scene.addEntity(flamePointLightEntity)
-
-        rimLightEntity = entityManager.create()
-        LightManager.Builder(LightManager.Type.DIRECTIONAL)
-            .color(0.76f, 0.84f, 1.0f)
-            .intensity(0.95f)
-            .direction(0.42f, -0.68f, -0.60f)
-            .castShadows(true)
-            .build(engine, rimLightEntity)
-        scene.addEntity(rimLightEntity)
-
-        fillLightEntity = entityManager.create()
-        LightManager.Builder(LightManager.Type.DIRECTIONAL)
-            .color(1.0f, 0.90f, 0.78f)
-            .intensity(0.38f)
-            .direction(-0.55f, -0.35f, -0.76f)
-            .castShadows(false)
-            .build(engine, fillLightEntity)
-        scene.addEntity(fillLightEntity)
-
-        // Luce indiretta ambientale a 3 bande Spherical Harmonics (stanza da meditazione soffusa)
-        val shIrradiance = floatArrayOf(
-            0.34f, 0.30f, 0.27f,
-            0.02f, 0.02f, 0.03f,
-            0.14f, 0.13f, 0.12f,
-            0.03f, 0.02f, 0.01f,
-            0.00f, 0.00f, 0.00f,
-            0.02f, 0.01f, 0.01f,
-            0.05f, 0.04f, 0.03f,
-            0.01f, 0.01f, 0.01f,
-            0.03f, 0.02f, 0.01f
-        )
-        indirectLight = IndirectLight.Builder()
-            .irradiance(3, shIrradiance)
-            .intensity(0.68f)
-            .build(engine)
-            .also { scene.indirectLight = it }
-
-        // Posiziona la bugia sull'origine e orienta il manico di 14° in prospettiva 3/4 destra
-        Matrix.setIdentityM(tempMatrix, 0)
-        setEntityTransform(saucerEntity, tempMatrix)
-
-        Matrix.setIdentityM(tempMatrix, 0)
-        Matrix.rotateM(tempMatrix, 0, 14f, 0f, 1f, 0f)
-        setEntityTransform(handleEntity, tempMatrix)
-
-        // Collega UiHelper al TextureView in modalità trasparente (setOpaque(false) PRIMA di attachTo!)
-        displayHelper = DisplayHelper(context)
-        uiHelper = UiHelper(UiHelper.ContextErrorPolicy.DONT_CHECK).apply {
-            isOpaque = false
-            renderCallback = object : UiHelper.RendererCallback {
-                override fun onNativeWindowChanged(surface: Surface) {
-                    if (isDestroyed) return
-                    swapChain?.let { engine.destroySwapChain(it) }
-                    swapChain = engine.createSwapChain(surface, uiHelper.swapChainFlags)
-                    textureView.display?.let { displayHelper.attach(renderer, it) }
-                    // Render immediato del frame corrente non appena la surface è pronta
-                    latestState?.let {
-                        applyStateToScene(it)
-                        renderFrame(System.nanoTime())
-                    }
-                }
-
-                override fun onDetachedFromSurface() {
-                    displayHelper.detach()
-                    swapChain?.let {
-                        engine.destroySwapChain(it)
-                        engine.flushAndWait()
-                        swapChain = null
-                    }
-                }
-
-                override fun onResized(width: Int, height: Int) {
-                    if (isDestroyed || width <= 0 || height <= 0) return
-                    lastViewportWidth = width
-                    lastViewportHeight = height
-                    view.viewport = Viewport(0, 0, width, height)
-                    updateCameraProjection(width, height)
-                    latestState?.let {
-                        applyStateToScene(it)
-                        renderFrame(System.nanoTime())
-                    }
-                }
+            for (i in dripSpecs.indices) {
+                dripEntities[i] = guard.trackEntity(
+                    buildRenderable(
+                        waxDripMesh,
+                        waxDripInstance,
+                        castShadows = true,
+                        receiveShadows = true,
+                        priority = 4
+                    )
+                )
+                scene.addEntity(dripEntities[i])
             }
-        }
-        uiHelper.attachTo(textureView)
-    }
 
-    private fun createMaterial(bytes: ByteArray): Material {
-        val buf = ByteBuffer.allocateDirect(bytes.size).order(ByteOrder.nativeOrder())
-        buf.put(bytes)
-        buf.rewind()
-        return Material.Builder()
-            .payload(buf, buf.remaining())
-            .build(engine)
+            for (i in waxSpeckSpecs.indices) {
+                waxSpeckEntities[i] = guard.trackEntity(
+                    buildRenderable(
+                        waxDropletMesh,
+                        waxDripInstance,
+                        castShadows = false,
+                        receiveShadows = true,
+                        priority = 4
+                    )
+                )
+                scene.addEntity(waxSpeckEntities[i])
+            }
+
+            scene.addEntity(saucerEntity)
+            scene.addEntity(handleEntity)
+            scene.addEntity(waxShaftEntity)
+            scene.addEntity(waxCrownEntity)
+            scene.addEntity(waxFootEntity)
+            scene.addEntity(wickEntity)
+            scene.addEntity(flameEntity)
+            scene.addEntity(smokeEntity)
+
+            // Illuminazione 3D fisica: PointLight dinamica nella fiamma + Rim & Fill da studio + IBL SH morbida
+            flamePointLightEntity = guard.trackEntity(entityManager.create())
+            LightManager.Builder(LightManager.Type.POINT)
+                .color(1.0f, 0.66f, 0.28f)
+                .intensity(0.0f)
+                .falloff(3.2f)
+                .position(0.0f, 1.0f, 0.02f)
+                .build(engine, flamePointLightEntity)
+            scene.addEntity(flamePointLightEntity)
+
+            rimLightEntity = guard.trackEntity(entityManager.create())
+            LightManager.Builder(LightManager.Type.DIRECTIONAL)
+                .color(0.76f, 0.84f, 1.0f)
+                .intensity(0.95f)
+                .direction(0.42f, -0.68f, -0.60f)
+                .castShadows(true)
+                .build(engine, rimLightEntity)
+            scene.addEntity(rimLightEntity)
+
+            fillLightEntity = guard.trackEntity(entityManager.create())
+            LightManager.Builder(LightManager.Type.DIRECTIONAL)
+                .color(1.0f, 0.90f, 0.78f)
+                .intensity(0.38f)
+                .direction(-0.55f, -0.35f, -0.76f)
+                .castShadows(false)
+                .build(engine, fillLightEntity)
+            scene.addEntity(fillLightEntity)
+
+            // Luce indiretta ambientale a 3 bande Spherical Harmonics (stanza da meditazione soffusa)
+            val shIrradiance = floatArrayOf(
+                0.34f, 0.30f, 0.27f,
+                0.02f, 0.02f, 0.03f,
+                0.14f, 0.13f, 0.12f,
+                0.03f, 0.02f, 0.01f,
+                0.00f, 0.00f, 0.00f,
+                0.02f, 0.01f, 0.01f,
+                0.05f, 0.04f, 0.03f,
+                0.01f, 0.01f, 0.01f,
+                0.03f, 0.02f, 0.01f
+            )
+            indirectLight = IndirectLight.Builder()
+                .irradiance(3, shIrradiance)
+                .intensity(0.68f)
+                .build(engine)
+                .also {
+                    guard.trackIndirectLight(it)
+                    scene.indirectLight = it
+                }
+
+            // Posiziona la bugia sull'origine e orienta il manico di 14° in prospettiva 3/4 destra
+            Matrix.setIdentityM(tempMatrix, 0)
+            setEntityTransform(saucerEntity, tempMatrix)
+
+            Matrix.setIdentityM(tempMatrix, 0)
+            Matrix.rotateM(tempMatrix, 0, 14f, 0f, 1f, 0f)
+            setEntityTransform(handleEntity, tempMatrix)
+
+            // Collega UiHelper al TextureView in modalità trasparente (setOpaque(false) PRIMA di attachTo!)
+            displayHelper = guard.trackDisplayHelper(DisplayHelper(context))
+            uiHelper = guard.trackUiHelper(
+                UiHelper(UiHelper.ContextErrorPolicy.DONT_CHECK).apply {
+                    isOpaque = false
+                    renderCallback = object : UiHelper.RendererCallback {
+                        override fun onNativeWindowChanged(surface: Surface) {
+                            if (isDestroyed) return
+                            swapChain?.let { engine.destroySwapChain(it) }
+                            swapChain = engine.createSwapChain(surface, uiHelper.swapChainFlags)
+                            textureView.display?.let { displayHelper.attach(renderer, it) }
+                            latestState?.let {
+                                applyStateToScene(it)
+                                renderFrame(System.nanoTime())
+                            }
+                        }
+
+                        override fun onDetachedFromSurface() {
+                            displayHelper.detach()
+                            swapChain?.let {
+                                engine.destroySwapChain(it)
+                                engine.flushAndWait()
+                                swapChain = null
+                            }
+                        }
+
+                        override fun onResized(width: Int, height: Int) {
+                            if (isDestroyed || width <= 0 || height <= 0) return
+                            lastViewportWidth = width
+                            lastViewportHeight = height
+                            view.viewport = Viewport(0, 0, width, height)
+                            updateCameraProjection(width, height)
+                            latestState?.let {
+                                applyStateToScene(it)
+                                renderFrame(System.nanoTime())
+                            }
+                        }
+                    }
+                }
+            )
+            uiHelper.attachTo(textureView)
+        } catch (t: Throwable) {
+            guard.rollback()
+            throw t
+        }
     }
 
     @Entity
@@ -1959,7 +1800,6 @@ internal class FilamentCandleController(
         flameInstance.setParameter("midColor", midR, midG, midB)
 
         smokeInstance.setParameter("smokeProgress", smokeT)
-        smokeInstance.setParameter("time", state.flameTimeSec)
 
         // 8. Aggiorna la luce dinamica 3D della fiamma e la luce ambientale di studio
         val lm = engine.lightManager
@@ -1990,7 +1830,7 @@ internal class FilamentCandleController(
         }
     }
 
-    fun destroy() {
+    override fun destroy() {
         if (isDestroyed) return
         isDestroyed = true
 
@@ -2061,14 +1901,5 @@ internal class FilamentCandleController(
 
         engine.flushAndWait()
         engine.destroy()
-    }
-
-    private fun srgbToLinear(c: Float): Float {
-        val clamped = c.coerceIn(0f, 1f)
-        return if (clamped <= 0.04045f) {
-            clamped / 12.92f
-        } else {
-            ((clamped + 0.055f) / 1.055f).pow(2.4f)
-        }
     }
 }

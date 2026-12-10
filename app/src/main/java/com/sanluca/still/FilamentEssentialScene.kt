@@ -16,12 +16,10 @@ import com.google.android.filament.IndirectLight
 import com.google.android.filament.LightManager
 import com.google.android.filament.Material
 import com.google.android.filament.MaterialInstance
-import com.google.android.filament.MathUtils
 import com.google.android.filament.RenderableManager
 import com.google.android.filament.Renderer
 import com.google.android.filament.Scene
 import com.google.android.filament.SwapChain
-import com.google.android.filament.ToneMapper
 import com.google.android.filament.VertexBuffer
 import com.google.android.filament.View
 import com.google.android.filament.Viewport
@@ -81,13 +79,8 @@ internal object FilamentEssentialMaterialCache {
         }
     }
 
-    private fun extractBytes(pkg: MaterialPackage, label: String): ByteArray {
-        check(pkg.isValid) { "Impossibile compilare il materiale Filament del timer essenziale: $label" }
-        val buf = pkg.buffer
-        val out = ByteArray(buf.remaining())
-        buf.get(out)
-        return out
-    }
+    private fun extractBytes(pkg: MaterialPackage, label: String): ByteArray =
+        extractFilamatBytes(pkg, label)
 
     private fun buildTrackMaterialPackage(): ByteArray {
         val pkg = MaterialBuilder()
@@ -197,12 +190,7 @@ internal object FilamentEssentialMaterialCache {
     }
 }
 
-private class EssentialMeshData(
-    val vertexBuffer: VertexBuffer,
-    val indexBuffer: IndexBuffer,
-    val indexCount: Int,
-    val boundingBox: Box
-)
+private typealias EssentialMeshData = FilamentStaticMesh
 
 private class DynamicArcMesh(
     val vertexBuffer: VertexBuffer,
@@ -227,41 +215,8 @@ private object FilamentEssentialMeshBuilder {
     const val ARC_TUBE_RADIUS = 0.025f
     const val ARC_Z_OFFSET = 0.017f
 
-    private fun packTangents(normals: FloatArray, tangentsOut: FloatArray) {
-        val vertexCount = normals.size / 3
-        val quat = FloatArray(4)
-        for (i in 0 until vertexCount) {
-            var nx = normals[i * 3]
-            var ny = normals[i * 3 + 1]
-            var nz = normals[i * 3 + 2]
-            val nLen = sqrt(nx * nx + ny * ny + nz * nz).coerceAtLeast(1e-6f)
-            nx /= nLen
-            ny /= nLen
-            nz /= nLen
-
-            val upX = if (abs(ny) < 0.95f) 0f else 1f
-            val upY = if (abs(ny) < 0.95f) 1f else 0f
-            val upZ = 0f
-
-            var tx = upY * nz - upZ * ny
-            var ty = upZ * nx - upX * nz
-            var tz = upX * ny - upY * nx
-            val tLen = sqrt(tx * tx + ty * ty + tz * tz).coerceAtLeast(1e-6f)
-            tx /= tLen
-            ty /= tLen
-            tz /= tLen
-
-            val bx = ny * tz - nz * ty
-            val by = nz * tx - nx * tz
-            val bz = nx * ty - ny * tx
-
-            MathUtils.packTangentFrame(tx, ty, tz, bx, by, bz, nx, ny, nz, quat)
-            tangentsOut[i * 4] = quat[0]
-            tangentsOut[i * 4 + 1] = quat[1]
-            tangentsOut[i * 4 + 2] = quat[2]
-            tangentsOut[i * 4 + 3] = quat[3]
-        }
-    }
+    private fun packTangents(normals: FloatArray, tangentsOut: FloatArray) =
+        packFilamentTangents(normals, tangentsOut)
 
     private fun createBuffers(
         engine: Engine,
@@ -269,70 +224,7 @@ private object FilamentEssentialMeshBuilder {
         normals: FloatArray,
         uvs: FloatArray,
         indices: ShortArray
-    ): EssentialMeshData {
-        val vertexCount = positions.size / 3
-        val tangents = FloatArray(vertexCount * 4)
-        packTangents(normals, tangents)
-
-        var minX = Float.POSITIVE_INFINITY
-        var minY = Float.POSITIVE_INFINITY
-        var minZ = Float.POSITIVE_INFINITY
-        var maxX = Float.NEGATIVE_INFINITY
-        var maxY = Float.NEGATIVE_INFINITY
-        var maxZ = Float.NEGATIVE_INFINITY
-        for (i in 0 until vertexCount) {
-            val px = positions[i * 3]
-            val py = positions[i * 3 + 1]
-            val pz = positions[i * 3 + 2]
-            if (px < minX) minX = px
-            if (py < minY) minY = py
-            if (pz < minZ) minZ = pz
-            if (px > maxX) maxX = px
-            if (py > maxY) maxY = py
-            if (pz > maxZ) maxZ = pz
-        }
-
-        val posBuffer = ByteBuffer.allocateDirect(positions.size * 4).order(ByteOrder.nativeOrder())
-        posBuffer.asFloatBuffer().put(positions)
-        posBuffer.rewind()
-
-        val tanBuffer = ByteBuffer.allocateDirect(tangents.size * 4).order(ByteOrder.nativeOrder())
-        tanBuffer.asFloatBuffer().put(tangents)
-        tanBuffer.rewind()
-
-        val uvBuffer = ByteBuffer.allocateDirect(uvs.size * 4).order(ByteOrder.nativeOrder())
-        uvBuffer.asFloatBuffer().put(uvs)
-        uvBuffer.rewind()
-
-        val idxBuffer = ByteBuffer.allocateDirect(indices.size * 2).order(ByteOrder.nativeOrder())
-        idxBuffer.asShortBuffer().put(indices)
-        idxBuffer.rewind()
-
-        val vb = VertexBuffer.Builder()
-            .bufferCount(3)
-            .vertexCount(vertexCount)
-            .attribute(VertexBuffer.VertexAttribute.POSITION, 0, VertexBuffer.AttributeType.FLOAT3, 0, 12)
-            .attribute(VertexBuffer.VertexAttribute.TANGENTS, 1, VertexBuffer.AttributeType.FLOAT4, 0, 16)
-            .attribute(VertexBuffer.VertexAttribute.UV0, 2, VertexBuffer.AttributeType.FLOAT2, 0, 8)
-            .build(engine)
-        vb.setBufferAt(engine, 0, posBuffer)
-        vb.setBufferAt(engine, 1, tanBuffer)
-        vb.setBufferAt(engine, 2, uvBuffer)
-
-        val ib = IndexBuffer.Builder()
-            .indexCount(indices.size)
-            .bufferType(IndexBuffer.Builder.IndexType.USHORT)
-            .build(engine)
-        ib.setBuffer(engine, idxBuffer)
-
-        val cx = (minX + maxX) * 0.5f
-        val cy = (minY + maxY) * 0.5f
-        val cz = (minZ + maxZ) * 0.5f
-        val hx = ((maxX - minX) * 0.5f).coerceAtLeast(0.05f)
-        val hy = ((maxY - minY) * 0.5f).coerceAtLeast(0.05f)
-        val hz = ((maxZ - minZ) * 0.5f).coerceAtLeast(0.05f)
-        return EssentialMeshData(vb, ib, indices.size, Box(cx, cy, cz, hx, hy, hz))
-    }
+    ): EssentialMeshData = createFilamentStaticMesh(engine, positions, normals, uvs, indices)
 
     /**
      * 1. Anello 3D tornito di base (binario minimalista leggermente schiacciato per riflessi puliti).
@@ -748,7 +640,7 @@ private object FilamentEssentialMeshBuilder {
 internal class FilamentEssentialController(
     context: Context,
     private val textureView: TextureView
-) {
+) : FilamentSceneController {
     private val engine: Engine
     private val renderer: Renderer
     private val scene: Scene
@@ -795,184 +687,172 @@ internal class FilamentEssentialController(
         engine = Engine.Builder()
             .backend(Engine.Backend.OPENGL)
             .build()
-
-        renderer = engine.createRenderer()
-        scene = engine.createScene()
-        view = engine.createView()
-
-        val em = EntityManager.get()
-        cameraEntity = em.create()
-        camera = engine.createCamera(cameraEntity)
-        camera.setExposure(1.0f)
-
-        view.scene = scene
-        view.camera = camera
-        view.blendMode = View.BlendMode.TRANSLUCENT
-        view.isPostProcessingEnabled = true
-        view.antiAliasing = View.AntiAliasing.FXAA
-        view.dithering = View.Dithering.TEMPORAL
-        view.setShadowingEnabled(true)
-        view.bloomOptions = View.BloomOptions().apply { enabled = false }
-
-        colorGrading = ColorGrading.Builder()
-            .toneMapper(ToneMapper.Agx())
-            .build(engine)
-            .also { view.colorGrading = it }
-
-        scene.skybox = null
-        renderer.clearOptions = Renderer.ClearOptions().apply {
-            clearColor = doubleArrayOf(0.0, 0.0, 0.0, 0.0)
-            clear = true
-        }
-
-        trackMaterial = createMaterial(packages.track)
-        arcMaterial = createMaterial(packages.arc)
-        beadMaterial = createMaterial(packages.bead)
-
-        trackInstance = trackMaterial.createInstance()
-        tickInstance = trackMaterial.createInstance()
-        arcInstance = arcMaterial.createInstance()
-        beadInstance = beadMaterial.createInstance()
-
-        trackInstance.setParameter("isTick", 0.0f)
-        tickInstance.setParameter("isTick", 1.0f)
-
-        val trackMesh = FilamentEssentialMeshBuilder.createTrackRing(engine).also { staticMeshes.add(it) }
-        val beadMesh = FilamentEssentialMeshBuilder.createSphere(engine, radius = 0.036f).also { staticMeshes.add(it) }
-        val tickMesh = FilamentEssentialMeshBuilder.createCardinalTick(engine).also { staticMeshes.add(it) }
-        progressArcMesh = FilamentEssentialMeshBuilder.createDynamicProgressArc(engine)
-
-        val tm = engine.transformManager
-        rootEntity = em.create()
-        tm.create(rootEntity)
-        val rootInstance = tm.getInstance(rootEntity)
-
-        trackEntity = buildRenderable(trackMesh, trackInstance, receiveShadows = true, priority = 3, parent = rootInstance)
-        progressArcEntity = buildDynamicArcRenderable(progressArcMesh, arcInstance, parent = rootInstance)
-        headBeadEntity = buildRenderable(beadMesh, beadInstance, receiveShadows = false, priority = 5, parent = rootInstance)
-
-        val tickAnglesDeg = floatArrayOf(0f, -90f, 180f, 90f)
-        val tickRadius = FilamentEssentialMeshBuilder.RING_RADIUS + 0.062f
-        tm.openLocalTransformTransaction()
+        val guard = FilamentInitGuard(engine)
         try {
-            Matrix.setIdentityM(tempMatrix, 0)
-            setEntityTransform(trackEntity, tempMatrix)
-            setEntityTransform(progressArcEntity, tempMatrix)
+            renderer = guard.trackRenderer(engine.createRenderer())
+            scene = guard.trackScene(engine.createScene())
+            view = guard.trackView(engine.createView())
 
-            for (i in cardinalTickEntities.indices) {
-                cardinalTickEntities[i] = buildRenderable(
-                    tickMesh,
-                    tickInstance,
-                    receiveShadows = true,
-                    priority = 3,
-                    parent = rootInstance
-                )
-                scene.addEntity(cardinalTickEntities[i])
+            val em = EntityManager.get()
+            cameraEntity = em.create()
+            camera = engine.createCamera(cameraEntity)
+            guard.trackCamera(cameraEntity)
+            colorGrading = configureTransparentFilamentView(engine, renderer, scene, view, camera, guard)
+
+            trackMaterial = guard.createMaterial(packages.track)
+            arcMaterial = guard.createMaterial(packages.arc)
+            beadMaterial = guard.createMaterial(packages.bead)
+
+            trackInstance = guard.createInstance(trackMaterial)
+            tickInstance = guard.createInstance(trackMaterial)
+            arcInstance = guard.createInstance(arcMaterial)
+            beadInstance = guard.createInstance(beadMaterial)
+
+            trackInstance.setParameter("isTick", 0.0f)
+            tickInstance.setParameter("isTick", 1.0f)
+
+            fun addMesh(mesh: EssentialMeshData): EssentialMeshData =
+                guard.trackMesh(mesh).also { staticMeshes.add(it) }
+
+            val trackMesh = addMesh(FilamentEssentialMeshBuilder.createTrackRing(engine))
+            val beadMesh = addMesh(FilamentEssentialMeshBuilder.createSphere(engine, radius = 0.036f))
+            val tickMesh = addMesh(FilamentEssentialMeshBuilder.createCardinalTick(engine))
+            progressArcMesh = FilamentEssentialMeshBuilder.createDynamicProgressArc(engine).also {
+                guard.trackBuffers(it.vertexBuffer, it.indexBuffer)
+            }
+
+            val tm = engine.transformManager
+            rootEntity = guard.trackEntity(em.create())
+            tm.create(rootEntity)
+            val rootInstance = tm.getInstance(rootEntity)
+
+            trackEntity = guard.trackEntity(buildRenderable(trackMesh, trackInstance, receiveShadows = true, priority = 3, parent = rootInstance))
+            progressArcEntity = guard.trackEntity(buildDynamicArcRenderable(progressArcMesh, arcInstance, parent = rootInstance))
+            headBeadEntity = guard.trackEntity(buildRenderable(beadMesh, beadInstance, receiveShadows = false, priority = 5, parent = rootInstance))
+
+            val tickAnglesDeg = floatArrayOf(0f, -90f, 180f, 90f)
+            val tickRadius = FilamentEssentialMeshBuilder.RING_RADIUS + 0.062f
+            tm.openLocalTransformTransaction()
+            try {
                 Matrix.setIdentityM(tempMatrix, 0)
-                Matrix.rotateM(tempMatrix, 0, tickAnglesDeg[i], 0f, 0f, 1f)
-                Matrix.translateM(tempMatrix, 0, 0f, tickRadius, 0.004f)
-                setEntityTransform(cardinalTickEntities[i], tempMatrix)
+                setEntityTransform(trackEntity, tempMatrix)
+                setEntityTransform(progressArcEntity, tempMatrix)
+
+                for (i in cardinalTickEntities.indices) {
+                    cardinalTickEntities[i] = guard.trackEntity(
+                        buildRenderable(
+                            tickMesh,
+                            tickInstance,
+                            receiveShadows = true,
+                            priority = 3,
+                            parent = rootInstance
+                        )
+                    )
+                    scene.addEntity(cardinalTickEntities[i])
+                    Matrix.setIdentityM(tempMatrix, 0)
+                    Matrix.rotateM(tempMatrix, 0, tickAnglesDeg[i], 0f, 0f, 1f)
+                    Matrix.translateM(tempMatrix, 0, 0f, tickRadius, 0.004f)
+                    setEntityTransform(cardinalTickEntities[i], tempMatrix)
+                }
+            } finally {
+                tm.commitLocalTransformTransaction()
             }
-        } finally {
-            tm.commitLocalTransformTransaction()
+
+            scene.addEntity(trackEntity)
+            scene.addEntity(progressArcEntity)
+            scene.addEntity(headBeadEntity)
+
+            keyLightEntity = guard.trackEntity(em.create())
+            LightManager.Builder(LightManager.Type.DIRECTIONAL)
+                .color(1.0f, 0.96f, 0.90f)
+                .intensity(1.95f)
+                .direction(0.42f, -0.54f, -0.73f)
+                .castShadows(false)
+                .build(engine, keyLightEntity)
+            scene.addEntity(keyLightEntity)
+
+            rimLightEntity = guard.trackEntity(em.create())
+            LightManager.Builder(LightManager.Type.DIRECTIONAL)
+                .color(0.84f, 0.90f, 1.0f)
+                .intensity(1.20f)
+                .direction(-0.56f, 0.40f, -0.72f)
+                .castShadows(false)
+                .build(engine, rimLightEntity)
+            scene.addEntity(rimLightEntity)
+
+            beadPointLightEntity = guard.trackEntity(em.create())
+            LightManager.Builder(LightManager.Type.POINT)
+                .color(1.0f, 0.92f, 0.78f)
+                .intensity(1.8f)
+                .falloff(1.4f)
+                .position(0.0f, FilamentEssentialMeshBuilder.RING_RADIUS, 0.14f)
+                .build(engine, beadPointLightEntity)
+            scene.addEntity(beadPointLightEntity)
+
+            val shIrradiance = floatArrayOf(
+                0.44f, 0.42f, 0.40f,
+                0.03f, 0.03f, 0.04f,
+                0.16f, 0.16f, 0.15f,
+                0.04f, 0.04f, 0.03f,
+                0.01f, 0.01f, 0.01f,
+                0.02f, 0.02f, 0.02f,
+                0.05f, 0.05f, 0.04f,
+                0.01f, 0.01f, 0.01f,
+                0.03f, 0.03f, 0.02f
+            )
+            indirectLight = IndirectLight.Builder()
+                .irradiance(3, shIrradiance)
+                .intensity(0.82f)
+                .build(engine)
+                .also {
+                    guard.trackIndirectLight(it)
+                    scene.indirectLight = it
+                }
+
+            displayHelper = guard.trackDisplayHelper(DisplayHelper(context))
+            uiHelper = guard.trackUiHelper(
+                UiHelper(UiHelper.ContextErrorPolicy.DONT_CHECK).apply {
+                    isOpaque = false
+                    renderCallback = object : UiHelper.RendererCallback {
+                        override fun onNativeWindowChanged(surface: Surface) {
+                            if (isDestroyed) return
+                            swapChain?.let { engine.destroySwapChain(it) }
+                            swapChain = engine.createSwapChain(surface, uiHelper.swapChainFlags)
+                            textureView.display?.let { displayHelper.attach(renderer, it) }
+                            latestState?.let {
+                                applyStateToScene(it)
+                                renderFrame(System.nanoTime())
+                            }
+                        }
+
+                        override fun onDetachedFromSurface() {
+                            displayHelper.detach()
+                            swapChain?.let {
+                                engine.destroySwapChain(it)
+                                engine.flushAndWait()
+                                swapChain = null
+                            }
+                        }
+
+                        override fun onResized(width: Int, height: Int) {
+                            if (isDestroyed || width <= 0 || height <= 0) return
+                            lastViewportWidth = width
+                            lastViewportHeight = height
+                            view.viewport = Viewport(0, 0, width, height)
+                            updateCameraProjection(width, height)
+                            latestState?.let {
+                                applyStateToScene(it)
+                                renderFrame(System.nanoTime())
+                            }
+                        }
+                    }
+                }
+            )
+            uiHelper.attachTo(textureView)
+        } catch (t: Throwable) {
+            guard.rollback()
+            throw t
         }
-
-        scene.addEntity(trackEntity)
-        scene.addEntity(progressArcEntity)
-        scene.addEntity(headBeadEntity)
-
-        // Illuminazione da studio morbida + luce puntuale che scorre con la perla sull'anello 3D
-        keyLightEntity = em.create()
-        LightManager.Builder(LightManager.Type.DIRECTIONAL)
-            .color(1.0f, 0.96f, 0.90f)
-            .intensity(1.95f)
-            .direction(0.42f, -0.54f, -0.73f)
-            .castShadows(false)
-            .build(engine, keyLightEntity)
-        scene.addEntity(keyLightEntity)
-
-        rimLightEntity = em.create()
-        LightManager.Builder(LightManager.Type.DIRECTIONAL)
-            .color(0.84f, 0.90f, 1.0f)
-            .intensity(1.20f)
-            .direction(-0.56f, 0.40f, -0.72f)
-            .castShadows(false)
-            .build(engine, rimLightEntity)
-        scene.addEntity(rimLightEntity)
-
-        beadPointLightEntity = em.create()
-        LightManager.Builder(LightManager.Type.POINT)
-            .color(1.0f, 0.92f, 0.78f)
-            .intensity(1.8f)
-            .falloff(1.4f)
-            .position(0.0f, FilamentEssentialMeshBuilder.RING_RADIUS, 0.14f)
-            .build(engine, beadPointLightEntity)
-        scene.addEntity(beadPointLightEntity)
-
-        val shIrradiance = floatArrayOf(
-            0.44f, 0.42f, 0.40f,
-            0.03f, 0.03f, 0.04f,
-            0.16f, 0.16f, 0.15f,
-            0.04f, 0.04f, 0.03f,
-            0.01f, 0.01f, 0.01f,
-            0.02f, 0.02f, 0.02f,
-            0.05f, 0.05f, 0.04f,
-            0.01f, 0.01f, 0.01f,
-            0.03f, 0.03f, 0.02f
-        )
-        indirectLight = IndirectLight.Builder()
-            .irradiance(3, shIrradiance)
-            .intensity(0.82f)
-            .build(engine)
-            .also { scene.indirectLight = it }
-
-        displayHelper = DisplayHelper(context)
-        uiHelper = UiHelper(UiHelper.ContextErrorPolicy.DONT_CHECK).apply {
-            isOpaque = false
-            renderCallback = object : UiHelper.RendererCallback {
-                override fun onNativeWindowChanged(surface: Surface) {
-                    if (isDestroyed) return
-                    swapChain?.let { engine.destroySwapChain(it) }
-                    swapChain = engine.createSwapChain(surface, uiHelper.swapChainFlags)
-                    textureView.display?.let { displayHelper.attach(renderer, it) }
-                    latestState?.let {
-                        applyStateToScene(it)
-                        renderFrame(System.nanoTime())
-                    }
-                }
-
-                override fun onDetachedFromSurface() {
-                    displayHelper.detach()
-                    swapChain?.let {
-                        engine.destroySwapChain(it)
-                        engine.flushAndWait()
-                        swapChain = null
-                    }
-                }
-
-                override fun onResized(width: Int, height: Int) {
-                    if (isDestroyed || width <= 0 || height <= 0) return
-                    lastViewportWidth = width
-                    lastViewportHeight = height
-                    view.viewport = Viewport(0, 0, width, height)
-                    updateCameraProjection(width, height)
-                    latestState?.let {
-                        applyStateToScene(it)
-                        renderFrame(System.nanoTime())
-                    }
-                }
-            }
-        }
-        uiHelper.attachTo(textureView)
-    }
-
-    private fun createMaterial(bytes: ByteArray): Material {
-        val buf = ByteBuffer.allocateDirect(bytes.size).order(ByteOrder.nativeOrder())
-        buf.put(bytes)
-        buf.rewind()
-        return Material.Builder()
-            .payload(buf, buf.remaining())
-            .build(engine)
     }
 
     @Entity
@@ -1155,7 +1035,7 @@ internal class FilamentEssentialController(
         }
     }
 
-    fun destroy() {
+    override fun destroy() {
         if (isDestroyed) return
         isDestroyed = true
 
@@ -1218,14 +1098,5 @@ internal class FilamentEssentialController(
 
         engine.flushAndWait()
         engine.destroy()
-    }
-
-    private fun srgbToLinear(c: Float): Float {
-        val clamped = c.coerceIn(0f, 1f)
-        return if (clamped <= 0.04045f) {
-            clamped / 12.92f
-        } else {
-            ((clamped + 0.055f) / 1.055f).pow(2.4f)
-        }
     }
 }

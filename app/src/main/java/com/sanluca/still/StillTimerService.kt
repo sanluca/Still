@@ -26,6 +26,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -48,12 +49,13 @@ class StillTimerService : Service() {
     private val ambientPlayer = AmbientSoundPlayer(serviceScope)
     private val activeDuckingGongs = AtomicInteger(0)
 
-    private var isTimerRunning = false
+    @Volatile private var isTimerRunning = false
     private var autoDndEnabled = false
     private var wakeLock: PowerManager.WakeLock? = null
     private var timerJob: Job? = null
     private var gongJob: Job? = null
     private var stopAfterFadeJob: Job? = null
+    private var serviceVolumeLeaseId: Long = SystemMediaVolumeGuard.NO_LEASE
     @Volatile private var currentTargetSeconds = 0
     @Volatile private var currentElapsedSeconds = 0
     @Volatile private var currentPlannedSeconds = 0
@@ -65,8 +67,12 @@ class StillTimerService : Service() {
     @Volatile private var isStoppingForPause = false
 
     companion object {
-        // true solo finché il timer del service è realmente attivo
-        @Volatile internal var isRunning = false
+        // true solo finché il timer del service è realmente attivo (delegato a StillSessionRunFlag)
+        internal var isRunning: Boolean
+            get() = StillSessionRunFlag.isRunning
+            set(value) {
+                StillSessionRunFlag.isRunning = value
+            }
         private const val CHANNEL_ID = "still_timer"
         private const val NOTIFICATION_ID = 1
         private const val WAKELOCK_MARGIN_MS = 15 * 60 * 1000L
@@ -190,16 +196,21 @@ class StillTimerService : Service() {
             currentAmbientSoundscape = newSoundscape
             currentAmbientVolume = newVolume
             currentCustomAmbientUri = newCustomUri
-            if (isTimerRunning && !isInPreparationPhase) {
-                when {
-                    newSoundscape == AmbientSoundscape.OFF -> ambientPlayer.stop()
-                    ambientPlayer.isPlayingSoundscape(newSoundscape, newCustomUri) -> ambientPlayer.setVolumePercent(newVolume)
-                    else -> ambientPlayer.switchSoundscape(
-                        context = this,
-                        soundscape = newSoundscape,
-                        volumePercent = newVolume,
-                        customUri = newCustomUri
-                    )
+            if (isTimerRunning) {
+                if (newSoundscape != AmbientSoundscape.OFF) {
+                    ensureServiceVolumeLease()
+                }
+                if (!isInPreparationPhase) {
+                    when {
+                        newSoundscape == AmbientSoundscape.OFF -> ambientPlayer.stop()
+                        ambientPlayer.isPlayingSoundscape(newSoundscape, newCustomUri) -> ambientPlayer.setVolumePercent(newVolume)
+                        else -> ambientPlayer.switchSoundscape(
+                            context = this,
+                            soundscape = newSoundscape,
+                            volumePercent = newVolume,
+                            customUri = newCustomUri
+                        )
+                    }
                 }
             }
         } else if (intent?.action == "ADJUST_TIME") {
@@ -234,20 +245,20 @@ class StillTimerService : Service() {
 
     private fun scheduleStopSelfAfterFade(startId: Int, fadeJob: Job?) {
         stopAfterFadeJob?.cancel()
+        stopAfterFadeJob = null
         if (fadeJob == null) {
             if (!isTimerRunning) {
+                releaseServiceVolumeLease()
                 stopForeground(STOP_FOREGROUND_REMOVE)
             }
             stopSelf(startId)
         } else {
-            stopAfterFadeJob = serviceScope.launch {
-                try {
-                    fadeJob.join()
-                } finally {
-                    if (!isTimerRunning) {
-                        stopForeground(STOP_FOREGROUND_REMOVE)
-                        stopSelf(startId)
-                    }
+            stopAfterFadeJob = serviceScope.launch(Dispatchers.Main.immediate) {
+                fadeJob.join()
+                if (isActive && !isTimerRunning) {
+                    releaseServiceVolumeLease()
+                    stopForeground(STOP_FOREGROUND_REMOVE)
+                    stopSelf(startId)
                 }
             }
         }
@@ -296,6 +307,12 @@ class StillTimerService : Service() {
 
         val shouldPlaySound = alertMode == ALERT_MODE_BOTH || alertMode == ALERT_MODE_SOUND
         val shouldVibrate = alertMode == ALERT_MODE_BOTH || alertMode == ALERT_MODE_VIBRATION
+
+        if (shouldPlaySound || currentAmbientSoundscape != AmbientSoundscape.OFF) {
+            ensureServiceVolumeLease()
+        } else {
+            releaseServiceVolumeLease()
+        }
 
         if (autoDndEnabled) {
             enableDoNotDisturb(this)
@@ -556,6 +573,22 @@ class StillTimerService : Service() {
         wakeLock = null
     }
 
+    @Synchronized
+    private fun ensureServiceVolumeLease() {
+        if (serviceVolumeLeaseId == SystemMediaVolumeGuard.NO_LEASE) {
+            serviceVolumeLeaseId = SystemMediaVolumeGuard.acquire(this)
+        }
+    }
+
+    @Synchronized
+    private fun releaseServiceVolumeLease() {
+        val lease = serviceVolumeLeaseId
+        if (lease != SystemMediaVolumeGuard.NO_LEASE) {
+            serviceVolumeLeaseId = SystemMediaVolumeGuard.NO_LEASE
+            SystemMediaVolumeGuard.release(this, lease)
+        }
+    }
+
     override fun onDestroy() {
         super.onDestroy()
         stopAfterFadeJob?.cancel()
@@ -565,6 +598,7 @@ class StillTimerService : Service() {
         } else {
             ambientPlayer.stopImmediate()
         }
+        releaseServiceVolumeLease()
         serviceJob.cancel()
     }
 

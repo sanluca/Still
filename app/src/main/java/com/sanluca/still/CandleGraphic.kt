@@ -1,27 +1,18 @@
 package com.sanluca.still
 
-import android.content.Context
-import android.hardware.Sensor
-import android.hardware.SensorEvent
-import android.hardware.SensorEventListener
-import android.hardware.SensorManager
-import android.view.TextureView
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -33,13 +24,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.sanluca.still.ui.theme.LocalStillColors
 import kotlinx.coroutines.launch
 import kotlin.math.sin
@@ -142,61 +128,7 @@ internal fun CandleTimerGraphic(
         Modifier
     }
 
-    // Micro-inclinazione fisica della fiamma tramite accelerometro (nessun permesso richiesto, attivo solo in foreground con timer avviato)
-    val context = LocalContext.current
-    val lifecycleOwner = LocalLifecycleOwner.current
-    var smoothedTiltX by remember { mutableFloatStateOf(0f) }
-
-    DisposableEffect(context, lifecycleOwner, isRunning, isInspectionMode) {
-        if (isInspectionMode || !isRunning) {
-            smoothedTiltX = 0f
-            onDispose { }
-        } else {
-            val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
-            val accelSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
-            var isRegistered = false
-
-            val listener = object : SensorEventListener {
-                override fun onSensorChanged(event: SensorEvent) {
-                    val normTilt = (event.values[0] / 9.81f).coerceIn(-0.85f, 0.85f)
-                    smoothedTiltX += (normTilt - smoothedTiltX) * 0.14f
-                }
-
-                override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
-            }
-
-            fun registerIfPossible() {
-                if (!isRegistered && sensorManager != null && accelSensor != null) {
-                    isRegistered = sensorManager.registerListener(listener, accelSensor, SensorManager.SENSOR_DELAY_UI)
-                }
-            }
-
-            fun unregisterIfNeeded() {
-                if (isRegistered && sensorManager != null) {
-                    sensorManager.unregisterListener(listener)
-                    isRegistered = false
-                }
-            }
-
-            val lifecycleObserver = LifecycleEventObserver { _, event ->
-                when (event) {
-                    Lifecycle.Event.ON_RESUME -> registerIfPossible()
-                    Lifecycle.Event.ON_PAUSE -> unregisterIfNeeded()
-                    else -> Unit
-                }
-            }
-
-            lifecycleOwner.lifecycle.addObserver(lifecycleObserver)
-            if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-                registerIfPossible()
-            }
-
-            onDispose {
-                lifecycleOwner.lifecycle.removeObserver(lifecycleObserver)
-                unregisterIfNeeded()
-            }
-        }
-    }
+    val tilt = rememberAccelerometerTilt(isRunning = isRunning, smoothing = 0.14f)
 
     // Colori dinamici della fiamma in base al tema e allo stato (vira verso overtime in Overtime)
     val flameOuterColor = when {
@@ -229,12 +161,11 @@ internal fun CandleTimerGraphic(
         return
     }
 
-    var controller by remember { mutableStateOf<FilamentCandleController?>(null) }
     val flameTimeRef = remember { FloatArray(1) }
 
     // Transizione morbida dell'altezza della cera (scivola dolcemente ogni secondo e su -1m / +1m)
     val targetWax = if (isOvertime) 0.10f else waxFraction.coerceIn(0.10f, 1f)
-    val animatedWaxFraction by androidx.compose.animation.core.animateFloatAsState(
+    val animatedWaxFraction by animateFloatAsState(
         targetValue = targetWax,
         animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
         label = "candle_wax_fraction"
@@ -242,11 +173,10 @@ internal fun CandleTimerGraphic(
 
     val litFactor = if (isInitialState) maxOf(dragSpark.value, litAnimatable.value) else litAnimatable.value
 
-    // Snapshot immutabile con value-equality (evita la memorizzazione stantia di function reference in rememberUpdatedState)
     val currentInput = CandleRenderInput(
         waxFraction = animatedWaxFraction,
         litFactor = litFactor,
-        tiltX = smoothedTiltX,
+        tiltX = tilt.x,
         motionIntensity = motionIntensity,
         smokeProgress = smokeProgress.value,
         isOvertime = isOvertime,
@@ -256,9 +186,7 @@ internal fun CandleTimerGraphic(
         woodColor = stillColors.woodFrame,
         glassAccentColor = stillColors.glassOutline
     )
-    val latestInputState = rememberUpdatedState(currentInput)
 
-    // Risparmio batteria: il loop GPU a ~40 fps gira solo quando il timer è attivo/animato e non coperto da dialog
     val isAnimating = !isRenderingPaused && (
         isRunning ||
             litAnimatable.isRunning ||
@@ -268,76 +196,24 @@ internal fun CandleTimerGraphic(
             (smokeProgress.value in 0.002f..0.998f)
         )
 
-    LaunchedEffect(controller, isAnimating) {
-        val activeController = controller ?: return@LaunchedEffect
-        if (isAnimating) {
-            var lastFrameNanos = -1L
-            while (true) {
-                androidx.compose.runtime.withFrameNanos { frameNanos ->
-                    if (lastFrameNanos < 0L) {
-                        lastFrameNanos = frameNanos
-                        activeController.updateAndRender(
-                            latestInputState.value.toRenderState(flameTimeRef[0]),
-                            frameNanos
-                        )
-                    } else if (frameNanos - lastFrameNanos >= 25_000_000L) {
-                        val deltaSec = ((frameNanos - lastFrameNanos).coerceAtLeast(0L)).toDouble() / 1_000_000_000.0
-                        flameTimeRef[0] = (flameTimeRef[0] + deltaSec.toFloat()) % 3600f
-                        lastFrameNanos = frameNanos
-                        activeController.updateAndRender(
-                            latestInputState.value.toRenderState(flameTimeRef[0]),
-                            frameNanos
-                        )
-                    }
-                }
+    FilamentTextureHost(
+        currentInput = currentInput,
+        isAnimating = isAnimating,
+        isRenderingPaused = isRenderingPaused,
+        modifier = modifier.then(gestureModifier),
+        createController = { ctx, textureView -> FilamentCandleController(ctx, textureView) },
+        renderStaticFrame = { ctrl, input, frameNanos ->
+            ctrl.updateAndRender(input.toRenderState(flameTimeRef[0]), frameNanos)
+        },
+        renderAnimatedFrame = { ctrl, input, deltaNanos, frameNanos ->
+            if (deltaNanos > 0L) {
+                val deltaSec = deltaNanos.toDouble() / 1_000_000_000.0
+                flameTimeRef[0] = (flameTimeRef[0] + deltaSec.toFloat()) % 3600f
             }
-        }
-    }
-
-    // Ridisegna un singolo frame pulito quando cambia lo stato statico (es. candela spenta, pausa, cambio tema o tempo)
-    LaunchedEffect(controller, currentInput, isAnimating, isRenderingPaused) {
-        val activeController = controller ?: return@LaunchedEffect
-        if (!isAnimating && !isRenderingPaused) {
-            activeController.updateAndRender(
-                currentInput.toRenderState(flameTimeRef[0]),
-                System.nanoTime()
-            )
-        }
-    }
-
-    DisposableEffect(Unit) {
-        onDispose {
-            controller?.destroy()
-            controller = null
-        }
-    }
-
-    Box(modifier = modifier.then(gestureModifier)) {
-        AndroidView(
-            modifier = Modifier.fillMaxSize(),
-            factory = { ctx ->
-                TextureView(ctx).apply {
-                    isOpaque = false
-                    isClickable = false
-                    isFocusable = false
-                    try {
-                        val created = FilamentCandleController(ctx, this)
-                        controller = created
-                        created.updateAndRender(
-                            latestInputState.value.toRenderState(flameTimeRef[0]),
-                            System.nanoTime()
-                        )
-                    } catch (_: Throwable) {
-                        filamentFailed = true
-                    }
-                }
-            },
-            onRelease = {
-                controller?.destroy()
-                controller = null
-            }
-        )
-    }
+            ctrl.updateAndRender(input.toRenderState(flameTimeRef[0]), frameNanos)
+        },
+        onFilamentFailed = { filamentFailed = true }
+    )
 }
 
 private data class CandleRenderInput(
