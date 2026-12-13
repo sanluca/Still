@@ -1,0 +1,19 @@
+{
+  "name": "Still — Offline Meditation Timer",
+  "short_name": "Still",
+  "description": "Minimalist, 100% client-side offline meditation timer with Tibetan bells, ambient soundscapes, and 4 seasonal OLED themes.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0b1711",
+  "theme_color": "#0b1711",
+  "icons": [
+    {
+      "src": "../favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
