@@ -1006,7 +1006,8 @@ input:focus-visible {
 
 .footer-links {
   display: flex;
-  gap: 1rem;
+  flex-wrap: wrap;
+  gap: 0.55rem 1rem;
 }
 
 .footer-links a {

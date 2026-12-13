@@ -1,15 +1,15 @@
-# Still - Minimal Zen Timer (Google Play: v3.2.0 · Open Testing: v4.1.0)
+# Still — Minimal Zen Timer
 
-[🇮🇹 Versione Italiana](#-versione-italiana) | [🇬🇧 English Version](#-english-version) | [🌐 Website](https://sanluca.github.io/Still/) | [▶ Google Play Store](https://play.google.com/store/apps/details?id=com.sanluca.still) | [🧪 Open Testing (Beta)](https://play.google.com/apps/testing/com.sanluca.still) | [📋 Changelog](CHANGELOG.md) | [🔒 Privacy](PRIVACY.md)
+[🇮🇹 Versione Italiana](#-versione-italiana) | [🇬🇧 English Version](#-english-version) | [🌐 Website (EN)](https://sanluca.github.io/Still/) | [🌐 Sito (IT)](https://sanluca.github.io/Still/it/) | [🌐 Web App](https://sanluca.github.io/Still/app/) | [▶ Google Play](https://play.google.com/store/apps/details?id=com.sanluca.still) | [🧪 Open Testing](https://play.google.com/apps/testing/com.sanluca.still) | [🔒 Privacy](PRIVACY.md) | [📋 Changelog](CHANGELOG.md)
 
 ---
 
 # 🇮🇹 Versione Italiana
 
 ## Cos'è Still?
-Still è un'applicazione open source, **100% offline** (priva dei permessi `INTERNET` e `ACCESS_NETWORK_STATE`) per Android e Wear OS, disponibile su **[Google Play Store](https://play.google.com/store/apps/details?id=com.sanluca.still)** e sul sito **[sanluca.github.io/Still](https://sanluca.github.io/Still/)**, concepita per la meditazione (Mindfulness e Vipassana). A differenza di molti altri timer commerciali, si concentra sul minimalismo assoluto, sull'affidabilità del conteggio a schermo spento o attivo e sull'integrazione nativa e trasparente con **Google Salute (Health Connect)**.
+Still è un'applicazione open source, **100% offline** (priva dei permessi `INTERNET` e `ACCESS_NETWORK_STATE`) per Android e Wear OS, disponibile su **[Google Play Store](https://play.google.com/store/apps/details?id=com.sanluca.still)** e sul sito **[sanluca.github.io/Still/it/](https://sanluca.github.io/Still/it/)**, concepita per la meditazione (Mindfulness e Vipassana). È inoltre disponibile una **[Web App offline (PWA)](https://sanluca.github.io/Still/app/)** leggera e 100% client-side, utilizzabile direttamente da browser desktop o mobile senza account né installazione obbligatoria. A differenza di molti altri timer commerciali, Still si concentra sul minimalismo assoluto, sull'affidabilità del conteggio a schermo spento o attivo e sull'integrazione nativa e trasparente con **Google Salute (Health Connect)**.
 
-> 📋 La cronologia completa delle versioni (dalla `1.0.0` alla `4.1.0`) è disponibile in **[CHANGELOG.md](CHANGELOG.md)**.
+> 📋 La cronologia completa delle versioni (app Android/Wear OS e Web App) è disponibile in **[CHANGELOG.md](CHANGELOG.md)**.
 
 ---
 
@@ -73,14 +73,14 @@ Still adotta un approccio rigoroso e trasparente alla tutela dei dati personali:
 ---
 
 ## 🛠️ Scelte Tecniche e Architettura
-- **Versione**: Produzione (Google Play): `v3.2.0` · [Open Testing (Beta)](https://play.google.com/apps/testing/com.sanluca.still): `v4.1.0` (vedi [CHANGELOG.md](CHANGELOG.md))
+- **Versioni e Rilasci**: le versioni correnti per Google Play, [Open Testing (Beta)](https://play.google.com/apps/testing/com.sanluca.still) e la [Web App](https://sanluca.github.io/Still/app/) sono documentate in [CHANGELOG.md](CHANGELOG.md).
 - **Architettura 100% Offline, Ottimizzazione Memoria R8 & Compatibilità Play Store**: nessun permesso `INTERNET` né `ACCESS_NETWORK_STATE` in `:core`, `:app` e `:wear`; `targetSdk 36` (Android 16) su `:app` e `targetSdk 35` su `:wear`, shrinking R8 full-mode basato sulle consumer rules ufficiali degli AAR (zero regole `PACKAGE_WIDE`), asset grafici alle densità native (`drawable-xxxhdpi` `432×432 px` e `drawable-nodpi`) senza upsampling in RAM, Predictive Back (`enableOnBackInvokedCallback="true"`), orientamento adattivo runtime (verticale su smartphone, libero su tablet/pieghevoli `sw >= 600dp` e in multi-finestra con `android.hardware.screen.portrait` `required="false"`), librerie native `.so` allineate a pagine da **16 KB**; backup selettivo su `:app` (`still_prefs.xml` incluso, `still_dnd_state.xml` e `still_volume_guard_state.xml` esclusi) e `allowBackup="false"` su `:wear`.
 - **Struttura Modulare (`:core`, `:app`, `:wear`)**:
   - **`:core`** (`com.sanluca.still.core`, `minSdk 26`): libreria condivisa tra telefono e orologio con `BellAudioPlayer` (catalogo 13 campane `.ogg`, `MediaPlayer` con sovrapposizione e risorse localizzate EN/IT/ES/FR/DE), `HapticUtils` (`triggerHapticGong`, `cancelGongVibration`) e `StillCoreUtils` (`formatTime`, costanti `ALERT_MODE_*` e costanti Data Layer condivise).
   - **`:app`**: `MainActivity`, `StillScreenStateHolder`, `StillTimerService`, `AmbientSoundPlayer`, `AudioPreviewController`, `SystemMediaVolumeGuard`, `StillTopBar`, `StillTimerCenterStage`, `StillBottomControls`, `StillBellDropdown`, `StillAdaptiveDialog`, `StillSettingsDialog`, `StillStatsDialog`, `StillInfoDialogs`, `StillPresetListDialogs`, `StillPresetEditorDialog`, `StillReminderDialog`, `MeditationReminder`, `StillPreferences`, `SessionHistoryStore`, `SessionPresetStore`, `DoNotDisturb`, `HealthConnectManager`, `HealthSync`, `WearListenerService`, `EssentialTimerGraphic`, `ZenWheelGraphic`, `HourglassGraphic`, `CandleGraphic`, `FilamentSceneCommon`, `FilamentEssentialScene`, `FilamentZenWheelScene`, `FilamentHourglassScene`, `FilamentCandleScene`.
   - **`:wear`**: `MainActivity`, `WearScreenStateHolder`, `StillTimerService`, `WearHeartRateTracker`, `WearOngoingActivityHelper`, `WearTimerPage`, `WearSettingsPage`, `WearSettingsComponents`, `WearPreferences`, `PhoneSync`, `StillTileService`, `StillComplicationService`.
 - **UI Dichiarativa, Stato `@Immutable` & Motore 3D PBR**: realizzata con **Jetpack Compose Material 3**, data class `@Immutable` per stati/azioni UI e rendering **Google Filament 3D PBR (`1.75.1`)** su smartphone per tutti e 4 gli stili (con fallback 2D `Canvas` e loop `withFrameNanos` limitati a ~40 fps che si arrestano automaticamente in pausa, stop o quando coperti da un dialog).
-- **Test Unitari**: suite di **37 unit test JVM** distribuiti sui tre moduli (`:core`, `:app`, `:wear`) a copertura di catalogo campane, pattern aptici, formattazione tempi, gestione volume indipendente, storico/CSV, preset, promemoria, preferenze, step intervalli e impaginazione Wear OS, calcolo BPM e logica di sincronizzazione.
+- **Test Unitari**: una suite di unit test JVM distribuita sui tre moduli (`:core`, `:app`, `:wear`) a copertura di catalogo campane, pattern aptici, formattazione tempi, gestione volume indipendente, storico/CSV, preset, promemoria, preferenze, step intervalli e impaginazione Wear OS, calcolo BPM e logica di sincronizzazione.
 - **Health Connect Client**: utilizza le API ufficiali `androidx.health.connect.client.HealthConnectClient` con controlli difensivi sui permessi e coda offline.
 - **Servizi in Background e Affidabilità**:
   - Smartphone: `ForegroundService` (`mediaPlayback`) come *Single Source of Truth* via `StateFlow` + `PARTIAL_WAKE_LOCK` dinamico calibrato sulla durata e chiusura pulita post-dissolvenza.
@@ -98,7 +98,7 @@ Still adotta un approccio rigoroso e trasparente alla tutela dei dati personali:
 
 ## 🎵 Crediti Audio (Pixabay)
 
-Tutti i file audio `.ogg` integrati nell'app provengono da **[Pixabay](https://pixabay.com/)** e sono distribuiti secondo la **Pixabay Content License** (separata dalla licenza GPLv3 del codice sorgente).
+Tutti i file audio `.ogg` integrati nell'app Android/Wear OS e nella **[Web App](https://sanluca.github.io/Still/app/)** (`docs/assets/audio/`) provengono da **[Pixabay](https://pixabay.com/)** e sono distribuiti secondo la **Pixabay Content License** (separata dalla licenza GPLv3 del codice sorgente).
 
 **6 sottofondi ambientali** (`app/src/main/res/raw/`):
 - `liecio_light_rain_109591.ogg` — *Light Rain* (liecio, Pixabay)
@@ -143,9 +143,9 @@ Sei libero di usare, studiare, condividere e modificare il codice a condizione d
 # 🇬🇧 English Version
 
 ## What is Still?
-**Still** is a **100% offline** (zero `INTERNET` and `ACCESS_NETWORK_STATE` permissions), open-source meditation timer for Android smartphones and Wear OS smartwatches (Mindfulness and Vipassana), available on **[Google Play Store](https://play.google.com/store/apps/details?id=com.sanluca.still)** and on **[sanluca.github.io/Still](https://sanluca.github.io/Still/)**. Unlike bloated commercial apps, Still focuses on absolute minimalism, rock-solid background timing, and native, privacy-first integration with **Google Health Connect**.
+**Still** is a **100% offline** (zero `INTERNET` and `ACCESS_NETWORK_STATE` permissions), open-source meditation timer for Android smartphones and Wear OS smartwatches (Mindfulness and Vipassana), available on **[Google Play Store](https://play.google.com/store/apps/details?id=com.sanluca.still)** and on **[sanluca.github.io/Still](https://sanluca.github.io/Still/)**. A lightweight, 100% client-side **[offline Web App (PWA)](https://sanluca.github.io/Still/app/)** is also available right in desktop and mobile browsers with zero accounts or mandatory installation. Unlike bloated commercial apps, Still focuses on absolute minimalism, rock-solid background timing, and native, privacy-first integration with **Google Health Connect**.
 
-> 📋 Full release history (from `1.0.0` to `4.1.0`) is available in **[CHANGELOG.md](CHANGELOG.md)**.
+> 📋 Full release history (Android/Wear OS app and Web App) is available in **[CHANGELOG.md](CHANGELOG.md)**.
 
 ---
 
@@ -203,14 +203,14 @@ Sei libero di usare, studiare, condividere e modificare il codice a condizione d
 ---
 
 ## 🛠️ Technical Architecture & Requirements
-- **Version**: Production (Google Play): `v3.2.0` · [Open Testing (Beta)](https://play.google.com/apps/testing/com.sanluca.still): `v4.1.0` (see [CHANGELOG.md](CHANGELOG.md))
+- **Versions & Releases**: current releases across Google Play, [Open Testing (Beta)](https://play.google.com/apps/testing/com.sanluca.still), and the [Web App](https://sanluca.github.io/Still/app/) are tracked in [CHANGELOG.md](CHANGELOG.md).
 - **100% Offline, R8 Memory Optimization & Play Store Compatibility**: no `INTERNET` or `ACCESS_NETWORK_STATE` permission in `:core`, `:app`, or `:wear`; `targetSdk 36` (Android 16) on `:app` and `targetSdk 35` on `:wear`, full-mode R8 shrinking relying strictly on official AAR consumer rules (zero `PACKAGE_WIDE` keep rules), native-density bitmap assets (`drawable-xxxhdpi` `432×432 px` and `drawable-nodpi`) preventing runtime upsampling in RAM, Predictive Back (`enableOnBackInvokedCallback="true"`), adaptive runtime orientation (portrait on phones, unlocked on tablets/foldables `sw >= 600dp` and in multi-window with `android.hardware.screen.portrait` `required="false"`), **16 KB** ELF page alignment across native `.so` libraries; selective Auto Backup on `:app` (`still_prefs.xml` included, `still_dnd_state.xml` and `still_volume_guard_state.xml` excluded) and `allowBackup="false"` on `:wear`.
 - **Modular Structure (`:core`, `:app`, `:wear`)**:
   - **`:core`** (`com.sanluca.still.core`, `minSdk 26`): shared Android library containing `BellAudioPlayer` (13 `.ogg` bells, `MediaPlayer` overlapping chime playback, localized EN/IT/ES/FR/DE bell names), `HapticUtils` (`triggerHapticGong`, `cancelGongVibration`), and `StillCoreUtils` (`formatTime`, `ALERT_MODE_*`, and shared Data Layer constants).
   - **`:app`**: `MainActivity`, `StillScreenStateHolder`, `StillTimerService`, `AmbientSoundPlayer`, `AudioPreviewController`, `SystemMediaVolumeGuard`, `StillTopBar`, `StillTimerCenterStage`, `StillBottomControls`, `StillBellDropdown`, `StillAdaptiveDialog`, `StillSettingsDialog`, `StillStatsDialog`, `StillInfoDialogs`, `StillPresetListDialogs`, `StillPresetEditorDialog`, `StillReminderDialog`, `MeditationReminder`, `StillPreferences`, `SessionHistoryStore`, `SessionPresetStore`, `DoNotDisturb`, `HealthConnectManager`, `HealthSync`, `WearListenerService`, `EssentialTimerGraphic`, `ZenWheelGraphic`, `HourglassGraphic`, `CandleGraphic`, `FilamentSceneCommon`, `FilamentEssentialScene`, `FilamentZenWheelScene`, `FilamentHourglassScene`, `FilamentCandleScene`.
   - **`:wear`**: `MainActivity`, `WearScreenStateHolder`, `StillTimerService`, `WearHeartRateTracker`, `WearOngoingActivityHelper`, `WearTimerPage`, `WearSettingsPage`, `WearSettingsComponents`, `WearPreferences`, `PhoneSync`, `StillTileService`, `StillComplicationService`.
 - **UI, `@Immutable` State & 3D PBR Engine**: Jetpack Compose Material 3, `@Immutable` UI state/action models, and **Google Filament 3D PBR (`1.75.1`)** across all 4 smartphone timer styles (with 2D `Canvas` fallbacks and ~40 fps `withFrameNanos` loops that halt completely when paused, stopped, or obscured by dialogs).
-- **Unit Tests**: **37 JVM unit tests** across `:core`, `:app`, and `:wear` covering bell catalog mapping, haptic fallback timings, time formatting, independent media volume guard, history/CSV import-export, presets, reminders, preferences, Wear OS interval steps and settings pagination, heart-rate summary stats, and sync logic.
+- **Unit Tests**: a JVM unit test suite across `:core`, `:app`, and `:wear` covering bell catalog mapping, haptic fallback timings, time formatting, independent media volume guard, history/CSV import-export, presets, reminders, preferences, Wear OS interval steps and settings pagination, heart-rate summary stats, and sync logic.
 - **Reliable Background Services**:
   - Phone: `ForegroundService` (`mediaPlayback`) exposing a `StateFlow` Single Source of Truth + dynamic `PARTIAL_WAKE_LOCK` and deferred shutdown after ambient fade-out.
   - Watch: `ForegroundService` (`specialUse|health`, `Meditation timer and background chime`, with `health` enabled dynamically on Android 14+ only when heart-rate tracking is toggled on in settings and permission is granted) streamed to the UI over a single `StateFlow` channel with Ambient Mode buffering, heart-rate sampling delegated to `WearHeartRateTracker`, dynamically updated *Ongoing Activity* (`wear-ongoing:1.1.0`) via `WearOngoingActivityHelper`, and completion wake-up.
@@ -227,7 +227,7 @@ Sei libero di usare, studiare, condividere e modificare il codice a condizione d
 
 ## 🎵 Audio Credits (Pixabay)
 
-All built-in `.ogg` audio files are sourced from **[Pixabay](https://pixabay.com/)** and licensed under the **Pixabay Content License** (separate from the GPLv3 source code license).
+All built-in `.ogg` audio files bundled in the Android/Wear OS app and in the **[Web App](https://sanluca.github.io/Still/app/)** (`docs/assets/audio/`) are sourced from **[Pixabay](https://pixabay.com/)** and licensed under the **Pixabay Content License** (separate from the GPLv3 source code license).
 
 **6 ambient soundscapes** (`app/src/main/res/raw/`):
 - `liecio_light_rain_109591.ogg` — *Light Rain* (liecio, Pixabay)

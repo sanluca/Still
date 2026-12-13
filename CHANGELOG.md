@@ -1,10 +1,16 @@
 # Changelog — Still (Minimal Zen Timer)
 
-[🇮🇹 Versione Italiana](#-versione-italiana) | [🇬🇧 English Version](#-english-version) | [🌐 Website](https://sanluca.github.io/Still/)
+[🇮🇹 Versione Italiana](#-versione-italiana) | [🇬🇧 English Version](#-english-version) | [🌐 Website (EN)](https://sanluca.github.io/Still/) | [🌐 Sito (IT)](https://sanluca.github.io/Still/it/) | [🌐 Web App](https://sanluca.github.io/Still/app/) | [📖 README](README.md) | [🔒 Privacy](PRIVACY.md)
 
 ---
 
 ## 🇮🇹 Versione Italiana
+
+### 🌐 Web App (PWA) — Versione 1.0.0
+- **Versione Web / PWA 100% Client-Side ([sanluca.github.io/Still/app](https://sanluca.github.io/Still/app/))**: timer di meditazione leggero e interamente offline nel browser con Service Worker, manifest installabile, zero server, zero cookie e salvataggio preferenze/storico locale in `localStorage` con esportazione **CSV UTF-8** compatibile con l'app Android.
+- **Timer Preciso, Campane Reali & Temi Stagionali OLED**: clock monotonico (`performance.now()`), `Screen Wake Lock API`, preset rapidi (`5`–`60m`) + durata personalizzata (`1`–`240m`), preparazione, intervallo intermedio, rintocchi separati (`1 / 2 / 3`) per inizio, intervalli e fine, 13 campane tibetane reali `.ogg` (Pixabay) con fallback automatico Web Audio API per browser senza supporto `.ogg`, 3 sottofondi ambientali `.ogg` + bordone Om 136.1 Hz, 2 stili visivi (**Essenziale** con tocco sul quadrante per nascondere/mostrare le cifre e **Ruota Zen**), 4 temi stagionali OLED e selettore lingua **EN / IT**.
+
+### 📱 App Android & Wear OS
 
 ### Versione 4.1.0
 - **Rintocchi e Vibrazioni Personalizzabili (Inizio, Intermedie e Fine — Smartphone & Wear OS)**: possibilità di scegliere separatamente **1, 2 o 3 rintocchi / vibrazioni** all'inizio della sessione (default `1`), negli intervalli intermedi (default `1`) e alla conclusione (default `3`), sia nelle impostazioni globali e nei **Preset** su smartphone, sia direttamente dalle impostazioni da polso su **Wear OS**.
@@ -78,6 +84,12 @@
 ---
 
 ## 🇬🇧 English Version
+
+### 🌐 Web App (PWA) — Version 1.0.0
+- **100% Client-Side Offline Web App / PWA ([sanluca.github.io/Still/app](https://sanluca.github.io/Still/app/))**: lightweight browser meditation timer with offline Service Worker caching, installable Web App manifest, zero servers, zero cookies, local `localStorage` preferences and history, and **UTF-8 CSV** export compatible with the Android app.
+- **Drift-Free Timer, Real Bells & Seasonal OLED Themes**: monotonic clock (`performance.now()`), `Screen Wake Lock API`, quick presets (`5`–`60m`) + custom duration (`1`–`240m`), preparation countdown, intermediate intervals, independent `1 / 2 / 3` strike counts for start, intervals, and completion, 13 real Tibetan bell `.ogg` recordings (Pixabay) with automatic Web Audio API synthesis fallback when `.ogg` is unsupported, 3 looping `.ogg` soundscapes + synthesized 136.1 Hz Om drone, 2 visual styles (**Essential** with tap-to-hide digits and **Zen Wheel**), 4 seasonal OLED themes, and **EN / IT** language switcher.
+
+### 📱 Android & Wear OS App
 
 ### Version 4.1.0
 - **Customizable Bell Strikes & Vibrations (Start, Intermediate & End — Phone & Wear OS)**: configure **1, 2, or 3 strikes / vibrations** independently for session start (default `1`), intermediate intervals (default `1`), and session completion (default `3`), available both in global settings and **Meditation Presets** on smartphones as well as directly in on-wrist settings on **Wear OS**.

@@ -1,12 +1,14 @@
-# Privacy Policy - Still (Informativa sulla Privacy — v4.0.0)
+# Privacy Policy — Still (Informativa sulla Privacy)
 
-*Ultimo aggiornamento / Last updated: 12 Dicembre 2026 / December 12, 2026*
+[🇮🇹 Versione Italiana](#-versione-italiana) | [🇬🇧 English Version](#-english-version) | [🌐 Website (EN)](https://sanluca.github.io/Still/) | [🌐 Sito (IT)](https://sanluca.github.io/Still/it/) | [🌐 Web App](https://sanluca.github.io/Still/app/) | [📖 README](README.md) | [📋 Changelog](CHANGELOG.md)
+
+*Ultimo aggiornamento / Last updated: 13 Dicembre 2026 / December 13, 2026*
 
 ---
 
 ## 🇮🇹 Versione Italiana
 
-Questa informativa sulla privacy descrive come l'applicazione **Still** (sia per smartphone Android che per smartwatch Wear OS) gestisce i dati dell'utente, con particolare riferimento ai dati relativi al benessere, all'integrazione con **Google Salute (Health Connect)**, al sensore opzionale del battito cardiaco su Wear OS e ai file audio locali opzionali.
+Questa informativa sulla privacy descrive come l'applicazione **Still** (per smartphone Android, smartwatch Wear OS e la Web App offline) gestisce i dati dell'utente, con particolare riferimento ai dati relativi al benessere, all'integrazione con **Google Salute (Health Connect)**, al sensore opzionale del battito cardiaco su Wear OS, ai file audio locali opzionali e all'archiviazione locale nel browser.
 
 ### 1. Filosofia e Trasparenza
 **Still** è un'applicazione open source per la meditazione progettata nel pieno rispetto della privacy dell'utente:
@@ -45,14 +47,21 @@ L'app per smartwatch Wear OS dichiara esclusivamente il permesso locale opzional
 - **Smartphone e Smartwatch (Wear OS)**: la comunicazione tra l'app per smartwatch (Wear OS) e l'app per smartphone avviene esclusivamente in modo locale e sicuro tramite i servizi ufficiali di Google (`Google Play Services Wearable Data Layer`), via Bluetooth o rete locale sicura. Il canale viene utilizzato **unicamente per trasferire le sessioni di meditazione completate dall'orologio allo smartphone** (durata, timestamp di inizio/fine ed eventuali valori BPM opzionali rilevati durante la sessione) ai fini dell'archiviazione nello storico locale e dell'invio della sola sessione mindfulness a Health Connect. Non viene effettuata alcuna sincronizzazione automatica delle impostazioni tra i due dispositivi.
 - **Verifica Aggiornamenti In-App (Google Play)**: su smartphone con Google Play Store installato, Still utilizza esclusivamente l'API locale di sistema `Google Play In-App Updates` (IPC locale verso l'app Google Play Store, senza alcun permesso di rete nell'app Still) per verificare all'avvio se è disponibile una versione aggiornata dell'app, senza trasmettere dati personali o di meditazione.
 
-### 5. Controllo dell'Utente e Cancellazione dei Dati
+### 5. Web App (`https://sanluca.github.io/Still/app/`)
+La versione web di Still è un'applicazione statica client-side (PWA) che gira interamente nel browser:
+- **Nessun server proprietario e nessun cookie**: Still Web non utilizza account, server proprietari, cookie né strumenti di analytics o tracciamento. Le pagine sono ospitate come sito statico su **GitHub Pages**; come ogni servizio di hosting web, GitHub può registrare tecnicamente i log di accesso HTTP secondo la propria informativa sulla privacy.
+- **`localStorage` solo sul dispositivo**: preferenze (lingua, tema stagionale OLED, durata, stile visivo, campana, rintocchi e sottofondo) e storico locale delle sessioni vengono salvati unicamente nel `localStorage` del tuo browser e non lasciano mai il dispositivo. Puoi eliminare le singole sessioni dallo storico o cancellare i dati del sito dalle impostazioni del browser in qualsiasi momento; l'esportazione CSV genera un file in locale scelto e salvato solo da te.
+- **Cache offline tramite Service Worker**: un Service Worker memorizza localmente nella cache del browser i file dell'interfaccia e i file audio per consentire l'uso offline; non raccoglie né trasmette alcun dato personale.
+- **Nessun accesso a dati sanitari**: la Web App non accede a Health Connect né a sensori biometrici; durante la sessione attiva utilizza esclusivamente la *Screen Wake Lock API* del browser per evitare lo spegnimento dello schermo.
+
+### 6. Controllo dell'Utente e Cancellazione dei Dati
 - L'utente ha il pieno controllo sui permessi di Health Connect, che possono essere revocati in qualsiasi momento tramite le *Impostazioni di Sistema Android > Sicurezza e Privacy > Connessione Salute*.
 - I promemoria di meditazione su smartphone possono essere disattivati in qualsiasi momento dalle impostazioni di Still oppure silenziati/gestiti tramite le *Impostazioni di Sistema Android > App > Still > Notifiche*.
 - Il rilevamento del battito cardiaco su Wear OS può essere attivato o disattivato in qualsiasi momento dalle *Impostazioni dell'app sull'orologio (Rileva battito: Off / On)*, e il relativo permesso locale (`BODY_SENSORS`) può essere concesso o revocato dalle *Impostazioni dell'orologio > App > Autorizzazioni*.
 - Le sessioni registrate su Health Connect possono essere visualizzate o eliminate direttamente dall'app di sistema Health Connect / Google Salute.
-- La disinstallazione dell'applicazione Still comporta la cancellazione automatica di tutti i dati memorizzati localmente sul dispositivo (a meno che non vengano successivamente ripristinati tramite il backup di sistema Google Android o tramite un file CSV esportato manualmente dall'utente).
+- La disinstallazione dell'applicazione Still comporta la cancellazione automatica di tutti i dati memorizzati localmente sul dispositivo (a meno che non vengano successivamente ripristinati tramite il backup di sistema Google Android o tramite un file CSV esportato manualmente dall'utente). Per la Web App è sufficiente cancellare i dati del sito dalle impostazioni del browser.
 
-### 6. Contatti
+### 7. Contatti
 Per domande relative alla privacy o al codice sorgente dell'applicazione, è possibile aprire una segnalazione (issue) direttamente sul repository GitHub del progetto:
 [https://github.com/sanluca/still](https://github.com/sanluca/still)
 
@@ -60,7 +69,7 @@ Per domande relative alla privacy o al codice sorgente dell'applicazione, è pos
 
 ## 🇬🇧 English Version
 
-This Privacy Policy describes how the **Still** application (for Android smartphones and Wear OS smartwatches) handles user data, particularly concerning wellness data, integration with **Google Health Connect**, the optional Wear OS heart rate sensor, and optional local audio files.
+This Privacy Policy describes how the **Still** application (for Android smartphones, Wear OS smartwatches, and the offline Web App) handles user data, particularly concerning wellness data, integration with **Google Health Connect**, the optional Wear OS heart rate sensor, optional local audio files, and local browser storage.
 
 ### 1. Core Principles
 **Still** is an open-source meditation timer built with privacy as a foundational principle:
@@ -99,13 +108,20 @@ The Wear OS smartwatch app declares exclusively the optional local `android.perm
 - **Watch and Phone Communication (Wear OS)**: Communication between the Wear OS watch and paired Android phone takes place locally and securely via official Google Play Services (`Wearable Data Layer`) over Bluetooth or local Wi-Fi. This channel is strictly limited to **transferring completed meditation sessions from the watch to the phone** (duration, start/end timestamps, and any optional BPM metrics recorded during the session) for local history logging and writing the mindfulness session to Health Connect. No automatic synchronization of app settings occurs between devices.
 - **Google Play In-App Updates**: On smartphones with Google Play Store installed, Still uses solely the official local system IPC (`Google Play In-App Updates`, requiring no network permissions in Still) on idle startup to check whether a newer app version is available, without transmitting any personal or meditation data.
 
-### 5. User Rights and Data Deletion
+### 5. Web App (`https://sanluca.github.io/Still/app/`)
+The web version of Still is a static, client-side Progressive Web App (PWA) running entirely inside your browser:
+- **No Proprietary Servers & Zero Cookies**: Still Web uses no accounts, no proprietary backend, no cookies, and no analytics or tracking tools. Pages are hosted as static files on **GitHub Pages**; as with any static web host, GitHub may process standard HTTP access logs in accordance with GitHub's own privacy statement.
+- **Device-Only `localStorage`**: Preferences (language, seasonal OLED theme, duration, visual style, bell sound, strike counts, and ambient soundscape) and local session history are stored strictly in your browser's `localStorage` and are never transmitted off your device. You can delete individual entries from the history list or clear site data in your browser settings at any time; CSV export creates a local file saved strictly by you.
+- **Offline Cache via Service Worker**: A Service Worker caches interface assets and audio files locally in your browser so the Web App works offline; it never collects or sends personal data.
+- **No Health Data Access**: The Web App does not access Health Connect or biometric sensors; during an active session it uses only the browser's *Screen Wake Lock API* to keep the screen awake.
+
+### 6. User Rights and Data Deletion
 - Users can revoke Health Connect permissions at any time via Android *Settings > Security & Privacy > Health Connect*.
 - Smartphone meditation reminders can be disabled at any time in Still settings or muted/managed via Android *Settings > Apps > Still > Notifications*.
 - Wear OS heart rate tracking can be switched on or off anytime directly in watch app settings (*Heart rate: Off / On*), and the corresponding local system permission (`BODY_SENSORS`) can be granted or revoked via watch *Settings > Apps > Permissions*.
 - Sessions saved to Health Connect can be viewed or deleted at any time through the Android Health Connect system interface.
-- Uninstalling the application deletes all locally stored preferences and history from the device (unless subsequently restored via Android's Google system backup or a user-exported CSV backup file).
+- Uninstalling the application deletes all locally stored preferences and history from the device (unless subsequently restored via Android's Google system backup or a user-exported CSV backup file). For the Web App, simply clear site data in your browser settings.
 
-### 6. Contact
+### 7. Contact
 For any inquiries regarding this policy or the application source code, please open an issue on the project GitHub repository:
 [https://github.com/sanluca/still](https://github.com/sanluca/still)
