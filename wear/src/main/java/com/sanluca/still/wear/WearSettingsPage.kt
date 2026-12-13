@@ -86,16 +86,32 @@ internal fun WearSettingsPage(
     prepColor: Color,
     onBackToTimer: () -> Unit,
     modifier: Modifier = Modifier,
-    resetSubpageTick: Long = 0L
+    resetSubpageTick: Long = 0L,
+    intervalMins: Int = 0,
+    onIntervalMinsChange: (Int) -> Unit = {},
+    startGongCount: Int = 1,
+    onStartGongCountChange: (Int) -> Unit = {},
+    intervalGongCount: Int = 1,
+    onIntervalGongCountChange: (Int) -> Unit = {},
+    endGongCount: Int = 3,
+    onEndGongCountChange: (Int) -> Unit = {}
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val coroutineScope = rememberCoroutineScope()
 
-    val settingsPagerState = rememberPagerState(pageCount = { SETTINGS_PAGE_COUNT })
-    val pageScrollStates = List(SETTINGS_PAGE_COUNT) { rememberScrollState() }
-    val settingsFocusRequester = remember { FocusRequester() }
     val isSoundEnabled = alertMode != ALERT_MODE_VIBRATION
+    val activePageCount = wearSettingsPageCount(isSoundEnabled)
+    val settingsPagerState = rememberPagerState(pageCount = { activePageCount })
+    val audioScrollState = rememberScrollState()
+    val bellScrollState = rememberScrollState()
+    val appearanceScrollState = rememberScrollState()
+    val activePageScrollStates = if (isSoundEnabled) {
+        listOf(audioScrollState, bellScrollState, appearanceScrollState)
+    } else {
+        listOf(audioScrollState, appearanceScrollState)
+    }
+    val settingsFocusRequester = remember { FocusRequester() }
     var previewGongJob by remember { mutableStateOf<Job?>(null) }
     var heartRateGranted by remember { mutableStateOf(hasHeartRatePermission(context)) }
     var heartRateEnabledPref by remember {
@@ -183,17 +199,23 @@ internal fun WearSettingsPage(
         }
     }
 
+    LaunchedEffect(activePageCount) {
+        if (settingsPagerState.currentPage >= activePageCount) {
+            settingsPagerState.scrollToPage((activePageCount - 1).coerceAtLeast(0))
+        }
+    }
+
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .onRotaryScrollEvent { event ->
-                val pageIdx = settingsPagerState.currentPage
-                val scrollState = pageScrollStates[pageIdx]
+                val pageIdx = settingsPagerState.currentPage.coerceIn(0, activePageCount - 1)
+                val scrollState = activePageScrollStates[pageIdx]
                 if (!settingsPagerState.isScrollInProgress) {
                     if (event.verticalScrollPixels > 0f) {
                         if (scrollState.canScrollForward) {
                             coroutineScope.launch { scrollState.scrollBy(event.verticalScrollPixels) }
-                        } else if (pageIdx < SETTINGS_PAGE_COUNT - 1) {
+                        } else if (pageIdx < activePageCount - 1) {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             coroutineScope.launch { settingsPagerState.animateScrollToPage(pageIdx + 1) }
                         }
@@ -220,9 +242,9 @@ internal fun WearSettingsPage(
             state = settingsPagerState,
             modifier = Modifier.fillMaxSize()
         ) { settingsPage ->
-            when (settingsPage) {
-                0 -> WearAudioSettingsSubpage(
-                    scrollState = pageScrollStates[0],
+            when {
+                settingsPage == 0 -> WearAudioSettingsSubpage(
+                    scrollState = audioScrollState,
                     sideStartPadding = sideStartPadding,
                     sideEndPadding = sideEndPadding,
                     topBottomSafePadding = topBottomSafePadding,
@@ -260,11 +282,31 @@ internal fun WearSettingsPage(
                         } else {
                             heartRatePermissionLauncher.launch(requiredHeartRatePermission())
                         }
+                    },
+                    intervalMins = intervalMins,
+                    onIntervalMinsChange = { mins ->
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onIntervalMinsChange(mins)
+                    },
+                    startGongCount = startGongCount,
+                    onStartGongCountChange = { count ->
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onStartGongCountChange(count)
+                    },
+                    intervalGongCount = intervalGongCount,
+                    onIntervalGongCountChange = { count ->
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onIntervalGongCountChange(count)
+                    },
+                    endGongCount = endGongCount,
+                    onEndGongCountChange = { count ->
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onEndGongCountChange(count)
                     }
                 )
 
-                1 -> WearBellSoundSubpage(
-                    scrollState = pageScrollStates[1],
+                settingsPage == 1 && isSoundEnabled -> WearBellSoundSubpage(
+                    scrollState = bellScrollState,
                     sideStartPadding = sideStartPadding,
                     sideEndPadding = sideEndPadding,
                     topBottomSafePadding = topBottomSafePadding,
@@ -280,7 +322,7 @@ internal fun WearSettingsPage(
                 )
 
                 else -> WearAppearanceSettingsSubpage(
-                    scrollState = pageScrollStates[2],
+                    scrollState = appearanceScrollState,
                     sideStartPadding = sideStartPadding,
                     sideEndPadding = sideEndPadding,
                     topBottomSafePadding = topBottomSafePadding,
@@ -288,7 +330,8 @@ internal fun WearSettingsPage(
                     prepTimeSeconds = prepTimeSeconds,
                     prepColor = prepColor,
                     onBackToPreviousSubpage = {
-                        coroutineScope.launch { settingsPagerState.animateScrollToPage(1) }
+                        val previousPage = if (isSoundEnabled) 1 else 0
+                        coroutineScope.launch { settingsPagerState.animateScrollToPage(previousPage) }
                     },
                     onPaletteSelected = { palette ->
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -301,6 +344,7 @@ internal fun WearSettingsPage(
 
         WearSettingsPageIndicator(
             currentPage = settingsPagerState.currentPage,
+            pageCount = activePageCount,
             modifier = Modifier
                 .align(Alignment.CenterEnd)
                 .padding(end = 5.dp)
@@ -323,7 +367,15 @@ private fun WearAudioSettingsSubpage(
     onAlertModeSelected: (Int) -> Unit,
     onGongVolumeChange: (Int) -> Unit,
     onHeartRateDisable: () -> Unit,
-    onHeartRateEnable: () -> Unit
+    onHeartRateEnable: () -> Unit,
+    intervalMins: Int = 0,
+    onIntervalMinsChange: (Int) -> Unit = {},
+    startGongCount: Int = 1,
+    onStartGongCountChange: (Int) -> Unit = {},
+    intervalGongCount: Int = 1,
+    onIntervalGongCountChange: (Int) -> Unit = {},
+    endGongCount: Int = 3,
+    onEndGongCountChange: (Int) -> Unit = {}
 ) {
     Column(
         modifier = Modifier
@@ -379,14 +431,86 @@ private fun WearAudioSettingsSubpage(
             }
         }
 
-        // 2. VOLUME CAMPANA ([-]  100%  [+] sempre su singola riga)
+        // 2. VOLUME CAMPANA (visibile solo se le campane sono attive)
+        if (isSoundEnabled) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.settings_gong_volume),
+                    fontSize = 11.sp,
+                    lineHeight = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    SettingsStepChip(
+                        text = "−",
+                        enabled = gongVolumePercent > 20,
+                        fontSizeSp = 14f,
+                        onClick = {
+                            if (gongVolumePercent > 20) {
+                                onGongVolumeChange((gongVolumePercent - 20).coerceAtLeast(20))
+                            }
+                        }
+                    )
+
+                    Text(
+                        text = "$gongVolumePercent%",
+                        fontSize = 12.sp,
+                        lineHeight = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false,
+                        style = TextStyle(fontFeatureSettings = "tnum"),
+                        color = MaterialTheme.colorScheme.primary
+                    )
+
+                    SettingsStepChip(
+                        text = "+",
+                        enabled = gongVolumePercent < 100,
+                        fontSizeSp = 14f,
+                        onClick = {
+                            if (gongVolumePercent < 100) {
+                                onGongVolumeChange((gongVolumePercent + 20).coerceAtMost(100))
+                            }
+                        }
+                    )
+                }
+            }
+        }
+
+        // 3. RINTOCCHI / VIBRAZIONI INIZIO (1 / 2 / 3)
+        WearStrikeCountSection(
+            label = stringResource(R.string.settings_start_strikes),
+            selectedCount = startGongCount,
+            onSelectCount = onStartGongCountChange
+        )
+
+        // 4. RINTOCCHI / VIBRAZIONI FINE (1 / 2 / 3)
+        WearStrikeCountSection(
+            label = stringResource(R.string.settings_end_strikes),
+            selectedCount = endGongCount,
+            onSelectCount = onEndGongCountChange
+        )
+
+        // 5. CAMPANA / VIBRAZIONE INTERMEDIA (Off, 1m..60m + 1/2/3 rintocchi)
         Column(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             Text(
-                text = stringResource(R.string.settings_gong_volume),
+                text = stringResource(R.string.settings_interval_label),
                 fontSize = 11.sp,
                 lineHeight = 13.sp,
                 fontWeight = FontWeight.Medium,
@@ -402,44 +526,54 @@ private fun WearAudioSettingsSubpage(
             ) {
                 SettingsStepChip(
                     text = "−",
-                    enabled = isSoundEnabled && gongVolumePercent > 20,
+                    enabled = intervalMins > 0,
                     fontSizeSp = 14f,
                     onClick = {
-                        if (gongVolumePercent > 20) {
-                            onGongVolumeChange((gongVolumePercent - 20).coerceAtLeast(20))
-                        }
+                        val prev = previousWearIntervalStep(intervalMins)
+                        onIntervalMinsChange(prev)
                     }
                 )
 
                 Text(
-                    text = "$gongVolumePercent%",
+                    text = if (intervalMins <= 0) {
+                        stringResource(R.string.settings_interval_off)
+                    } else {
+                        "${intervalMins}m"
+                    },
                     fontSize = 12.sp,
                     lineHeight = 14.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     softWrap = false,
                     style = TextStyle(fontFeatureSettings = "tnum"),
-                    color = if (isSoundEnabled) {
+                    color = if (intervalMins > 0) {
                         MaterialTheme.colorScheme.primary
                     } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                        MaterialTheme.colorScheme.onSurfaceVariant
                     }
                 )
 
                 SettingsStepChip(
                     text = "+",
-                    enabled = isSoundEnabled && gongVolumePercent < 100,
+                    enabled = intervalMins < 60,
                     fontSizeSp = 14f,
                     onClick = {
-                        if (gongVolumePercent < 100) {
-                            onGongVolumeChange((gongVolumePercent + 20).coerceAtMost(100))
-                        }
+                        val next = nextWearIntervalStep(intervalMins)
+                        onIntervalMinsChange(next)
                     }
                 )
             }
         }
 
-        // 3. RILEVAMENTO BATTITO CARDIACO (Off / On in FlowRow adattiva)
+        if (intervalMins > 0) {
+            WearStrikeCountSection(
+                label = stringResource(R.string.settings_interval_strikes),
+                selectedCount = intervalGongCount,
+                onSelectCount = onIntervalGongCountChange
+            )
+        }
+
+        // 6. RILEVAMENTO BATTITO CARDIACO (Off / On in FlowRow adattiva)
         Column(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -470,6 +604,51 @@ private fun WearAudioSettingsSubpage(
                     selected = isHeartRateActive,
                     accentTextWhenUnselected = !heartRateGranted,
                     onClick = onHeartRateEnable
+                )
+            }
+        }
+    }
+}
+
+private val WEAR_INTERVAL_STEPS_MINS = intArrayOf(0, 1, 2, 3, 5, 10, 15, 20, 30, 45, 60)
+
+internal fun nextWearIntervalStep(currentMins: Int): Int =
+    WEAR_INTERVAL_STEPS_MINS.firstOrNull { it > currentMins } ?: WEAR_INTERVAL_STEPS_MINS.last()
+
+internal fun previousWearIntervalStep(currentMins: Int): Int =
+    WEAR_INTERVAL_STEPS_MINS.lastOrNull { it < currentMins } ?: 0
+
+@Composable
+private fun WearStrikeCountSection(
+    label: String,
+    selectedCount: Int,
+    onSelectCount: (Int) -> Unit
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Text(
+            text = label,
+            fontSize = 11.sp,
+            lineHeight = 13.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            listOf(1, 2, 3).forEach { count ->
+                SettingsPillChip(
+                    text = count.toString(),
+                    selected = selectedCount == count,
+                    onClick = { onSelectCount(count) }
                 )
             }
         }
@@ -681,17 +860,21 @@ private fun WearAppearanceSettingsSubpage(
     }
 }
 
+internal fun wearSettingsPageCount(isSoundEnabled: Boolean): Int =
+    if (isSoundEnabled) SETTINGS_PAGE_COUNT else 2
+
 @Composable
 private fun WearSettingsPageIndicator(
     currentPage: Int,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    pageCount: Int = SETTINGS_PAGE_COUNT
 ) {
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(5.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        repeat(SETTINGS_PAGE_COUNT) { idx ->
+        repeat(pageCount) { idx ->
             val selected = currentPage == idx
             Box(
                 modifier = Modifier

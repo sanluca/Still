@@ -17,6 +17,11 @@
     <string name="alert_mode_both">Beide</string>
     <string name="alert_mode_bell">Glocke</string>
     <string name="alert_mode_vibrate">Vibr.</string>
+    <string name="settings_start_strikes">Schläge Start:</string>
+    <string name="settings_end_strikes">Schläge Ende:</string>
+    <string name="settings_interval_label">Intervall:</string>
+    <string name="settings_interval_off">Aus</string>
+    <string name="settings_interval_strikes">Zwischenschläge:</string>
     <string name="settings_app_version">Still v%1$s</string>
     <string name="status_timer">Meditationstimer</string>
     <string name="settings_color_theme">Thema: %1$s</string>

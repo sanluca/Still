@@ -94,6 +94,11 @@ class StillTimerService : Service() {
         internal const val EXTRA_IS_OVERTIME = "IS_OVERTIME_START"
         internal const val EXTRA_OVERTIME_SECONDS = "OVERTIME_SECONDS_START"
         internal const val EXTRA_INITIAL_TIME = "INITIAL_TIME"
+        internal const val EXTRA_INTERVAL_MINS = "INTERVAL_MINS"
+        internal const val EXTRA_START_COUNT = "START_COUNT"
+        internal const val EXTRA_INTERVAL_COUNT = "INTERVAL_COUNT"
+        internal const val EXTRA_END_COUNT = "END_COUNT"
+        internal const val EXTRA_ELAPSED_OFFSET = "ELAPSED_OFFSET"
     }
 
     override fun onCreate() {
@@ -130,6 +135,20 @@ class StillTimerService : Service() {
             val gongVolume = intent.getIntExtra(EXTRA_VOLUME, 100)
             val isOvertimeStart = intent.getBooleanExtra(EXTRA_IS_OVERTIME, false)
             val overtimeSecsStart = intent.getIntExtra(EXTRA_OVERTIME_SECONDS, 0)
+            val intervalMins = intent.getIntExtra(EXTRA_INTERVAL_MINS, 0).coerceIn(0, 999)
+            val startCount = intent.getIntExtra(EXTRA_START_COUNT, 1).coerceIn(1, 3)
+            val intervalCount = intent.getIntExtra(EXTRA_INTERVAL_COUNT, 1).coerceIn(1, 3)
+            val endCount = intent.getIntExtra(EXTRA_END_COUNT, 3).coerceIn(1, 3)
+            val fallbackElapsedOffset = if (prepTime < 0) {
+                when {
+                    initialTime == -1 -> selectedTime.coerceAtLeast(0)
+                    isOvertimeStart -> initialTime.coerceAtLeast(0) + overtimeSecsStart.coerceAtLeast(0)
+                    else -> (initialTime - selectedTime).coerceAtLeast(0)
+                }
+            } else {
+                0
+            }
+            val elapsedOffset = intent.getIntExtra(EXTRA_ELAPSED_OFFSET, fallbackElapsedOffset).coerceAtLeast(0)
 
             val notification = ongoingActivityHelper.buildInitialForegroundNotification(
                 prepTime = prepTime,
@@ -145,7 +164,21 @@ class StillTimerService : Service() {
 
             isStoppingForPause = false
             startForegroundCompat(notification, fgsType)
-            startTimer(freq, selectedTime, prepTime, isOvertimeStart, overtimeSecsStart, initialTime, alertMode, gongVolume)
+            startTimer(
+                gongFreqHz = freq,
+                startingTimeLeft = selectedTime,
+                prepTimeSeconds = prepTime,
+                isOvertimeStart = isOvertimeStart,
+                overtimeSecsStart = overtimeSecsStart,
+                initialSelectedTime = initialTime,
+                alertMode = alertMode,
+                gongVolume = gongVolume,
+                intervalMins = intervalMins,
+                startGongCount = startCount,
+                intervalGongCount = intervalCount,
+                endGongCount = endCount,
+                elapsedOffset = elapsedOffset
+            )
         } else if (intent?.action == ACTION_PAUSE) {
             isStoppingForPause = true
             stopTimer(keepPausedState = true)
@@ -213,7 +246,12 @@ class StillTimerService : Service() {
         overtimeSecsStart: Int,
         initialSelectedTime: Int,
         alertMode: Int,
-        gongVolume: Int
+        gongVolume: Int,
+        intervalMins: Int = 0,
+        startGongCount: Int = 1,
+        intervalGongCount: Int = 1,
+        endGongCount: Int = 3,
+        elapsedOffset: Int = 0
     ) {
         if (isTimerRunning) return
         isTimerRunning = true
@@ -293,8 +331,9 @@ class StillTimerService : Service() {
 
                 // 2. INIZIO EFFETTIVO MEDITAZIONE CON GONG AUDIO E/O VIBRAZIONE
                 if (prepTimeSeconds >= 0) {
+                    val safeStartCount = startGongCount.coerceIn(1, 3)
                     if (shouldVibrate) {
-                        triggerHapticGong(this@StillTimerService, repeatCount = 1)
+                        triggerHapticGong(this@StillTimerService, repeatCount = safeStartCount)
                     }
                     if (shouldPlaySound) {
                         gongJob?.cancel()
@@ -302,7 +341,7 @@ class StillTimerService : Service() {
                             playGongSound(
                                 context = this@StillTimerService,
                                 frequencyHz = gongFreqHz,
-                                repeatCount = 1,
+                                repeatCount = safeStartCount,
                                 volumePercent = gongVolume,
                                 requestAudioFocus = false,
                                 usage = AudioAttributes.USAGE_ALARM,
@@ -316,6 +355,8 @@ class StillTimerService : Service() {
                 startHeartRateSamplingIfPermitted()
 
                 val startRealtime = SystemClock.elapsedRealtime()
+                val intervalSec = if (intervalMins > 0) intervalMins * 60 else 0
+                var lastIntervalIndex = if (intervalSec > 0) elapsedOffset / intervalSec else 0
                 var timeLeft = baseTimeLeft
                 var isOvertime = isOvertimeStart
                 var overtimeSec = overtimeSecsStart
@@ -324,13 +365,42 @@ class StillTimerService : Service() {
                 while (isTimerRunning) {
                     publishState(false, 0, timeLeft, isOvertime, overtimeSec, initialSelectedTime)
                     delay(500L)
+                    if (!isTimerRunning) break
                     val elapsedSeconds = ((SystemClock.elapsedRealtime() - startRealtime) / 1000L).toInt()
+                    val totalElapsedSeconds = elapsedOffset + elapsedSeconds
 
                     if ((initialSelectedTime == -1 || isOvertime) &&
                         elapsedSeconds - lastWakeLockRenewSec >= WAKELOCK_RENEW_SEC
                     ) {
                         lastWakeLockRenewSec = elapsedSeconds
                         acquireWakeLock(WAKELOCK_MARGIN_MS)
+                    }
+
+                    val isReachingEndNow = initialSelectedTime != -1 && !isOvertime && (startingTimeLeft - elapsedSeconds) <= 0
+
+                    if (!isOvertime && !isReachingEndNow && intervalSec > 0 && totalElapsedSeconds > 0) {
+                        val currentIntervalIndex = totalElapsedSeconds / intervalSec
+                        if (currentIntervalIndex > lastIntervalIndex) {
+                            lastIntervalIndex = currentIntervalIndex
+                            val safeIntervalCount = intervalGongCount.coerceIn(1, 3)
+                            if (shouldVibrate) {
+                                triggerHapticGong(this@StillTimerService, repeatCount = safeIntervalCount)
+                            }
+                            if (shouldPlaySound) {
+                                gongJob?.cancel()
+                                gongJob = serviceScope.launch(Dispatchers.Default) {
+                                    playGongSound(
+                                        context = this@StillTimerService,
+                                        frequencyHz = gongFreqHz,
+                                        repeatCount = safeIntervalCount,
+                                        volumePercent = gongVolume,
+                                        requestAudioFocus = false,
+                                        usage = AudioAttributes.USAGE_ALARM,
+                                        contentType = AudioAttributes.CONTENT_TYPE_SONIFICATION
+                                    )
+                                }
+                            }
+                        }
                     }
 
                     if (initialSelectedTime == -1) {
@@ -351,8 +421,9 @@ class StillTimerService : Service() {
                             publishState(false, 0, 0, true, 0, initialSelectedTime)
                             requestTileUpdate()
 
+                            val safeEndCount = endGongCount.coerceIn(1, 3)
                             if (shouldVibrate) {
-                                triggerHapticGong(this@StillTimerService, repeatCount = 3)
+                                triggerHapticGong(this@StillTimerService, repeatCount = safeEndCount)
                             }
                             if (shouldPlaySound) {
                                 gongJob?.cancel()
@@ -360,7 +431,7 @@ class StillTimerService : Service() {
                                     playGongSound(
                                         context = this@StillTimerService,
                                         frequencyHz = gongFreqHz,
-                                        repeatCount = 3,
+                                        repeatCount = safeEndCount,
                                         volumePercent = gongVolume,
                                         requestAudioFocus = false,
                                         usage = AudioAttributes.USAGE_ALARM,

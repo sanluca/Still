@@ -22,6 +22,9 @@ private const val KEY_INTERVAL_GONG_FREQ = "interval_gong_frequency_hz"
 private const val KEY_GONG_VOLUME = "gong_volume_percent"
 private const val KEY_ALERT_MODE = "alert_mode"
 private const val KEY_INTERVAL_MINS = "interval_gong_mins"
+private const val KEY_START_GONG_COUNT = "start_gong_count"
+private const val KEY_INTERVAL_GONG_COUNT = "interval_gong_count"
+private const val KEY_END_GONG_COUNT = "end_gong_count"
 private const val KEY_AUTO_DND = "auto_dnd_enabled"
 private const val KEY_TIMER_STYLE = "timer_visual_style" // 0 = Ruota Zen, 1 = Clessidra, 2 = Candela, 3 = Essenziale
 private const val KEY_COLOR_PALETTE = "color_palette"
@@ -113,6 +116,36 @@ internal fun saveIntervalMins(context: Context, mins: Int) {
 internal fun getSavedIntervalMins(context: Context): Int {
     val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     return prefs.getInt(KEY_INTERVAL_MINS, 0)
+}
+
+internal fun saveStartGongCount(context: Context, count: Int) {
+    val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    prefs.edit().putInt(KEY_START_GONG_COUNT, count.coerceIn(1, 3)).apply()
+}
+
+internal fun getSavedStartGongCount(context: Context): Int {
+    val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    return prefs.getInt(KEY_START_GONG_COUNT, 1).coerceIn(1, 3)
+}
+
+internal fun saveIntervalGongCount(context: Context, count: Int) {
+    val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    prefs.edit().putInt(KEY_INTERVAL_GONG_COUNT, count.coerceIn(1, 3)).apply()
+}
+
+internal fun getSavedIntervalGongCount(context: Context): Int {
+    val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    return prefs.getInt(KEY_INTERVAL_GONG_COUNT, 1).coerceIn(1, 3)
+}
+
+internal fun saveEndGongCount(context: Context, count: Int) {
+    val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    prefs.edit().putInt(KEY_END_GONG_COUNT, count.coerceIn(1, 3)).apply()
+}
+
+internal fun getSavedEndGongCount(context: Context): Int {
+    val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    return prefs.getInt(KEY_END_GONG_COUNT, 3).coerceIn(1, 3)
 }
 
 internal fun saveAutoDnd(context: Context, enabled: Boolean) {

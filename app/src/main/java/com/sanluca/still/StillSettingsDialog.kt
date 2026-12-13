@@ -99,7 +99,10 @@ internal data class StillSettingsUiState(
     val customAmbientUri: String? = null,
     val customAmbientName: String? = null,
     val presetCount: Int = 0,
-    val reminderSummary: String = ""
+    val reminderSummary: String = "",
+    val startGongCount: Int = 1,
+    val intervalGongCount: Int = 1,
+    val endGongCount: Int = 3
 )
 
 @Immutable
@@ -120,7 +123,10 @@ internal data class StillSettingsActions(
     val onAmbientVolumeChange: (Int) -> Unit = {},
     val onPickCustomAudio: () -> Unit = {},
     val onOpenPresetManager: () -> Unit = {},
-    val onOpenReminderSettings: () -> Unit = {}
+    val onOpenReminderSettings: () -> Unit = {},
+    val onStartGongCountChange: (Int) -> Unit = {},
+    val onIntervalGongCountChange: (Int) -> Unit = {},
+    val onEndGongCountChange: (Int) -> Unit = {}
 )
 
 private enum class SettingsTab(val labelRes: Int) {
@@ -319,7 +325,13 @@ internal fun StillSettingsDialog(
                                         }
                                     },
                                     isSoundEnabled = isSoundEnabled,
-                                    compactSpacing = useStackedRowLayout
+                                    compactSpacing = useStackedRowLayout,
+                                    startGongCount = uiState.startGongCount,
+                                    onStartGongCountChange = actions.onStartGongCountChange,
+                                    intervalGongCount = uiState.intervalGongCount,
+                                    onIntervalGongCountChange = actions.onIntervalGongCountChange,
+                                    endGongCount = uiState.endGongCount,
+                                    onEndGongCountChange = actions.onEndGongCountChange
                                 )
                             }
 
@@ -674,7 +686,13 @@ private fun SettingsBellsTabContent(
     alertMode: Int,
     onAlertModeChange: (Int) -> Unit,
     isSoundEnabled: Boolean,
-    compactSpacing: Boolean
+    compactSpacing: Boolean,
+    startGongCount: Int = 1,
+    onStartGongCountChange: (Int) -> Unit = {},
+    intervalGongCount: Int = 1,
+    onIntervalGongCountChange: (Int) -> Unit = {},
+    endGongCount: Int = 3,
+    onEndGongCountChange: (Int) -> Unit = {}
 ) {
     // 1. Ritardo gong, scelta campana principale e rintocchi intermedi
     Card(
@@ -731,6 +749,30 @@ private fun SettingsBellsTabContent(
                 previewBellFallback = BellSound.CLASSIC_BOWL
             )
 
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = stringResource(R.string.settings_start_gong_count),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            StillGongCountChips(
+                selectedCount = startGongCount,
+                onSelectCount = { count -> count?.let(onStartGongCountChange) }
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = stringResource(R.string.settings_end_gong_count),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            StillGongCountChips(
+                selectedCount = endGongCount,
+                onSelectCount = { count -> count?.let(onEndGongCountChange) }
+            )
+
             Spacer(modifier = Modifier.height(10.dp))
             HorizontalDivider(color = MaterialTheme.colorScheme.outline)
             Spacer(modifier = Modifier.height(10.dp))
@@ -776,6 +818,18 @@ private fun SettingsBellsTabContent(
                     onSelectBell = { bell -> bell?.let { onIntervalGongFreqChange(it.code) } },
                     onPreviewBell = { bell -> onPreviewIntervalGong(bell.code) },
                     previewBellFallback = BellSound.PURE_BELL
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = stringResource(R.string.settings_interval_gong_count),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                StillGongCountChips(
+                    selectedCount = intervalGongCount,
+                    onSelectCount = { count -> count?.let(onIntervalGongCountChange) }
                 )
             }
         }
@@ -841,6 +895,34 @@ private fun SettingsBellsTabContent(
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+internal fun StillGongCountChips(
+    selectedCount: Int?,
+    onSelectCount: (Int?) -> Unit,
+    globalLabel: String? = null
+) {
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        if (globalLabel != null) {
+            FilterChip(
+                selected = selectedCount == null,
+                onClick = { onSelectCount(null) },
+                label = { Text(globalLabel, fontSize = 12.sp) }
+            )
+        }
+        listOf(1, 2, 3).forEach { count ->
+            FilterChip(
+                selected = selectedCount == count,
+                onClick = { onSelectCount(count) },
+                label = { Text(count.toString(), fontSize = 12.sp) }
+            )
         }
     }
 }

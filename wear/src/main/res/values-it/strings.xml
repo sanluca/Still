@@ -17,6 +17,11 @@
     <string name="alert_mode_both">Entrambi</string>
     <string name="alert_mode_bell">Campane</string>
     <string name="alert_mode_vibrate">Vibraz.</string>
+    <string name="settings_start_strikes">Rintocchi inizio:</string>
+    <string name="settings_end_strikes">Rintocchi fine:</string>
+    <string name="settings_interval_label">Intervallo:</string>
+    <string name="settings_interval_off">Off</string>
+    <string name="settings_interval_strikes">Rintocchi intermedie:</string>
     <string name="settings_app_version">Still v%1$s</string>
     <string name="status_timer">Timer di Meditazione</string>
     <string name="settings_color_theme">Tema: %1$s</string>

@@ -288,7 +288,15 @@ private fun WearMeditationApp(
                     onBackToTimer = {
                         coroutineScope.launch { pagerState.animateScrollToPage(0) }
                     },
-                    resetSubpageTick = navigateToTimerTick
+                    resetSubpageTick = navigateToTimerTick,
+                    intervalMins = stateHolder.intervalMins,
+                    onIntervalMinsChange = stateHolder::updateIntervalMins,
+                    startGongCount = stateHolder.startGongCount,
+                    onStartGongCountChange = stateHolder::updateStartGongCount,
+                    intervalGongCount = stateHolder.intervalGongCount,
+                    onIntervalGongCountChange = stateHolder::updateIntervalGongCount,
+                    endGongCount = stateHolder.endGongCount,
+                    onEndGongCountChange = stateHolder::updateEndGongCount
                 )
             }
         }

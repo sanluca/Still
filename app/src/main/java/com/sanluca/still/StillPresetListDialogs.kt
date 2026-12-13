@@ -90,6 +90,12 @@ internal fun buildPresetSummary(context: Context, preset: MeditationPreset): Str
     preset.gongFreqHz?.let { freq ->
         parts.add(context.getString(bellNameRes(freq)))
     }
+    preset.startGongCount?.let { count ->
+        parts.add(context.getString(R.string.preset_summary_strikes_start, count))
+    }
+    preset.endGongCount?.let { count ->
+        parts.add(context.getString(R.string.preset_summary_strikes_end, count))
+    }
     preset.gongVolumePercent?.let { vol ->
         parts.add(context.getString(R.string.preset_summary_bell_vol, vol))
     }
@@ -106,6 +112,11 @@ internal fun buildPresetSummary(context: Context, preset: MeditationPreset): Str
     preset.intervalGongFreqHz?.let { freq ->
         if (preset.intervalMins != 0) {
             parts.add(context.getString(bellNameRes(freq)))
+        }
+    }
+    preset.intervalGongCount?.let { count ->
+        if (preset.intervalMins != 0) {
+            parts.add(context.getString(R.string.preset_summary_strikes_interval, count))
         }
     }
     preset.effectiveAmbientSoundscape()?.let { sound ->

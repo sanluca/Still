@@ -163,6 +163,9 @@ class StillTimerService : Service() {
             autoDndEnabled = intent.getBooleanExtra("DND", false)
             val gongVolume = intent.getIntExtra("VOLUME", 100)
             val alertMode = intent.getIntExtra("ALERT_MODE", ALERT_MODE_BOTH)
+            val startCount = intent.getIntExtra("START_COUNT", 1).coerceIn(1, 3)
+            val intervalCount = intent.getIntExtra("INTERVAL_COUNT", 1).coerceIn(1, 3)
+            val endCount = intent.getIntExtra("END_COUNT", 3).coerceIn(1, 3)
             currentAmbientSoundscape = AmbientSoundscape.fromId(intent.getStringExtra("AMBIENT_SOUND"))
             currentAmbientVolume = intent.getIntExtra("AMBIENT_VOLUME", 50).coerceIn(10, 100)
             currentCustomAmbientUri = intent.getStringExtra("AMBIENT_CUSTOM_URI") ?: getSavedCustomAmbientUri(this)
@@ -188,7 +191,20 @@ class StillTimerService : Service() {
             } else {
                 startForeground(NOTIFICATION_ID, notification)
             }
-            startTimer(freq, intervalMins, selectedTime, isResume, elapsedOffset, gongVolume, alertMode, intervalFreq, prepSeconds)
+            startTimer(
+                freq,
+                intervalMins,
+                selectedTime,
+                isResume,
+                elapsedOffset,
+                gongVolume,
+                alertMode,
+                intervalFreq,
+                prepSeconds,
+                startCount,
+                intervalCount,
+                endCount
+            )
         } else if (intent?.action == "UPDATE_AMBIENT") {
             val newSoundscape = AmbientSoundscape.fromId(intent.getStringExtra("AMBIENT_SOUND"))
             val newVolume = intent.getIntExtra("AMBIENT_VOLUME", currentAmbientVolume).coerceIn(10, 100)
@@ -296,7 +312,10 @@ class StillTimerService : Service() {
         gongVolume: Int = 100,
         alertMode: Int = ALERT_MODE_BOTH,
         intervalGongFreqHz: Double = gongFreqHz,
-        prepSeconds: Int = 0
+        prepSeconds: Int = 0,
+        startGongCount: Int = 1,
+        intervalGongCount: Int = 1,
+        endGongCount: Int = 3
     ) {
         if (isTimerRunning) return
         isTimerRunning = true
@@ -401,11 +420,12 @@ class StillTimerService : Service() {
 
                 // Alla ripresa dopo una pausa non si ripete il gong d'inizio
                 if (!isResume) {
+                    val safeStartCount = startGongCount.coerceIn(1, 3)
                     if (shouldVibrate) {
-                        triggerHapticGong(this@StillTimerService, repeatCount = 1)
+                        triggerHapticGong(this@StillTimerService, repeatCount = safeStartCount)
                     }
                     if (shouldPlaySound) {
-                        launchGongWithDucking(gongFreqHz, repeatCount = 1, volumePercent = gongVolume)
+                        launchGongWithDucking(gongFreqHz, repeatCount = safeStartCount, volumePercent = gongVolume)
                     }
                 }
 
@@ -438,11 +458,12 @@ class StillTimerService : Service() {
                         val currentIntervalIndex = totalElapsedSeconds / intervalSec
                         if (currentIntervalIndex > lastIntervalIndex) {
                             lastIntervalIndex = currentIntervalIndex
+                            val safeIntervalCount = intervalGongCount.coerceIn(1, 3)
                             if (shouldVibrate) {
-                                triggerHapticGong(this@StillTimerService, repeatCount = 1)
+                                triggerHapticGong(this@StillTimerService, repeatCount = safeIntervalCount)
                             }
                             if (shouldPlaySound) {
-                                launchGongWithDucking(intervalGongFreqHz, repeatCount = 1, volumePercent = gongVolume)
+                                launchGongWithDucking(intervalGongFreqHz, repeatCount = safeIntervalCount, volumePercent = gongVolume)
                             }
                         }
                     }
@@ -451,11 +472,12 @@ class StillTimerService : Service() {
                         isOvertime = true
                         overtimeStartRealtime = startRealtime + (targetSeconds * 1000L)
                         updateNotification(getString(R.string.notification_overtime))
+                        val safeEndCount = endGongCount.coerceIn(1, 3)
                         if (shouldVibrate) {
-                            triggerHapticGong(this@StillTimerService, repeatCount = 3)
+                            triggerHapticGong(this@StillTimerService, repeatCount = safeEndCount)
                         }
                         if (shouldPlaySound) {
-                            launchGongWithDucking(gongFreqHz, repeatCount = 3, volumePercent = gongVolume)
+                            launchGongWithDucking(gongFreqHz, repeatCount = safeEndCount, volumePercent = gongVolume)
                         }
                     }
 

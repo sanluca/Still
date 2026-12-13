@@ -17,6 +17,11 @@
     <string name="alert_mode_both">Both</string>
     <string name="alert_mode_bell">Bell</string>
     <string name="alert_mode_vibrate">Vibrate</string>
+    <string name="settings_start_strikes">Start strikes:</string>
+    <string name="settings_end_strikes">End strikes:</string>
+    <string name="settings_interval_label">Interval:</string>
+    <string name="settings_interval_off">Off</string>
+    <string name="settings_interval_strikes">Interval strikes:</string>
     <string name="settings_app_version">Still v%1$s</string>
     <string name="status_timer">Meditation Timer</string>
     <string name="settings_color_theme">Theme: %1$s</string>

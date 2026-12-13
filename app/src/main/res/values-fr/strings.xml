@@ -162,6 +162,12 @@
     <string name="preset_summary_dnd_off">NPD Off</string>
     <string name="preset_summary_bell_vol">Cloche %1$d%%</string>
     <string name="preset_summary_ambient_vol">Ambiance %1$d%%</string>
+    <string name="settings_start_gong_count">Coups / vibrations au début :</string>
+    <string name="settings_interval_gong_count">Coups / vibrations intermédiaires :</string>
+    <string name="settings_end_gong_count">Coups / vibrations à la fin :</string>
+    <string name="preset_summary_strikes_start">Début ×%1$d</string>
+    <string name="preset_summary_strikes_interval">Interm. ×%1$d</string>
+    <string name="preset_summary_strikes_end">Fin ×%1$d</string>
     <string name="settings_reminder_title">Rappel de méditation</string>
     <string name="settings_reminder_configure">Configurer</string>
     <string name="dialog_reminder_title">Rappel de méditation</string>
@@ -198,9 +204,9 @@
     <string name="guide_section_privacy_title">Confidentialité en bref</string>
     <string name="guide_section_privacy_body">Sans compte, sans publicité et sans serveur externe. L\'application ne demande aucun accès à Internet : vos préférences, votre historique et vos séances restent strictement locaux sur votre téléphone et votre montre.</string>
     <string name="whats_new_dialog_title">Nouveautés de Still v%1$s</string>
-    <string name="whats_new_item_1">• Nouveau moteur graphique 3D PBR Google Filament sur les 4 styles de minuteur, dont la Bougie avec bougeoir en laiton brossé, flamme dynamique et étincelles montantes.</string>
-    <string name="whats_new_item_2">• Volume audio indépendant : les cloches et ambiances sonnent au niveau choisi dans l\'application même si le volume multimédia du téléphone est faible ou coupé, avec plafond protecteur au casque et restauration automatique en fin de séance.</string>
-    <string name="whats_new_item_3">• Réglages repensés en 4 onglets adaptatifs (Cloches, Ambiance, Style et Système) et boîtes de dialogue harmonisées pour écrans compacts, grandes polices et tablettes.</string>
-    <string name="whats_new_item_4">• Prise en charge complète en 5 langues (EN, IT, ES, FR, DE) et améliorations du mode Ambient, de la pause persistante, de la carte Tile et des thèmes saisonniers sur Wear OS.</string>
-    <string name="whats_new_item_5">• Mémoire et performances optimisées sur téléphone et montre (consommation de RAM réduite, rotation libre sur tablettes et pliables, retour prédictif et pleine compatibilité Android 15–16).</string>
+    <string-array name="whats_new_items">
+        <item>• Coups et vibrations personnalisables : choisissez séparément 1, 2 ou 3 pour le début, les intervalles intermédiaires et la fin de séance sur smartphone (réglages globaux et Préréglages) et sur Wear OS.</item>
+        <item>• Nouvel intervalle intermédiaire sur Wear OS (Off, 1m–60m) avec 1, 2 ou 3 coups ou vibrations configurables.</item>
+        <item>• Menu Wear OS plus épuré en mode Vibration seule : le volume et la sélection du timbre de cloche sont masqués automatiquement.</item>
+    </string-array>
 </resources>

@@ -95,6 +95,9 @@ internal fun StillPresetEditorDialog(
     var timerStyle by remember(initialPreset) { mutableStateOf(initialPreset?.timerStyle) }
     var colorPaletteId by remember(initialPreset) { mutableStateOf(initialPreset?.colorPaletteId) }
     var autoDndEnabled by remember(initialPreset) { mutableStateOf(initialPreset?.autoDndEnabled) }
+    var startGongCount by remember(initialPreset) { mutableStateOf(initialPreset?.startGongCount) }
+    var intervalGongCount by remember(initialPreset) { mutableStateOf(initialPreset?.intervalGongCount) }
+    var endGongCount by remember(initialPreset) { mutableStateOf(initialPreset?.endGongCount) }
 
     var customAudioAvailable by remember(customAmbientUri) {
         mutableStateOf(!customAmbientUri.isNullOrBlank())
@@ -205,6 +208,7 @@ internal fun StillPresetEditorDialog(
                             ?: (intervalMins ?: 5).coerceIn(1, 999)
                     }
                     val finalIntervalBell = if (finalInterval == 0) null else intervalGongFreqHz
+                    val finalIntervalGongCount = if (finalInterval == 0) null else intervalGongCount
                     val isCustomSound = ambientSoundId == AmbientSoundscape.CUSTOM.id
                     val finalAmbientVolume = if (ambientSoundId == AmbientSoundscape.OFF.id) null else ambientVolumePercent
 
@@ -227,7 +231,10 @@ internal fun StillPresetEditorDialog(
                             customAmbientName = if (isCustomSound) customAmbientName else null,
                             timerStyle = timerStyle,
                             colorPaletteId = colorPaletteId,
-                            autoDndEnabled = autoDndEnabled
+                            autoDndEnabled = autoDndEnabled,
+                            startGongCount = startGongCount,
+                            intervalGongCount = finalIntervalGongCount,
+                            endGongCount = endGongCount
                         )
                     )
                 },
@@ -271,6 +278,9 @@ internal fun StillPresetEditorDialog(
                         timerStyle = currentGlobalSnapshot.timerStyle
                         colorPaletteId = currentGlobalSnapshot.colorPaletteId
                         autoDndEnabled = currentGlobalSnapshot.autoDndEnabled
+                        startGongCount = currentGlobalSnapshot.startGongCount
+                        intervalGongCount = currentGlobalSnapshot.intervalGongCount
+                        endGongCount = currentGlobalSnapshot.endGongCount
                     },
                     onResetAllGlobal = {
                         durationSeconds = null
@@ -287,6 +297,9 @@ internal fun StillPresetEditorDialog(
                         timerStyle = null
                         colorPaletteId = null
                         autoDndEnabled = null
+                        startGongCount = null
+                        intervalGongCount = null
+                        endGongCount = null
                         audioPreview.stopAmbientPreview()
                     }
                 )
@@ -309,6 +322,8 @@ internal fun StillPresetEditorDialog(
                     intervalGongFreqHz = intervalGongFreqHz,
                     onIntervalGongFreqChange = { intervalGongFreqHz = it },
                     defaultIntervalGongFreqHz = currentGlobalSnapshot.intervalGongFreqHz ?: TINGSHA_FREQ_HZ,
+                    intervalGongCount = intervalGongCount,
+                    onIntervalGongCountChange = { intervalGongCount = it },
                     isSoundEnabled = isSoundEnabled,
                     onPreviewBell = { code -> playPreviewGong(code) }
                 )
@@ -329,6 +344,10 @@ internal fun StillPresetEditorDialog(
                             audioPreview.cancelBellPreview()
                         }
                     },
+                    startGongCount = startGongCount,
+                    onStartGongCountChange = { startGongCount = it },
+                    endGongCount = endGongCount,
+                    onEndGongCountChange = { endGongCount = it },
                     isSoundEnabled = isSoundEnabled,
                     onPreviewGong = { freq, vol -> playPreviewGong(freq, vol) }
                 )
@@ -541,6 +560,8 @@ private fun PresetEditorTimingCard(
     intervalGongFreqHz: Double?,
     onIntervalGongFreqChange: (Double?) -> Unit,
     defaultIntervalGongFreqHz: Double,
+    intervalGongCount: Int?,
+    onIntervalGongCountChange: (Int?) -> Unit,
     isSoundEnabled: Boolean,
     onPreviewBell: (Double) -> Unit
 ) {
@@ -714,6 +735,7 @@ private fun PresetEditorTimingCard(
                     onClick = {
                         onIntervalMinsChange(0)
                         onIntervalGongFreqChange(null)
+                        onIntervalGongCountChange(null)
                     },
                     label = { Text(stringResource(R.string.preset_option_off), fontSize = 12.sp) }
                 )
@@ -764,6 +786,19 @@ private fun PresetEditorTimingCard(
                     onSelectBell = { bell -> onIntervalGongFreqChange(bell?.code) },
                     onPreviewBell = { bell -> onPreviewBell(bell.code) }
                 )
+
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = stringResource(R.string.settings_interval_gong_count),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                StillGongCountChips(
+                    selectedCount = intervalGongCount,
+                    onSelectCount = onIntervalGongCountChange,
+                    globalLabel = globalChipLabel
+                )
             }
         }
     }
@@ -780,6 +815,10 @@ private fun PresetEditorBellCard(
     defaultGongVolumePercent: Int,
     alertMode: Int?,
     onAlertModeChange: (Int?) -> Unit,
+    startGongCount: Int?,
+    onStartGongCountChange: (Int?) -> Unit,
+    endGongCount: Int?,
+    onEndGongCountChange: (Int?) -> Unit,
     isSoundEnabled: Boolean,
     onPreviewGong: (Double, Int) -> Unit
 ) {
@@ -806,6 +845,32 @@ private fun PresetEditorBellCard(
                 previewBellFallback = BellSound.fromCode(defaultGongFreqHz, BellSound.CLASSIC_BOWL),
                 onSelectBell = { bell -> onGongFreqChange(bell?.code) },
                 onPreviewBell = { bell -> onPreviewGong(bell.code, gongVolumePercent ?: defaultGongVolumePercent) }
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = stringResource(R.string.settings_start_gong_count),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            StillGongCountChips(
+                selectedCount = startGongCount,
+                onSelectCount = onStartGongCountChange,
+                globalLabel = globalChipLabel
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = stringResource(R.string.settings_end_gong_count),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            StillGongCountChips(
+                selectedCount = endGongCount,
+                onSelectCount = onEndGongCountChange,
+                globalLabel = globalChipLabel
             )
 
             Spacer(modifier = Modifier.height(10.dp))

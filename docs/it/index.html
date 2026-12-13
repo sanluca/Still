@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Still — Timer di Meditazione Offline per Android e Wear OS</title>
+  <meta name="description" content="Still è un timer di meditazione open source 100% offline per Android e Wear OS senza permesso INTERNET: 4 stili 3D PBR (Google Filament), 13 campane tibetane reali, sottofondi ambientali, Google Salute (Health Connect) in sola scrittura e backup CSV aperto.">
+  <meta name="theme-color" content="#0b1711">
+  <link rel="icon" type="image/svg+xml" href="../favicon.svg">
+  <link rel="canonical" href="https://sanluca.github.io/Still/it/">
+  <link rel="alternate" hreflang="en" href="https://sanluca.github.io/Still/">
+  <link rel="alternate" hreflang="it" href="https://sanluca.github.io/Still/it/">
+  <link rel="alternate" hreflang="x-default" href="https://sanluca.github.io/Still/">
+
+  <!-- Open Graph -->
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="it_IT">
+  <meta property="og:locale:alternate" content="en_US">
+  <meta property="og:site_name" content="Still — Timer di Meditazione Offline">
+  <meta property="og:title" content="Still — Timer di Meditazione Offline per Android e Wear OS">
+  <meta property="og:description" content="Timer di meditazione minimalista e 100% offline per Android e Wear OS. Nessun permesso INTERNET, nessun account, zero abbonamenti: campane tibetane reali, timer 3D PBR, app Wear OS autonoma, Health Connect e backup CSV aperto.">
+  <meta property="og:url" content="https://sanluca.github.io/Still/it/">
+  <meta property="og:image" content="https://sanluca.github.io/Still/assets/screenshots/phone_timer.png">
+  <meta property="og:image:alt" content="Timer di meditazione Still su smartphone Android">
+
+  <!-- Twitter Card -->
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="Still — Timer di Meditazione Offline per Android e Wear OS">
+  <meta name="twitter:description" content="Timer di meditazione 100% offline e open source per Android e Wear OS. Zero permessi di rete, zero abbonamenti, campane tibetane reali, grafica 3D PBR e dati CSV aperti.">
+  <meta name="twitter:image" content="https://sanluca.github.io/Still/assets/screenshots/phone_timer.png">
+
+  <link rel="stylesheet" href="../style.css">
+
+  <!-- Dati strutturati (JSON-LD) -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "Still — Timer di Meditazione Offline",
+    "alternateName": "Still Minimal Zen Timer",
+    "description": "Timer di meditazione open source 100% offline per smartphone Android e smartwatch Wear OS. Nessun permesso INTERNET, 4 stili visivi 3D PBR con Google Filament, 13 campane tibetane reali con numero di rintocchi configurabile, sottofondi ambientali con ducking e supporto file audio locali, app Wear OS autonoma con modalità Ambient OLED e rilevazione opzionale locale del battito cardiaco, integrazione Google Salute (Health Connect) in sola scrittura e backup CSV UTF-8 aperto.",
+    "url": "https://sanluca.github.io/Still/it/",
+    "downloadUrl": "https://play.google.com/store/apps/details?id=com.sanluca.still",
+    "installUrl": "https://play.google.com/store/apps/details?id=com.sanluca.still",
+    "sameAs": [
+      "https://github.com/sanluca/Still",
+      "https://play.google.com/store/apps/details?id=com.sanluca.still"
+    ],
+    "applicationCategory": "HealthAndFitnessApplication",
+    "operatingSystem": "Android, Wear OS",
+    "softwareVersion": "3.2.0",
+    "inLanguage": ["it", "en", "es", "fr", "de"],
+    "isAccessibleForFree": true,
+    "license": "https://www.gnu.org/licenses/gpl-3.0.html",
+    "screenshot": [
+      "https://sanluca.github.io/Still/assets/screenshots/phone_timer.png",
+      "https://sanluca.github.io/Still/assets/screenshots/phone_candle.png",
+      "https://sanluca.github.io/Still/assets/screenshots/phone_hourglass.png",
+      "https://sanluca.github.io/Still/assets/screenshots/phone_settings.png",
+      "https://sanluca.github.io/Still/assets/screenshots/phone_stats.png",
+      "https://sanluca.github.io/Still/assets/screenshots/wear_timer.png",
+      "https://sanluca.github.io/Still/assets/screenshots/wear_timer_active.png",
+      "https://sanluca.github.io/Still/assets/screenshots/wear_settings.png"
+    ],
+    "author": {
+      "@type": "Person",
+      "name": "sanluca",
+      "url": "https://github.com/sanluca"
+    },
+    "offers": {
+      "@type": "Offer",
+      "price": "0",
+      "priceCurrency": "EUR"
+    }
+  }
+  </script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Vai al contenuto principale</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="index.html" aria-label="Still — Home">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span>Still</span>
+      </a>
+      <nav aria-label="Navigazione principale">
+        <ul class="nav-links">
+          <li><a href="#features">Funzionalità</a></li>
+          <li><a href="#screenshots">Screenshot</a></li>
+          <li><a href="#compare">Confronto</a></li>
+          <li><a href="https://github.com/sanluca/Still/blob/HEAD/PRIVACY.md" rel="noopener noreferrer">Privacy</a></li>
+          <li><a href="https://github.com/sanluca/Still/blob/HEAD/CHANGELOG.md" rel="noopener noreferrer">Changelog</a></li>
+          <li class="lang-switch" aria-label="Lingua">
+            <a href="../index.html" lang="en" hreflang="en" aria-label="English version">EN</a>
+            <span aria-current="page">IT</span>
+          </li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- Hero -->
+    <section class="hero">
+      <div class="container">
+        <div class="eyebrow">
+          <span class="eyebrow-dot" aria-hidden="true"></span>
+          <span>Google Play: v3.2.0 · Open Testing (Beta): v4.1.0 · Gratuito &amp; Open Source (GPLv3)</span>
+        </div>
+
+        <h1>
+          Pratica silenziosa, <span class="accent">100% offline.</span>
+        </h1>
+
+        <p class="hero-lead">
+          <strong>Still</strong> è un timer di meditazione minimalista per smartphone Android e smartwatch Wear OS — costruito senza alcun permesso di rete, senza account e senza abbonamenti. Solo campane tibetane reali, timer fisici in 3D, sottofondi discreti e dati che restano unicamente sui tuoi dispositivi.
+        </p>
+
+        <div class="hero-actions">
+          <a class="btn btn-primary" href="https://play.google.com/store/apps/details?id=com.sanluca.still" rel="noopener noreferrer">
+            Scarica su Google Play
+          </a>
+          <a class="btn btn-secondary" href="https://github.com/sanluca/Still" rel="noopener noreferrer">
+            Codice Sorgente su GitHub
+          </a>
+        </div>
+
+        <p style="margin: -1.15rem auto 1.65rem; font-size: 0.92rem;">
+          <a href="https://play.google.com/apps/testing/com.sanluca.still" rel="noopener noreferrer">Partecipa al Test Aperto (v4.1.0 Beta) →</a>
+        </p>
+
+        <ul class="hero-meta" aria-label="Caratteristiche tecniche principali">
+          <li>Nessun permesso <code>INTERNET</code></li>
+          <li>Android 8.0+ &amp; Wear OS 2.0+</li>
+          <li>5 lingue (IT · EN · ES · FR · DE)</li>
+          <li>Health Connect in sola scrittura</li>
+        </ul>
+
+        <p class="hero-quote">“Ricordati: tutto è impermanente.”</p>
+
+        <div class="theme-swatches" aria-label="Quattro temi colore stagionali OLED: Primavera, Estate, Autunno, Inverno">
+          <span class="swatch swatch--spring" title="Primavera"></span>
+          <span class="swatch swatch--summer" title="Estate"></span>
+          <span class="swatch swatch--autumn" title="Autunno"></span>
+          <span class="swatch swatch--winter" title="Inverno"></span>
+          <span>4 temi stagionali OLED</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Funzionalità -->
+    <section id="features" class="section">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-kicker">Pensato per la quiete</span>
+          <h2>Tutto ciò che serve per praticare, niente di superfluo</h2>
+          <p>Sviluppato nativamente in Kotlin e Jetpack Compose con architettura modulare condivisa tra smartphone, smartwatch e motore audio.</p>
+        </div>
+
+        <div class="features-grid">
+          <article class="feature-card">
+            <span class="feature-badge">Privacy Totale</span>
+            <h3>Architettura 100% Offline</h3>
+            <p>Nessun modulo di Still dichiara i permessi <code>INTERNET</code> o <code>ACCESS_NETWORK_STATE</code>. Zero account, zero analytics, zero pubblicità e zero server remoti: campane, suoni ambientali e shader 3D girano interamente in locale.</p>
+          </article>
+
+          <article class="feature-card">
+            <span class="feature-badge">Wear OS</span>
+            <h3>App Smartwatch Autonoma</h3>
+            <p>Interfaccia circolare dedicata con corona/ghiera rotante, modalità Ambient OLED nera con protezione anti-burn-in, pausa persistente, Scheda rapida (Tile), Complicazione e rilevazione locale opzionale del battito (<code>BODY_SENSORS</code>, mai inviata a Health Connect).</p>
+          </article>
+
+          <article class="feature-card">
+            <span class="feature-badge">Motore 3D PBR</span>
+            <h3>4 Stili Visivi 3D (Google Filament)</h3>
+            <p>Scegli tra <strong>Essenziale</strong>, <strong>Ruota Zen</strong>, <strong>Clessidra</strong> (fisica 3D della sabbia) e <strong>Candela</strong> (portacandela in ottone, fiamma reattiva all'inclinazione, scintille e fumo), renderizzati con Google Filament 3D PBR, fallback 2D Canvas e cifre nascondibili al tocco.</p>
+          </article>
+
+          <article class="feature-card">
+            <span class="feature-badge">Acustica &amp; Aptica</span>
+            <h3>13 Campane Reali &amp; Rintocchi Su Misura</h3>
+            <p>13 registrazioni reali <code>.ogg</code> di ciotole e campane tibetane con sovrapposizione armonica naturale, volume indipendente (limite protettivo in cuffia + ripristino automatico) e scelta separata di <strong>1, 2 o 3</strong> rintocchi o vibrazioni morbide per inizio, intervalli e fine su telefono e orologio.</p>
+          </article>
+
+          <article class="feature-card">
+            <span class="feature-badge">Ambiente</span>
+            <h3>Sottofondi, Ducking &amp; Audio Locale</h3>
+            <p>Accompagna la pratica con 6 loop naturali <code>.ogg</code> senza stacchi (Media3 ExoPlayer), un bordone procedurale a 136,1 Hz (<code>AudioTrack</code>) o un tuo file locale <code>.mp3</code> / <code>.ogg</code> dal selettore di sistema — con dissolvenze morbide e attenuazione automatica durante le campane.</p>
+          </article>
+
+          <article class="feature-card">
+            <span class="feature-badge">Benessere</span>
+            <h3>Google Salute (Health Connect)</h3>
+            <p>Registra le sessioni completate come record nativi <code>MindfulnessSessionRecord</code> con deduplicazione deterministica e coda offline automatica. Richiede solo <code>WRITE_MINDFULNESS</code> e non legge mai alcun dato dal tuo account.</p>
+          </article>
+
+          <article class="feature-card">
+            <span class="feature-badge">Dati Aperti</span>
+            <h3>Backup CSV Aperto, Preset &amp; Calendario</h3>
+            <p>Consulta serie di giorni e calendario mensile (con eventuali BPM dall'orologio), cambia configurazione con i Preset di Meditazione, attiva promemoria locali silenziosi ed esporta o importa tutto lo storico in standard CSV UTF-8.</p>
+          </article>
+
+          <article class="feature-card">
+            <span class="feature-badge">Affidabilità</span>
+            <h3>Conteggio Rigoroso in Background</h3>
+            <p>Gestito da orologio monotonico in Foreground Service dedicati con wake-lock dinamico, Non Disturbare automatico con ripristino sicuro, regolazioni live <code>±1m</code> / <code>±5m</code>, ritardo iniziale, modalità infinita <code>∞</code> e conteggio Overtime.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Screenshot -->
+    <section id="screenshots" class="section">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-kicker">Interfaccia</span>
+          <h2>Quiete sugli schermi OLED, al telefono e al polso</h2>
+          <p>Schermate scure e riposanti progettate per le pratiche mattutine, le stanze silenziose e i quadranti circolari Wear OS.</p>
+        </div>
+
+        <div class="gallery-group">
+          <div class="gallery-group-title">
+            <h3>Smartphone (Android)</h3>
+            <span>UI adattiva Material 3 · Telefoni compatti &amp; tablet</span>
+          </div>
+          <div class="gallery-grid gallery-grid--phone">
+            <figure class="shot-card">
+              <div class="shot-frame shot-frame--phone">
+                <img src="../assets/screenshots/phone_timer.png" alt="Schermata timer Android di Still con interfaccia scura Essenziale e Ruota Zen" loading="lazy" width="1080" height="2400">
+              </div>
+              <figcaption>
+                <strong>Timer Essenziale / Ruota Zen</strong>
+                Schermata priva di distrazioni con regolazione rapida del tempo e cifre nascondibili al tocco.
+              </figcaption>
+            </figure>
+
+            <figure class="shot-card">
+              <div class="shot-frame shot-frame--phone">
+                <img src="../assets/screenshots/phone_candle.png" alt="Stile visivo Candela 3D di Still renderizzato con Google Filament su Android" loading="lazy" width="1080" height="2400">
+              </div>
+              <figcaption>
+                <strong>Candela 3D — Google Filament</strong>
+                Cera traslucida, portacandela in ottone spazzolato e fiamma volumetrica reattiva all'inclinazione.
+              </figcaption>
+            </figure>
+
+            <figure class="shot-card">
+              <div class="shot-frame shot-frame--phone">
+                <img src="../assets/screenshots/phone_hourglass.png" alt="Stile visivo Clessidra 3D di Still renderizzato con Google Filament su Android" loading="lazy" width="1080" height="2400">
+              </div>
+              <figcaption>
+                <strong>Clessidra 3D — Google Filament</strong>
+                Fisica 3D della sabbia con granelli indipendenti su contrasto OLED riposante.
+              </figcaption>
+            </figure>
+
+            <figure class="shot-card">
+              <div class="shot-frame shot-frame--phone">
+                <img src="../assets/screenshots/phone_settings.png" alt="Schermata impostazioni di Still su Android per campane, ambienti, stili 3D e sistema" loading="lazy" width="1080" height="2400">
+              </div>
+              <figcaption>
+                <strong>Impostazioni &amp; Campane</strong>
+                Configura 13 campane reali, numero rintocchi, ambienti sonori, stili 3D, preset e DND.
+              </figcaption>
+            </figure>
+
+            <figure class="shot-card">
+              <div class="shot-frame shot-frame--phone">
+                <img src="../assets/screenshots/phone_stats.png" alt="Statistiche e calendario storico locale delle meditazioni di Still con export CSV" loading="lazy" width="1080" height="2400">
+              </div>
+              <figcaption>
+                <strong>Storico &amp; Statistiche</strong>
+                Calendario mensile locale, serie giornaliere, sintesi BPM opzionale e backup CSV aperto.
+              </figcaption>
+            </figure>
+          </div>
+        </div>
+
+        <div class="gallery-group">
+          <div class="gallery-group-title">
+            <h3>Smartwatch (Wear OS)</h3>
+            <span>App circolare autonoma · Ambient OLED · Tile &amp; Complicazione</span>
+          </div>
+          <div class="gallery-grid gallery-grid--wear">
+            <figure class="shot-card">
+              <div class="shot-frame shot-frame--wear">
+                <img src="../assets/screenshots/wear_timer.png" alt="Schermata timer circolare Wear OS di Still con anello durata e avvio" loading="lazy" width="454" height="454">
+              </div>
+              <figcaption>
+                <strong>Timer Wear OS</strong>
+                Anello circolare con corona rotante, ritardo iniziale, modalità infinita e Ambient OLED.
+              </figcaption>
+            </figure>
+
+            <figure class="shot-card">
+              <div class="shot-frame shot-frame--wear">
+                <img src="../assets/screenshots/wear_timer_active.png" alt="Sessione di meditazione attiva su Wear OS con arco di avanzamento circolare" loading="lazy" width="454" height="454">
+              </div>
+              <figcaption>
+                <strong>Sessione Attiva &amp; Anello</strong>
+                Arco di avanzamento pulito durante la pratica con wake-lock e Ongoing Activity sul quadrante.
+              </figcaption>
+            </figure>
+
+            <figure class="shot-card">
+              <div class="shot-frame shot-frame--wear">
+                <img src="../assets/screenshots/wear_settings.png" alt="Impostazioni Wear OS di Still per suono campana, solo vibrazione e preparazione" loading="lazy" width="454" height="454">
+              </div>
+              <figcaption>
+                <strong>Impostazioni al Polso</strong>
+                Modalità avviso (con vista pulita Solo Vibrazione), intervalli, rintocchi, temi e sensore HR.
+              </figcaption>
+            </figure>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Confronto -->
+    <section id="compare" class="section">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-kicker">Perché Still</span>
+          <h2>Still a confronto con i timer commerciali</h2>
+          <p>Nessuna gamification a pagamento, nessun obbligo di registrazione e nessuna telemetria nascosta.</p>
+        </div>
+
+        <div class="table-wrap">
+          <table class="compare-table">
+            <thead>
+              <tr>
+                <th scope="col">Criterio</th>
+                <th scope="col" class="col-still">Still</th>
+                <th scope="col">App Commerciali Tipiche</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">Privacy &amp; Rete</th>
+                <td class="col-still"><span class="tag-yes">100% offline</span> — zero permessi <code>INTERNET</code>, zero tracker, nessun account richiesto.</td>
+                <td class="col-other">Accesso cloud obbligatorio, SDK di analytics, notifiche promozionali e profilazione remota.</td>
+              </tr>
+              <tr>
+                <th scope="row">Costi &amp; Abbonamenti</th>
+                <td class="col-still"><span class="tag-yes">Completamente gratuito</span> — tutte le campane, gli ambienti, gli stili 3D e i preset inclusi per sempre.</td>
+                <td class="col-other">Abbonamenti mensili o annuali che bloccano suoni, intervalli e statistiche.</td>
+              </tr>
+              <tr>
+                <th scope="row">Esperienza Wear OS</th>
+                <td class="col-still"><span class="tag-yes">App autonoma al polso</span> — Ambient OLED, intervalli, rintocchi su misura, Tile, Complicazione e HR locale.</td>
+                <td class="col-other">Spesso assente, semplice telecomando del telefono o limitata a un conto alla rovescia base.</td>
+              </tr>
+              <tr>
+                <th scope="row">Proprietà dei Dati</th>
+                <td class="col-still"><span class="tag-yes">CSV UTF-8 aperto</span> per export/import + Google Salute (Health Connect) in sola scrittura.</td>
+                <td class="col-other">Storico chiuso dentro account cloud proprietari senza esportazione libera.</td>
+              </tr>
+              <tr>
+                <th scope="row">Trasparenza</th>
+                <td class="col-still"><span class="tag-yes">Open Source (GPLv3)</span> — ogni permesso e ogni riga di codice sono verificabili su GitHub.</td>
+                <td class="col-other">Codice chiuso con raccolta dati opaca.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="resource-strip" aria-label="Documentazione e trasparenza">
+          <a class="resource-card" href="https://github.com/sanluca/Still/blob/HEAD/PRIVACY.md" rel="noopener noreferrer">
+            <strong>Informativa sulla Privacy (IT / EN) →</strong>
+            <span>Dettagli completi su architettura offline, Health Connect in sola scrittura, backup CSV locale e sensori opzionali.</span>
+          </a>
+          <a class="resource-card" href="https://github.com/sanluca/Still/blob/HEAD/CHANGELOG.md" rel="noopener noreferrer">
+            <strong>Cronologia Versioni (Changelog) →</strong>
+            <span>Storico completo delle release dalla v1.0.0 alla v4.1.0 su smartphone, Wear OS e modulo condiviso.</span>
+          </a>
+          <a class="resource-card" href="https://github.com/sanluca/Still" rel="noopener noreferrer">
+            <strong>Codice Sorgente &amp; Segnalazioni →</strong>
+            <span>Esplora il repository GPLv3, consulta i crediti audio (Pixabay) o invia feedback direttamente su GitHub.</span>
+          </a>
+          <div class="resource-card">
+            <strong>Idee e Nuove Funzioni</strong>
+            <span>Hai un'idea o una funzione da proporre per Still? Scrivi nei commenti su <a href="https://play.google.com/store/apps/details?id=com.sanluca.still" rel="noopener noreferrer">Google Play Store</a> (senza alcuna registrazione) oppure apri una segnalazione su <a href="https://github.com/sanluca/Still/issues" rel="noopener noreferrer">GitHub</a>.</span>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p>Still · Minimal Zen Timer · Licenza GNU GPLv3 · Realizzato da <a href="https://github.com/sanluca" rel="noopener noreferrer">sanluca</a></p>
+      <ul class="footer-links">
+        <li><a href="https://play.google.com/store/apps/details?id=com.sanluca.still" rel="noopener noreferrer">Google Play</a></li>
+        <li><a href="https://github.com/sanluca/Still" rel="noopener noreferrer">GitHub</a></li>
+        <li><a href="https://github.com/sanluca/Still/blob/HEAD/PRIVACY.md" rel="noopener noreferrer">Privacy Policy</a></li>
+        <li><a href="https://github.com/sanluca/Still/blob/HEAD/CHANGELOG.md" rel="noopener noreferrer">Changelog</a></li>
+        <li><a href="../index.html" lang="en" hreflang="en">English</a></li>
+      </ul>
+    </div>
+    <div class="container">
+      <p class="footer-legal">Google Play, Android, Wear OS e Health Connect sono marchi di Google LLC.</p>
+    </div>
+  </footer>
+</body>
+</html>

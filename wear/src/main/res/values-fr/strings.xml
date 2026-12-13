@@ -17,6 +17,11 @@
     <string name="alert_mode_both">Les deux</string>
     <string name="alert_mode_bell">Cloche</string>
     <string name="alert_mode_vibrate">Vibreur</string>
+    <string name="settings_start_strikes">Coups début :</string>
+    <string name="settings_end_strikes">Coups fin :</string>
+    <string name="settings_interval_label">Intervalle :</string>
+    <string name="settings_interval_off">Off</string>
+    <string name="settings_interval_strikes">Coups intermédiaires :</string>
     <string name="settings_app_version">Still v%1$s</string>
     <string name="status_timer">Minuteur Zen</string>
     <string name="settings_color_theme">Thème : %1$s</string>

@@ -17,6 +17,11 @@
     <string name="alert_mode_both">Ambos</string>
     <string name="alert_mode_bell">Campana</string>
     <string name="alert_mode_vibrate">Vibrar</string>
+    <string name="settings_start_strikes">Toques inicio:</string>
+    <string name="settings_end_strikes">Toques final:</string>
+    <string name="settings_interval_label">Intervalo:</string>
+    <string name="settings_interval_off">Off</string>
+    <string name="settings_interval_strikes">Toques intermedios:</string>
     <string name="settings_app_version">Still v%1$s</string>
     <string name="status_timer">Temporizador Zen</string>
     <string name="settings_color_theme">Tema: %1$s</string>

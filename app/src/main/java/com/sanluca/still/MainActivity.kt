@@ -539,7 +539,10 @@ private fun MeditationTimerScreen(
                 pickCustomAudioLauncher.launch(arrayOf("audio/mpeg", "audio/ogg", "application/ogg"))
             },
             onOpenPresetManager = { stateHolder.showPresetManagerDialog = true },
-            onOpenReminderSettings = { stateHolder.showReminderDialog = true }
+            onOpenReminderSettings = { stateHolder.showReminderDialog = true },
+            onStartGongCountChange = stateHolder::updateStartGongCount,
+            onIntervalGongCountChange = stateHolder::updateIntervalGongCount,
+            onEndGongCountChange = stateHolder::updateEndGongCount
         )
     }
 
@@ -649,7 +652,10 @@ private fun MeditationTimerScreen(
                     customAmbientUri = stateHolder.customAmbientUri,
                     customAmbientName = stateHolder.customAmbientName,
                     presetCount = stateHolder.presets.size,
-                    reminderSummary = formatReminderSummary(context, stateHolder.reminderSettings)
+                    reminderSummary = formatReminderSummary(context, stateHolder.reminderSettings),
+                    startGongCount = stateHolder.startGongCount,
+                    intervalGongCount = stateHolder.intervalGongCount,
+                    endGongCount = stateHolder.endGongCount
                 ),
                 actions = settingsActions
             )

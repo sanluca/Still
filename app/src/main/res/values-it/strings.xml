@@ -162,6 +162,12 @@
     <string name="preset_summary_dnd_off">DND Spento</string>
     <string name="preset_summary_bell_vol">Campana %1$d%%</string>
     <string name="preset_summary_ambient_vol">Sottofondo %1$d%%</string>
+    <string name="settings_start_gong_count">Rintocchi / vibrazioni all\'inizio:</string>
+    <string name="settings_interval_gong_count">Rintocchi / vibrazioni intermedie:</string>
+    <string name="settings_end_gong_count">Rintocchi / vibrazioni a fine sessione:</string>
+    <string name="preset_summary_strikes_start">Inizio ×%1$d</string>
+    <string name="preset_summary_strikes_interval">Interm. ×%1$d</string>
+    <string name="preset_summary_strikes_end">Fine ×%1$d</string>
     <string name="settings_reminder_title">Promemoria Meditazione</string>
     <string name="settings_reminder_configure">Configura</string>
     <string name="dialog_reminder_title">Promemoria Meditazione</string>
@@ -198,9 +204,9 @@
     <string name="guide_section_privacy_title">Privacy in breve</string>
     <string name="guide_section_privacy_body">Nessun account, nessuna pubblicità e nessun server esterno. L\'app non richiede accesso a Internet: preferenze, storico e sessioni restano salvati solo localmente sul tuo telefono e sul tuo orologio.</string>
     <string name="whats_new_dialog_title">Novità di Still v%1$s</string>
-    <string name="whats_new_item_1">• Nuovo motore grafico 3D PBR Google Filament su tutti e 4 gli stili del timer, inclusa la Candela con portacandela in ottone spazzolato, fiamma dinamica e scintille.</string>
-    <string name="whats_new_item_2">• Volume audio indipendente: campane e sottofondi suonano al livello scelto nell\'app anche se il volume multimediale del telefono è basso o a zero, con limite protettivo in cuffia e ripristino automatico a fine sessione.</string>
-    <string name="whats_new_item_3">• Impostazioni ridisegnate in 4 schede adattive (Campane, Ambiente, Stile e Sistema) e dialoghi uniformati per schermi compatti, caratteri grandi e tablet.</string>
-    <string name="whats_new_item_4">• Supporto completo a 5 lingue (IT, EN, ES, FR, DE) e miglioramenti per Ambient Mode, pausa persistente, Tile e temi stagionali su Wear OS.</string>
-    <string name="whats_new_item_5">• Prestazioni e memoria ottimizzate su telefono e orologio (minore consumo di RAM, rotazione libera su tablet e pieghevoli, gesto Indietro predittivo e piena compatibilità con Android 15 e 16).</string>
+    <string-array name="whats_new_items">
+        <item>• Rintocchi e vibrazioni personalizzabili: scegli separatamente 1, 2 o 3 per inizio, intervalli intermedi e fine sessione su smartphone (impostazioni globali e Preset) e su Wear OS.</item>
+        <item>• Nuovo intervallo intermedio su Wear OS (Off, 1m–60m) con 1, 2 o 3 rintocchi o vibrazioni configurabili.</item>
+        <item>• Menu Wear OS più pulito in modalità Solo Vibrazione: volume campana e selezione del timbro vengono nascosti automaticamente.</item>
+    </string-array>
 </resources>
