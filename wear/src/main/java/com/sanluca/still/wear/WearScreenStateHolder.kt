@@ -38,22 +38,28 @@ internal class WearScreenStateHolder(
 ) {
     private val initialSnapshot: WearTimerSnapshot = StillTimerService.timerState.value
     private val initialRunning: Boolean = StillTimerService.isServiceRunning || initialSnapshot.isRunning
+    private val initialPaused: Boolean = !initialRunning && initialSnapshot.isPaused
+    private var serviceCommandActive: Boolean = initialRunning
     private val clockFormatter = SimpleDateFormat("HH:mm", Locale.getDefault())
     private val pendingAmbientTick = PendingAmbientTick()
 
     var selectedTimeInSeconds by mutableIntStateOf(
-        if (initialRunning) initialSnapshot.initialTime else getSavedSelectedTime(context)
+        if (initialRunning || initialPaused) initialSnapshot.initialTime else getSavedSelectedTime(context)
     )
     var prepTimeSeconds by mutableIntStateOf(getSavedPrepTime(context))
     var gongFreqHz by mutableDoubleStateOf(getSavedGongFrequency(context))
     var gongVolumePercent by mutableIntStateOf(getSavedGongVolume(context))
     var alertMode by mutableIntStateOf(getSavedAlertMode(context))
+    var intervalMins by mutableIntStateOf(getSavedIntervalMins(context))
+    var startGongCount by mutableIntStateOf(getSavedStartGongCount(context))
+    var intervalGongCount by mutableIntStateOf(getSavedIntervalGongCount(context))
+    var endGongCount by mutableIntStateOf(getSavedEndGongCount(context))
     var currentClockText by mutableStateOf(clockFormatter.format(Date()))
 
     var isPreparing by mutableStateOf(if (initialRunning) initialSnapshot.isPreparing else false)
     var prepTimeLeftSeconds by mutableIntStateOf(if (initialRunning) initialSnapshot.prepLeft else 0)
     var timeLeftInSeconds by mutableIntStateOf(
-        if (initialRunning) {
+        if (initialRunning || initialPaused) {
             initialSnapshot.timeLeft
         } else if (selectedTimeInSeconds == -1) {
             0
@@ -61,14 +67,18 @@ internal class WearScreenStateHolder(
             selectedTimeInSeconds
         }
     )
-    var isOvertime by mutableStateOf(if (initialRunning) initialSnapshot.isOvertime else false)
-    var overtimeSeconds by mutableIntStateOf(if (initialRunning) initialSnapshot.overtimeSeconds else 0)
+    var isOvertime by mutableStateOf(if (initialRunning || initialPaused) initialSnapshot.isOvertime else false)
+    var overtimeSeconds by mutableIntStateOf(if (initialRunning || initialPaused) initialSnapshot.overtimeSeconds else 0)
 
     var isTimerRunning by mutableStateOf(initialRunning)
     var hasObservedRunningService by mutableStateOf(initialRunning)
     var pendingStartAfterNotificationPermission by mutableStateOf(false)
     var sessionStartTime by mutableStateOf<Instant?>(
-        if (initialRunning && !initialSnapshot.isPreparing) Instant.now() else null
+        when {
+            (initialRunning && !initialSnapshot.isPreparing) || initialPaused ->
+                initialSnapshot.sessionStartEpochMilli?.let(Instant::ofEpochMilli) ?: Instant.now()
+            else -> null
+        }
     )
 
     val progress: Float
@@ -119,6 +129,7 @@ internal class WearScreenStateHolder(
             }
         } else if (hasObservedRunningService && !StillTimerService.isServiceRunning && isTimerRunning) {
             hasObservedRunningService = false
+            serviceCommandActive = false
             isTimerRunning = false
             isPreparing = false
         }
@@ -162,7 +173,8 @@ internal class WearScreenStateHolder(
 
     fun syncServiceForRunningState() {
         if (isTimerRunning) {
-            if (!StillTimerService.isServiceRunning) {
+            if (!serviceCommandActive && !StillTimerService.isServiceRunning) {
+                serviceCommandActive = true
                 if (sessionStartTime == null) {
                     val serviceIntent = Intent(context, StillTimerService::class.java).apply {
                         action = StillTimerService.ACTION_START
@@ -172,10 +184,19 @@ internal class WearScreenStateHolder(
                         putExtra(StillTimerService.EXTRA_PREP, prepTimeSeconds)
                         putExtra(StillTimerService.EXTRA_ALERT_MODE, alertMode)
                         putExtra(StillTimerService.EXTRA_VOLUME, gongVolumePercent)
+                        putExtra(StillTimerService.EXTRA_INTERVAL_MINS, intervalMins)
+                        putExtra(StillTimerService.EXTRA_START_COUNT, startGongCount)
+                        putExtra(StillTimerService.EXTRA_INTERVAL_COUNT, intervalGongCount)
+                        putExtra(StillTimerService.EXTRA_END_COUNT, endGongCount)
                     }
                     context.startForegroundService(serviceIntent)
                 } else {
                     // Resume
+                    val elapsedBeforePause = when {
+                        selectedTimeInSeconds == -1 -> timeLeftInSeconds.coerceAtLeast(0)
+                        isOvertime -> selectedTimeInSeconds.coerceAtLeast(0) + overtimeSeconds.coerceAtLeast(0)
+                        else -> (selectedTimeInSeconds - timeLeftInSeconds).coerceAtLeast(0)
+                    }
                     val serviceIntent = Intent(context, StillTimerService::class.java).apply {
                         action = StillTimerService.ACTION_START
                         putExtra(StillTimerService.EXTRA_FREQ, gongFreqHz)
@@ -186,18 +207,27 @@ internal class WearScreenStateHolder(
                         putExtra(StillTimerService.EXTRA_VOLUME, gongVolumePercent)
                         putExtra(StillTimerService.EXTRA_IS_OVERTIME, isOvertime)
                         putExtra(StillTimerService.EXTRA_OVERTIME_SECONDS, overtimeSeconds)
+                        putExtra(StillTimerService.EXTRA_INTERVAL_MINS, intervalMins)
+                        putExtra(StillTimerService.EXTRA_START_COUNT, startGongCount)
+                        putExtra(StillTimerService.EXTRA_INTERVAL_COUNT, intervalGongCount)
+                        putExtra(StillTimerService.EXTRA_END_COUNT, endGongCount)
+                        putExtra(StillTimerService.EXTRA_ELAPSED_OFFSET, elapsedBeforePause)
                     }
                     context.startForegroundService(serviceIntent)
                 }
             }
         } else {
             hasObservedRunningService = false
-            if (StillTimerService.isServiceRunning) {
-                val stopIntent = Intent(context, StillTimerService::class.java).apply {
-                    action = StillTimerService.ACTION_STOP
+            if (serviceCommandActive || StillTimerService.isServiceRunning) {
+                serviceCommandActive = false
+                val pauseIntent = Intent(context, StillTimerService::class.java).apply {
+                    action = if (sessionStartTime != null) {
+                        StillTimerService.ACTION_PAUSE
+                    } else {
+                        StillTimerService.ACTION_STOP
+                    }
                 }
-                context.startService(stopIntent)
-                StillTimerService.isServiceRunning = false
+                context.startService(pauseIntent)
             }
             isPreparing = false
         }
@@ -233,6 +263,30 @@ internal class WearScreenStateHolder(
         savePrepTime(context, newPrep)
     }
 
+    fun updateIntervalMins(newMins: Int) {
+        val clamped = newMins.coerceIn(0, 999)
+        intervalMins = clamped
+        saveIntervalMins(context, clamped)
+    }
+
+    fun updateStartGongCount(newCount: Int) {
+        val clamped = newCount.coerceIn(1, 3)
+        startGongCount = clamped
+        saveStartGongCount(context, clamped)
+    }
+
+    fun updateIntervalGongCount(newCount: Int) {
+        val clamped = newCount.coerceIn(1, 3)
+        intervalGongCount = clamped
+        saveIntervalGongCount(context, clamped)
+    }
+
+    fun updateEndGongCount(newCount: Int) {
+        val clamped = newCount.coerceIn(1, 3)
+        endGongCount = clamped
+        saveEndGongCount(context, clamped)
+    }
+
     fun toggleTimer(onRequestNotificationPermission: (String) -> Unit) {
         if (!isTimerRunning) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -260,15 +314,16 @@ internal class WearScreenStateHolder(
 
     fun resetTimerState() {
         cancelGongVibration(context)
-        if (StillTimerService.isServiceRunning) {
+        if (serviceCommandActive || StillTimerService.isServiceRunning) {
+            serviceCommandActive = false
             val stopIntent = Intent(context, StillTimerService::class.java).apply {
                 action = StillTimerService.ACTION_STOP
             }
             context.startService(stopIntent)
-            StillTimerService.isServiceRunning = false
         }
         hasObservedRunningService = false
         StillTimerService.clearHeartRateSamples()
+        StillTimerService.clearPausedSnapshot(selectedTimeInSeconds)
         pendingAmbientTick.hasPending = false
 
         isTimerRunning = false

@@ -85,5 +85,25 @@ class SessionPresetStoreTest {
         assertEquals(BellSound.DEEP_BOWL.code, freeTimer.intervalGongFreqHz!!, 0.0)
         assertEquals(ALERT_MODE_VIBRATION, freeTimer.alertMode)
         assertEquals(TIMER_STYLE_ESSENTIAL, freeTimer.timerStyle)
+        assertNull(freeTimer.startGongCount)
+        assertNull(freeTimer.intervalGongCount)
+        assertNull(freeTimer.endGongCount)
+    }
+
+    @Test
+    fun normalizePreset_clampsGongCountsAndPreservesValidChoices() {
+        val clamped = normalizePreset(
+            MeditationPreset(
+                name = "Rintocchi",
+                startGongCount = 0,
+                intervalGongCount = 2,
+                endGongCount = 9
+            )
+        )
+        assertNotNull(clamped)
+        clamped!!
+        assertEquals(1, clamped.startGongCount)
+        assertEquals(2, clamped.intervalGongCount)
+        assertEquals(3, clamped.endGongCount)
     }
 }

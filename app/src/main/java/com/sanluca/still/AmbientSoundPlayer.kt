@@ -152,7 +152,7 @@ private class BiquadFilter {
  *   senza stacchi tramite Jetpack Media3 ExoPlayer.
  * - Bordone continuo a 136.1 Hz (frequenza Om) sintetizzato in streaming PCM 16-bit stereo via AudioTrack.
  * Supporta dissolvenze raised-cosine (fade-in/fade-out), curva di volume quadratica percettiva,
- * ducking morbido durante le campane e rilascio garantito delle risorse senza toccare il volume di sistema.
+ * ducking morbido durante le campane e rilascio garantito delle risorse native/player.
  */
 internal class AmbientSoundPlayer(
     private val scope: CoroutineScope
@@ -640,6 +640,7 @@ internal class AmbientSoundPlayer(
                 val focusResult = audioManager.requestAudioFocus(request)
                 focusRequested = true
                 if (focusResult != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+                    stopRequestedBySystem.set(true)
                     return@launch
                 }
             }
@@ -789,6 +790,13 @@ internal class AmbientSoundPlayer(
         } catch (_: Exception) {
             // Gestione sicura in caso di indisponibilita temporanea del mixer audio
         } finally {
+            synchronized(controlLock) {
+                if (streamJob === coroutineContext[Job] && stopRequestedBySystem.get()) {
+                    activeSoundscape = AmbientSoundscape.OFF
+                    activeCustomUri = null
+                    fadeOutRequested = false
+                }
+            }
             if (noisyReceiverRegistered) {
                 try {
                     appContext.unregisterReceiver(noisyReceiver)

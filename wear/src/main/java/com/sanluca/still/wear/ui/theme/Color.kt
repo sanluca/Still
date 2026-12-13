@@ -4,13 +4,43 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.ui.graphics.Color
 import com.sanluca.still.wear.R
 
-internal val OvertimeGold = Color(0xFFFFCA58)
+internal data class StillExtendedColors(
+    val titleColor: Color,
+    val overtime: Color
+)
+
+internal val SpringExtendedColors = StillExtendedColors(
+    titleColor = Color(0xFFF596AA),
+    overtime = Color(0xFFFFD166)
+)
+
+internal val SummerExtendedColors = StillExtendedColors(
+    titleColor = Color(0xFFFFD166),
+    overtime = Color(0xFFFFD166)
+)
+
+internal val AutumnExtendedColors = StillExtendedColors(
+    titleColor = Color(0xFFF4C95D),
+    overtime = Color(0xFFF4C95D)
+)
+
+internal val WinterExtendedColors = StillExtendedColors(
+    titleColor = Color(0xFFA9E5FF),
+    overtime = Color(0xFFFFD166)
+)
 
 internal enum class StillColorPalette(val id: String, val labelRes: Int, val swatchColor: Color) {
     SPRING("spring", R.string.theme_spring, Color(0xFFF596AA)),
     SUMMER("summer", R.string.theme_summer, Color(0xFFE85D75)),
     AUTUMN("autumn", R.string.theme_autumn, Color(0xFF6A994E)),
     WINTER("winter", R.string.theme_winter, Color(0xFFE06D53));
+
+    fun extendedColors(): StillExtendedColors = when (this) {
+        SPRING -> SpringExtendedColors
+        SUMMER -> SummerExtendedColors
+        AUTUMN -> AutumnExtendedColors
+        WINTER -> WinterExtendedColors
+    }
 
     companion object {
         fun fromId(id: String?): StillColorPalette = when (id) {

@@ -74,7 +74,7 @@ dependencies {
     implementation("androidx.wear:wear:1.3.0")
     implementation("androidx.wear:wear-ongoing:1.1.0")
     implementation(libs.androidx.fragment.ktx)
-    implementation("com.google.android.gms:play-services-wearable:18.2.0")
+    implementation(libs.play.services.wearable)
 
     // Wear OS Tiles, Protolayout & Watch Face Complications
     implementation("androidx.wear.tiles:tiles:1.4.0")

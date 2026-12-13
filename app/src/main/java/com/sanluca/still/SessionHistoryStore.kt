@@ -57,7 +57,9 @@ internal fun savePendingWatchSession(context: Context, durationSec: Int, startIn
 
 internal fun getPendingWatchSessions(context: Context): List<PendingSessionEntry> {
     val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-    val set = prefs.getStringSet(KEY_PENDING_HEALTH_SESSIONS, emptySet()) ?: emptySet()
+    val set = synchronized(historyPrefsLock) {
+        (prefs.getStringSet(KEY_PENDING_HEALTH_SESSIONS, emptySet()) ?: emptySet()).toSet()
+    }
     return set.mapNotNull { raw ->
         val parts = raw.split("|")
         if (parts.size >= 3) {
@@ -124,7 +126,9 @@ internal fun deleteSessionFromLocalHistory(context: Context, rawString: String) 
 
 internal fun getLocalSessionHistory(context: Context): List<SessionLogEntry> {
     val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-    val set = prefs.getStringSet(KEY_SESSION_HISTORY, emptySet()) ?: emptySet()
+    val set = synchronized(historyPrefsLock) {
+        (prefs.getStringSet(KEY_SESSION_HISTORY, emptySet()) ?: emptySet()).toSet()
+    }
     val sdf = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault())
 
     return set.mapNotNull { raw ->

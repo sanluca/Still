@@ -24,6 +24,10 @@
     <string name="button_start_meditation">Start Meditation</string>
     <string name="button_save_and_reset">Save and Reset</string>
     <string name="dialog_settings_title">Still Settings</string>
+    <string name="settings_tab_bells">Bells</string>
+    <string name="settings_tab_ambient">Ambient</string>
+    <string name="settings_tab_style">Style</string>
+    <string name="settings_tab_system">System</string>
     <string name="settings_prep_delay">Preparation Delay (before Gong):</string>
     <string name="settings_prep_label">Seconds to wait</string>
     <string name="settings_prep_placeholder">e.g. 10</string>
@@ -158,6 +162,12 @@
     <string name="preset_summary_dnd_off">DND Off</string>
     <string name="preset_summary_bell_vol">Bell %1$d%%</string>
     <string name="preset_summary_ambient_vol">Ambient %1$d%%</string>
+    <string name="settings_start_gong_count">Start strikes / vibrations:</string>
+    <string name="settings_interval_gong_count">Intermediate strikes / vibrations:</string>
+    <string name="settings_end_gong_count">End strikes / vibrations:</string>
+    <string name="preset_summary_strikes_start">Start ×%1$d</string>
+    <string name="preset_summary_strikes_interval">Int. ×%1$d</string>
+    <string name="preset_summary_strikes_end">End ×%1$d</string>
     <string name="settings_reminder_title">Meditation Reminder</string>
     <string name="settings_reminder_configure">Configure</string>
     <string name="dialog_reminder_title">Meditation Reminder</string>
@@ -190,11 +200,13 @@
     <string name="guide_section_meditate_title">How to meditate</string>
     <string name="guide_section_meditate_body">Choose a duration, start the timer, close your eyes, and follow your natural breath; if your mind wanders, gently bring it back. Remember: everything is impermanent.</string>
     <string name="guide_section_about_title">What is Still</string>
-    <string name="guide_section_about_body">Still is a quiet, minimalist meditation timer. It features synthesized bells and local ambient soundscapes that work completely offline, with local Wear OS sync and optional Google Health Connect logging.</string>
+    <string name="guide_section_about_body">Still is a quiet, minimalist meditation timer. It features real Tibetan bell recordings and local ambient soundscapes that work completely offline, with local Wear OS sync and optional Google Health Connect logging.</string>
     <string name="guide_section_privacy_title">Privacy at a glance</string>
     <string name="guide_section_privacy_body">No account, no ads, and no external servers. The app requires no Internet access: your preferences, history, and sessions stay strictly local on your phone and watch.</string>
     <string name="whats_new_dialog_title">What\'s New in Still v%1$s</string>
-    <string name="whats_new_item_1">• Contemplative fade-in quote on app launch (tap anywhere to dismiss).</string>
-    <string name="whats_new_item_2">• New offline guide accessible from the \"?\" button in the top bar.</string>
-    <string name="whats_new_item_3">• On Wear OS: On/Off heart rate toggle in settings and more reliable ongoing activity updates.</string>
+    <string-array name="whats_new_items">
+        <item>• Customizable bell strikes and vibrations: choose 1, 2, or 3 independently for session start, intermediate intervals, and completion across smartphone (global settings and Presets) and Wear OS.</item>
+        <item>• New intermediate interval on Wear OS (Off, 1m–60m) with configurable 1, 2, or 3 strikes or vibrations.</item>
+        <item>• Cleaner Wear OS menu in Vibration-only mode: bell volume and bell sound selection are automatically hidden when sound is turned off.</item>
+    </string-array>
 </resources>

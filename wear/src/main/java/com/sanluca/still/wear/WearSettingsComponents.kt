@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -86,6 +87,8 @@ internal fun SettingsStepChip(
     modifier: Modifier = Modifier,
     fontSizeSp: Float = 12f
 ) {
+    val fontScale = LocalDensity.current.fontScale
+    val effectiveFontSp = (fontSizeSp / (fontScale / 1.2f).coerceAtLeast(1f)).coerceAtLeast(9.5f)
     val shape = RoundedCornerShape(18.dp)
     val containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (enabled) 0.28f else 0.10f)
     val contentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.32f)
@@ -94,20 +97,21 @@ internal fun SettingsStepChip(
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
-            .widthIn(min = 40.dp)
+            .widthIn(min = 38.dp)
             .heightIn(min = 36.dp)
             .clip(shape)
             .background(containerColor, shape)
             .border(1.dp, borderColor, shape)
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 6.dp)
+            .padding(horizontal = 6.dp, vertical = 6.dp)
     ) {
         Text(
             text = text,
-            fontSize = fontSizeSp.sp,
-            lineHeight = (fontSizeSp + 2f).sp,
+            fontSize = effectiveFontSp.sp,
+            lineHeight = (effectiveFontSp + 2f).sp,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
+            softWrap = false,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
             color = contentColor

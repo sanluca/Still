@@ -17,11 +17,22 @@ private fun getSystemVibrator(context: Context): Vibrator? {
     }
 }
 
+internal fun buildFallbackGongTimings(repeatCount: Int): LongArray {
+    val count = repeatCount.coerceIn(1, 3)
+    return LongArray(count * 2) { index ->
+        when {
+            index == 0 -> 0L
+            index % 2 == 1 -> 220L
+            else -> 750L
+        }
+    }
+}
+
 fun triggerHapticGong(context: Context, repeatCount: Int = 1) {
     try {
         val vibrator = getSystemVibrator(context)
         if (vibrator != null && vibrator.hasVibrator()) {
-            val count = if (repeatCount >= 3) 3 else 1
+            val count = repeatCount.coerceIn(1, 3)
             val effect = if (vibrator.hasAmplitudeControl()) {
                 val pulseTimings = longArrayOf(60, 80, 120, 90, 70)
                 val pulseAmplitudes = intArrayOf(45, 105, 145, 90, 35)
@@ -44,12 +55,7 @@ fun triggerHapticGong(context: Context, repeatCount: Int = 1) {
                 }
                 VibrationEffect.createWaveform(timings, amplitudes, -1)
             } else {
-                val timings = if (count >= 3) {
-                    longArrayOf(0, 220, 750, 220, 750, 220)
-                } else {
-                    longArrayOf(0, 220)
-                }
-                VibrationEffect.createWaveform(timings, -1)
+                VibrationEffect.createWaveform(buildFallbackGongTimings(count), -1)
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 val vibrationAttributes = android.os.VibrationAttributes.createForUsage(

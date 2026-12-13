@@ -1,18 +1,7 @@
 # Regole ProGuard / R8 per il modulo :wear (Still Watch)
-
-# 1. Jetpack Compose
--keepclassmembers class * {
-    @androidx.compose.runtime.Composable *;
-}
-
-# 2. Wear OS Tiles & ProtoLayout
--keep class androidx.wear.tiles.TileService { *; }
--keep class androidx.wear.protolayout.** { <methods>; }
-
-# 3. Google Play Services Wearable
--keep class com.google.android.gms.wearable.** { *; }
-
-# 4. Servizi Wear registrati nel Manifest
--keep class com.sanluca.still.wear.StillTimerService { *; }
--keep class com.sanluca.still.wear.StillTileService { *; }
--keep class com.sanluca.still.wear.StillComplicationService { *; }
+#
+# Non sono necessarie regole -keep manuali o package-wide:
+# - Jetpack Compose, Wear OS Tiles, ProtoLayout, Watchface Complications e Play Services Wearable
+#   includono già le proprie consumer rules ufficiali negli AAR.
+# - I componenti Android (Activity, Service, TileService, ComplicationDataSourceService) sono
+#   preservati automaticamente dalle regole generate da AAPT2 a partire da AndroidManifest.xml.

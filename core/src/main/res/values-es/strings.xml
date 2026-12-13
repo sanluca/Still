@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bell_name_classic_bowl">Cuenco tibetano</string>
+    <string name="bell_name_pure_bell">Campana pura</string>
+    <string name="bell_name_tibetan_gong">Gong tibetano</string>
+    <string name="bell_name_temple_bowl">Cuenco del templo</string>
+    <string name="bell_name_high_zen">Campana Zen aguda</string>
+    <string name="bell_name_harmonic_bowl">Cuenco armónico</string>
+    <string name="bell_name_warm_bowl">Cuenco cálido</string>
+    <string name="bell_name_eflat_bowl">Cuenco en Mi♭</string>
+    <string name="bell_name_monk_gong">Gong del monje</string>
+    <string name="bell_name_bright_strike">Toque claro</string>
+    <string name="bell_name_deep_bowl">Cuenco profundo</string>
+    <string name="bell_name_low_bowl">Cuenco grave</string>
+    <string name="bell_name_natural_bowl">Cuenco natural</string>
+</resources>

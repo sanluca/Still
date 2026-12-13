@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Button
@@ -105,6 +106,9 @@ internal fun StillBottomControls(
         contentAlignment = Alignment.BottomCenter
     ) {
         Column(
+            modifier = Modifier
+                .widthIn(max = 460.dp)
+                .fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             // I controlli inferiori rimangono sempre nel layout e vengono mostrati/nascosti tramite alpha,
@@ -290,6 +294,16 @@ internal fun StillBottomControls(
 
             // --- PULSANTE PRINCIPALE INIZIA / PAUSA / COMPLETA EXTRA ---
             val canStart = isTimerRunning || selectedTimeInSeconds == -1 || timeLeftInSeconds > 0
+            val mainButtonAutoSize = TextAutoSize.StepBased(
+                minFontSize = 11.sp,
+                maxFontSize = 16.sp,
+                stepSize = 0.5.sp
+            )
+            val secondaryButtonAutoSize = TextAutoSize.StepBased(
+                minFontSize = 10.sp,
+                maxFontSize = 14.sp,
+                stepSize = 0.5.sp
+            )
             Button(
                 onClick = {
                     if (isOvertime) {
@@ -321,6 +335,7 @@ internal fun StillBottomControls(
                     maxLines = 1,
                     softWrap = false,
                     overflow = TextOverflow.Ellipsis,
+                    autoSize = mainButtonAutoSize,
                     style = MaterialTheme.typography.titleMedium.copy(
                         fontWeight = if (isOvertime) FontWeight.Bold else FontWeight.Medium
                     ),
@@ -351,7 +366,8 @@ internal fun StillBottomControls(
                         text = stringResource(R.string.button_reset),
                         maxLines = 1,
                         softWrap = false,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        autoSize = secondaryButtonAutoSize
                     )
                 }
 
@@ -368,7 +384,8 @@ internal fun StillBottomControls(
                             text = stringResource(R.string.button_save_planned),
                             maxLines = 1,
                             softWrap = false,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            autoSize = secondaryButtonAutoSize
                         )
                     }
                 } else {
@@ -385,7 +402,8 @@ internal fun StillBottomControls(
                             text = stringResource(R.string.button_save_and_reset),
                             maxLines = 1,
                             softWrap = false,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            autoSize = secondaryButtonAutoSize
                         )
                     }
                 }

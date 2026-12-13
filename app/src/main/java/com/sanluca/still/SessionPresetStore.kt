@@ -29,7 +29,10 @@ internal data class MeditationPreset(
     val customAmbientName: String? = null,
     val timerStyle: Int? = null,
     val colorPaletteId: String? = null,
-    val autoDndEnabled: Boolean? = null
+    val autoDndEnabled: Boolean? = null,
+    val startGongCount: Int? = null,
+    val intervalGongCount: Int? = null,
+    val endGongCount: Int? = null
 ) {
     fun effectiveAmbientSoundscape(): AmbientSoundscape? =
         ambientSoundId?.let { AmbientSoundscape.fromId(it) }
@@ -65,7 +68,10 @@ internal fun normalizePreset(preset: MeditationPreset): MeditationPreset? {
         customAmbientUri = preset.customAmbientUri?.takeIf { it.isNotBlank() },
         customAmbientName = preset.customAmbientName?.takeIf { it.isNotBlank() },
         timerStyle = preset.timerStyle?.takeIf { it in 0..3 },
-        colorPaletteId = preset.colorPaletteId?.let { StillColorPalette.fromId(it).id }
+        colorPaletteId = preset.colorPaletteId?.let { StillColorPalette.fromId(it).id },
+        startGongCount = preset.startGongCount?.coerceIn(1, 3),
+        intervalGongCount = preset.intervalGongCount?.coerceIn(1, 3),
+        endGongCount = preset.endGongCount?.coerceIn(1, 3)
     )
 }
 
@@ -122,7 +128,7 @@ private fun persistPresets(context: Context, presets: List<MeditationPreset>) {
     prefs.edit().putString(KEY_MEDITATION_PRESETS, array.toString()).apply()
 }
 
-private fun presetToJson(preset: MeditationPreset): JSONObject {
+internal fun presetToJson(preset: MeditationPreset): JSONObject {
     return JSONObject().apply {
         put("id", preset.id)
         put("name", preset.name)
@@ -140,10 +146,13 @@ private fun presetToJson(preset: MeditationPreset): JSONObject {
         preset.timerStyle?.let { put("timerStyle", it) }
         preset.colorPaletteId?.let { put("colorPaletteId", it) }
         preset.autoDndEnabled?.let { put("autoDndEnabled", it) }
+        preset.startGongCount?.let { put("startGongCount", it) }
+        preset.intervalGongCount?.let { put("intervalGongCount", it) }
+        preset.endGongCount?.let { put("endGongCount", it) }
     }
 }
 
-private fun parsePresetsJson(raw: String): List<MeditationPreset> {
+internal fun parsePresetsJson(raw: String): List<MeditationPreset> {
     return try {
         val array = JSONArray(raw)
         val result = mutableListOf<MeditationPreset>()
@@ -178,6 +187,12 @@ private fun parsePresetsJson(raw: String): List<MeditationPreset> {
             val colorPaletteId = obj.optNullableString("colorPaletteId")
                 ?.let { StillColorPalette.fromId(it).id }
             val autoDndEnabled = obj.optNullableBoolean("autoDndEnabled")
+            val startGongCount = obj.optNullableInt("startGongCount")
+                ?.coerceIn(1, 3)
+            val intervalGongCount = obj.optNullableInt("intervalGongCount")
+                ?.coerceIn(1, 3)
+            val endGongCount = obj.optNullableInt("endGongCount")
+                ?.coerceIn(1, 3)
 
             result.add(
                 MeditationPreset(
@@ -196,7 +211,10 @@ private fun parsePresetsJson(raw: String): List<MeditationPreset> {
                     customAmbientName = customAmbientName,
                     timerStyle = timerStyle,
                     colorPaletteId = colorPaletteId,
-                    autoDndEnabled = autoDndEnabled
+                    autoDndEnabled = autoDndEnabled,
+                    startGongCount = startGongCount,
+                    intervalGongCount = intervalGongCount,
+                    endGongCount = endGongCount
                 )
             )
         }

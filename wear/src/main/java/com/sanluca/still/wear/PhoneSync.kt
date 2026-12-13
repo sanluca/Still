@@ -1,8 +1,20 @@
 package com.sanluca.still.wear
 
 import android.content.Context
+import com.google.android.gms.wearable.DataClient
 import com.google.android.gms.wearable.PutDataMapRequest
 import com.google.android.gms.wearable.Wearable
+import com.sanluca.still.core.WEAR_KEY_AVG_BPM
+import com.sanluca.still.core.WEAR_KEY_DURATION_SEC
+import com.sanluca.still.core.WEAR_KEY_END_BPM
+import com.sanluca.still.core.WEAR_KEY_END_EPOCH_SEC
+import com.sanluca.still.core.WEAR_KEY_RAW
+import com.sanluca.still.core.WEAR_KEY_START_BPM
+import com.sanluca.still.core.WEAR_KEY_START_EPOCH_SEC
+import com.sanluca.still.core.WEAR_KEY_TIMESTAMP
+import com.sanluca.still.core.WEAR_MEDITATION_COMPLETED_PATH
+import com.sanluca.still.core.WEAR_VALID_BPM_MAX
+import com.sanluca.still.core.WEAR_VALID_BPM_MIN
 import java.time.Instant
 
 private const val KEY_PENDING_SESSIONS = "pending_watch_sessions"
@@ -43,6 +55,33 @@ private fun removePendingSessionOnWatch(context: Context, raw: String) {
     }
 }
 
+private fun enqueueSessionDataItem(
+    dataClient: DataClient,
+    appContext: Context,
+    raw: String,
+    durationSec: Int,
+    startEpochSec: Long,
+    endEpochSec: Long,
+    startBpm: Int?,
+    endBpm: Int?,
+    avgBpm: Int?
+) {
+    val putDataMapReq = PutDataMapRequest.create("$WEAR_MEDITATION_COMPLETED_PATH/$startEpochSec").apply {
+        dataMap.putInt(WEAR_KEY_DURATION_SEC, durationSec)
+        dataMap.putLong(WEAR_KEY_START_EPOCH_SEC, startEpochSec)
+        dataMap.putLong(WEAR_KEY_END_EPOCH_SEC, endEpochSec)
+        if (startBpm != null) dataMap.putInt(WEAR_KEY_START_BPM, startBpm)
+        if (endBpm != null) dataMap.putInt(WEAR_KEY_END_BPM, endBpm)
+        if (avgBpm != null) dataMap.putInt(WEAR_KEY_AVG_BPM, avgBpm)
+        dataMap.putString(WEAR_KEY_RAW, raw)
+        dataMap.putLong(WEAR_KEY_TIMESTAMP, System.currentTimeMillis())
+    }
+    val putDataReq = putDataMapReq.asPutDataRequest().setUrgent()
+    dataClient.putDataItem(putDataReq).addOnSuccessListener {
+        removePendingSessionOnWatch(appContext, raw)
+    }
+}
+
 internal fun flushPendingSessionsToPhone(context: Context) {
     val appContext = context.applicationContext ?: context
     try {
@@ -51,30 +90,28 @@ internal fun flushPendingSessionsToPhone(context: Context) {
             (prefs.getStringSet(KEY_PENDING_SESSIONS, emptySet()) ?: emptySet()).toList()
         }
         if (pendingSnapshot.isNotEmpty()) {
+            val validBpmRange = WEAR_VALID_BPM_MIN..WEAR_VALID_BPM_MAX
             val dataClient = Wearable.getDataClient(appContext)
             for (raw in pendingSnapshot) {
                 val parts = raw.split("|")
                 val durationSec = parts.getOrNull(0)?.toIntOrNull() ?: 0
                 val startEpochSec = parts.getOrNull(1)?.toLongOrNull() ?: 0L
                 val endEpochSec = parts.getOrNull(2)?.toLongOrNull() ?: 0L
-                val startBpm = parts.getOrNull(3)?.toIntOrNull()?.takeIf { it in 30..220 }
-                val endBpm = parts.getOrNull(4)?.toIntOrNull()?.takeIf { it in 30..220 }
-                val avgBpm = parts.getOrNull(5)?.toIntOrNull()?.takeIf { it in 30..220 }
+                val startBpm = parts.getOrNull(3)?.toIntOrNull()?.takeIf { it in validBpmRange }
+                val endBpm = parts.getOrNull(4)?.toIntOrNull()?.takeIf { it in validBpmRange }
+                val avgBpm = parts.getOrNull(5)?.toIntOrNull()?.takeIf { it in validBpmRange }
                 if (parts.size >= 3 && durationSec > 0 && startEpochSec > 0 && endEpochSec > 0) {
-                    val putDataMapReq = PutDataMapRequest.create("/meditation_completed/$startEpochSec").apply {
-                        dataMap.putInt("duration_sec", durationSec)
-                        dataMap.putLong("start_epoch_sec", startEpochSec)
-                        dataMap.putLong("end_epoch_sec", endEpochSec)
-                        if (startBpm != null) dataMap.putInt("start_bpm", startBpm)
-                        if (endBpm != null) dataMap.putInt("end_bpm", endBpm)
-                        if (avgBpm != null) dataMap.putInt("avg_bpm", avgBpm)
-                        dataMap.putString("raw", raw)
-                        dataMap.putLong("timestamp", System.currentTimeMillis())
-                    }
-                    val putDataReq = putDataMapReq.asPutDataRequest().setUrgent()
-                    dataClient.putDataItem(putDataReq).addOnSuccessListener {
-                        removePendingSessionOnWatch(appContext, raw)
-                    }
+                    enqueueSessionDataItem(
+                        dataClient = dataClient,
+                        appContext = appContext,
+                        raw = raw,
+                        durationSec = durationSec,
+                        startEpochSec = startEpochSec,
+                        endEpochSec = endEpochSec,
+                        startBpm = startBpm,
+                        endBpm = endBpm,
+                        avgBpm = avgBpm
+                    )
                 } else {
                     removePendingSessionOnWatch(appContext, raw)
                 }
@@ -94,11 +131,12 @@ internal fun sendSessionToPhone(
     avgBpm: Int? = null
 ) {
     val appContext = context.applicationContext ?: context
+    val validBpmRange = WEAR_VALID_BPM_MIN..WEAR_VALID_BPM_MAX
     val startEpochSec = startInstant.epochSecond
     val endEpochSec = endInstant.epochSecond
-    val validStartBpm = startBpm?.takeIf { it in 30..220 }
-    val validEndBpm = endBpm?.takeIf { it in 30..220 }
-    val validAvgBpm = avgBpm?.takeIf { it in 30..220 }
+    val validStartBpm = startBpm?.takeIf { it in validBpmRange }
+    val validEndBpm = endBpm?.takeIf { it in validBpmRange }
+    val validAvgBpm = avgBpm?.takeIf { it in validBpmRange }
     val hasHr = validStartBpm != null || validEndBpm != null || validAvgBpm != null
     val raw = if (hasHr) {
         "$durationSec|$startEpochSec|$endEpochSec|${validStartBpm ?: 0}|${validEndBpm ?: 0}|${validAvgBpm ?: 0}"
@@ -109,24 +147,19 @@ internal fun sendSessionToPhone(
     savePendingSessionOnWatch(appContext, raw)
 
     try {
-        // 1. Invio affidabile offline/background con DataClient
-        // Google Play Services salva i dati localmente sull'orologio e li sincronizza
-        // in automatico appena il telefono è di nuovo visibile/acceso.
-        val dataClient = Wearable.getDataClient(appContext)
-        val putDataMapReq = PutDataMapRequest.create("/meditation_completed/$startEpochSec").apply {
-            dataMap.putInt("duration_sec", durationSec)
-            dataMap.putLong("start_epoch_sec", startEpochSec)
-            dataMap.putLong("end_epoch_sec", endEpochSec)
-            if (validStartBpm != null) dataMap.putInt("start_bpm", validStartBpm)
-            if (validEndBpm != null) dataMap.putInt("end_bpm", validEndBpm)
-            if (validAvgBpm != null) dataMap.putInt("avg_bpm", validAvgBpm)
-            dataMap.putString("raw", raw)
-            dataMap.putLong("timestamp", System.currentTimeMillis())
-        }
-        val putDataReq = putDataMapReq.asPutDataRequest().setUrgent()
-        dataClient.putDataItem(putDataReq).addOnSuccessListener {
-            removePendingSessionOnWatch(appContext, raw)
-        }
+        // Invio affidabile offline/background con DataClient: Play Services accoda e sincronizza
+        // automaticamente appena il telefono torna raggiungibile.
+        enqueueSessionDataItem(
+            dataClient = Wearable.getDataClient(appContext),
+            appContext = appContext,
+            raw = raw,
+            durationSec = durationSec,
+            startEpochSec = startEpochSec,
+            endEpochSec = endEpochSec,
+            startBpm = validStartBpm,
+            endBpm = validEndBpm,
+            avgBpm = validAvgBpm
+        )
     } catch (_: Exception) {
     }
 }

@@ -65,4 +65,13 @@ class StillCoreTest {
         assertEquals(1, ALERT_MODE_SOUND)
         assertEquals(2, ALERT_MODE_VIBRATION)
     }
+
+    @Test
+    fun buildFallbackGongTimings_supportsOneTwoAndThreeStrikesWithClamping() {
+        org.junit.Assert.assertArrayEquals(longArrayOf(0L, 220L), buildFallbackGongTimings(1))
+        org.junit.Assert.assertArrayEquals(longArrayOf(0L, 220L, 750L, 220L), buildFallbackGongTimings(2))
+        org.junit.Assert.assertArrayEquals(longArrayOf(0L, 220L, 750L, 220L, 750L, 220L), buildFallbackGongTimings(3))
+        org.junit.Assert.assertArrayEquals(longArrayOf(0L, 220L), buildFallbackGongTimings(0))
+        org.junit.Assert.assertArrayEquals(longArrayOf(0L, 220L, 750L, 220L, 750L, 220L), buildFallbackGongTimings(9))
+    }
 }

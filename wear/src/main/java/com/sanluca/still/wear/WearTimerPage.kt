@@ -8,11 +8,9 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -23,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -33,10 +32,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.State
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -55,10 +54,20 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sanluca.still.core.formatTime
+import com.sanluca.still.wear.ui.theme.LocalStillColors
+
+private val AmbientPrimaryTextColor = Color(0xFFBDBDBD)
+private val AmbientSecondaryTextColor = Color(0xFF8E8E8E)
+private val AmbientArcColor = Color(0xFF7A7A7A)
+private val BurnInShiftOffsetsDp = arrayOf(
+    0 to 0, -2 to -1, 2 to -1, -2 to 1, 2 to 1, 0 to -2, 0 to 2, -1 to 0, 1 to 0
+)
 
 @Immutable
 internal data class WearTimerPageUiState(
     val isAmbient: Boolean,
+    val burnInProtection: Boolean = false,
+    val ambientShiftStep: Int = 0,
     val isTimerRunning: Boolean,
     val isPreparing: Boolean,
     val isOvertime: Boolean,
@@ -92,6 +101,8 @@ internal fun WearTimerPage(
 ) {
     val (
         isAmbient,
+        burnInProtection,
+        ambientShiftStep,
         isTimerRunning,
         isPreparing,
         isOvertime,
@@ -116,6 +127,13 @@ internal fun WearTimerPage(
     ) = actions
     val haptic = LocalHapticFeedback.current
     val fontScale = LocalDensity.current.fontScale
+    val burnInShift = if (isAmbient && burnInProtection) {
+        BurnInShiftOffsetsDp[ambientShiftStep.mod(BurnInShiftOffsetsDp.size)]
+    } else {
+        0 to 0
+    }
+    val ambientOffsetX = burnInShift.first.dp
+    val ambientOffsetY = burnInShift.second.dp
 
     BoxWithConstraints(
         modifier = modifier.fillMaxSize(),
@@ -130,6 +148,8 @@ internal fun WearTimerPage(
         // 1. CANVAS PERIMETRALE PULITO (Glow radiale soffuso + Traccia di fondo + Arco di avanzamento)
         WearTimerPerimeterCanvas(
             isAmbient = isAmbient,
+            ambientOffsetX = ambientOffsetX,
+            ambientOffsetY = ambientOffsetY,
             isTimerRunning = isTimerRunning,
             isPreparing = isPreparing,
             isOvertime = isOvertime,
@@ -147,11 +167,12 @@ internal fun WearTimerPage(
         val verticalSafePadding = diameter * 0.14f
         val equatorHorizontalPadding = diameter * 0.065f
         val polarExtraHorizontalPadding = diameter * 0.08f
-        val compactTopRow = fontScale > 1.25f && diameter < 210.dp
+        val compactTopRow = fontScale >= 1.25f && diameter < 210.dp
 
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .offset(x = ambientOffsetX, y = ambientOffsetY)
                 .padding(horizontal = equatorHorizontalPadding, vertical = verticalSafePadding),
             verticalArrangement = Arrangement.SpaceBetween,
             horizontalAlignment = Alignment.CenterHorizontally
@@ -234,6 +255,8 @@ internal fun WearTimerPage(
 @Composable
 private fun WearTimerPerimeterCanvas(
     isAmbient: Boolean,
+    ambientOffsetX: Dp,
+    ambientOffsetY: Dp,
     isTimerRunning: Boolean,
     isPreparing: Boolean,
     isOvertime: Boolean,
@@ -264,102 +287,117 @@ private fun WearTimerPerimeterCanvas(
 
     val ringTrackColor = if (isAmbient) Color.Transparent else primaryColor.copy(alpha = 0.14f)
 
-    Canvas(modifier = Modifier.fillMaxSize()) {
-        val w = size.width
-        val h = size.height
-        val centerOffset = Offset(w / 2f, h / 2f)
-        val outerPaddingPx = 4.dp.toPx()
-        val arcDiameter = (minOf(w, h) - outerPaddingPx * 2).coerceAtLeast(10f)
-        val arcTopLeft = Offset((w - arcDiameter) / 2f, (h - arcDiameter) / 2f)
-        val arcSize = Size(arcDiameter, arcDiameter)
-        val strokeWidthPx = if (isAmbient) 1.5.dp.toPx() else 2.5.dp.toPx()
-
-        // A) Bagliore radiale centrale molto soffuso (solo in modalità attiva, spento in Ambient)
-        if (!isAmbient) {
-            val glowAlpha = breathGlowAlphaState?.value ?: 0.10f
-            drawCircle(
-                brush = Brush.radialGradient(
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .drawWithCache {
+                val w = size.width
+                val h = size.height
+                val centerOffset = Offset(w / 2f, h / 2f)
+                val outerPaddingPx = 4.dp.toPx()
+                val arcDiameter = (minOf(w, h) - outerPaddingPx * 2).coerceAtLeast(10f)
+                val arcTopLeft = Offset((w - arcDiameter) / 2f, (h - arcDiameter) / 2f)
+                val arcSize = Size(arcDiameter, arcDiameter)
+                val strokeWidthPx = if (isAmbient) 1.5.dp.toPx() else 2.5.dp.toPx()
+                val arcStroke = Stroke(width = strokeWidthPx, cap = StrokeCap.Round)
+                val glowRadius = arcDiameter * 0.52f
+                val radialBrush = Brush.radialGradient(
                     colors = listOf(
-                        tertiaryColor.copy(alpha = glowAlpha),
-                        primaryColor.copy(alpha = glowAlpha * 0.45f),
+                        tertiaryColor,
+                        primaryColor.copy(alpha = 0.45f),
                         Color.Transparent
                     ),
                     center = centerOffset,
-                    radius = arcDiameter * 0.52f
-                ),
-                radius = arcDiameter * 0.52f,
-                center = centerOffset
-            )
-        }
-
-        // B) Traccia circolare sottile di fondo a 360°
-        drawArc(
-            color = ringTrackColor,
-            startAngle = 0f,
-            sweepAngle = 360f,
-            useCenter = false,
-            topLeft = arcTopLeft,
-            size = arcSize,
-            style = Stroke(width = strokeWidthPx, cap = StrokeCap.Round)
-        )
-
-        // C) Arco perimetrale di avanzamento
-        val sweepAngle = when {
-            isPreparing -> (prepTimeLeftSeconds.toFloat() / prepTimeSeconds.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f) * 360f
-            isOvertime -> 360f
-            selectedTimeInSeconds == -1 -> if (isTimerRunning) 360f else 0f
-            else -> progress.coerceIn(0f, 1f) * 360f
-        }
-
-        val arcStroke = Stroke(width = strokeWidthPx, cap = StrokeCap.Round)
-
-        if (isAmbient) {
-            // In Ambient: arco sottile monocromatico senza gradienti
-            drawArc(
-                color = Color.White,
-                startAngle = -90f,
-                sweepAngle = sweepAngle,
-                useCenter = false,
-                topLeft = arcTopLeft,
-                size = arcSize,
-                style = arcStroke
-            )
-        } else if (isOvertime) {
-            drawArc(
-                color = overtimeColor,
-                startAngle = -90f,
-                sweepAngle = sweepAngle,
-                useCenter = false,
-                topLeft = arcTopLeft,
-                size = arcSize,
-                style = arcStroke
-            )
-        } else if (isPreparing) {
-            drawArc(
-                color = prepColor,
-                startAngle = -90f,
-                sweepAngle = sweepAngle,
-                useCenter = false,
-                topLeft = arcTopLeft,
-                size = arcSize,
-                style = arcStroke
-            )
-        } else if (sweepAngle > 0.5f) {
-            // Sfumatura morbida tra primary e tertiary lungo il perimetro
-            drawArc(
-                brush = Brush.sweepGradient(
+                    radius = glowRadius
+                )
+                val sweepBrush = Brush.sweepGradient(
                     colors = listOf(primaryColor, tertiaryColor, primaryColor),
                     center = centerOffset
-                ),
-                startAngle = -90f,
-                sweepAngle = sweepAngle,
-                useCenter = false,
-                topLeft = arcTopLeft,
-                size = arcSize,
-                style = arcStroke
-            )
-        }
-    }
+                )
+
+                onDrawBehind {
+                    val shiftPxX = if (isAmbient) ambientOffsetX.toPx() * 0.75f else 0f
+                    val shiftPxY = if (isAmbient) ambientOffsetY.toPx() * 0.75f else 0f
+                    val effectiveTopLeft = Offset(arcTopLeft.x + shiftPxX, arcTopLeft.y + shiftPxY)
+
+                    // A) Bagliore radiale centrale molto soffuso (solo in modalità attiva, spento in Ambient)
+                    if (!isAmbient) {
+                        val glowAlpha = breathGlowAlphaState?.value ?: 0.10f
+                        drawCircle(
+                            brush = radialBrush,
+                            radius = glowRadius,
+                            center = centerOffset,
+                            alpha = glowAlpha
+                        )
+                    }
+
+                    // B) Traccia circolare sottile di fondo a 360°
+                    if (ringTrackColor != Color.Transparent) {
+                        drawArc(
+                            color = ringTrackColor,
+                            startAngle = 0f,
+                            sweepAngle = 360f,
+                            useCenter = false,
+                            topLeft = effectiveTopLeft,
+                            size = arcSize,
+                            style = arcStroke
+                        )
+                    }
+
+                    // C) Arco perimetrale di avanzamento
+                    val sweepAngle = when {
+                        isPreparing -> (prepTimeLeftSeconds.toFloat() / prepTimeSeconds.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f) * 360f
+                        isOvertime -> 360f
+                        selectedTimeInSeconds == -1 -> if (isTimerRunning) 360f else 0f
+                        else -> progress.coerceIn(0f, 1f) * 360f
+                    }
+
+                    if (isAmbient) {
+                        if (sweepAngle > 0.5f) {
+                            drawArc(
+                                color = AmbientArcColor,
+                                startAngle = -90f,
+                                sweepAngle = sweepAngle,
+                                useCenter = false,
+                                topLeft = effectiveTopLeft,
+                                size = arcSize,
+                                style = arcStroke
+                            )
+                        }
+                    } else if (isOvertime) {
+                        drawArc(
+                            color = overtimeColor,
+                            startAngle = -90f,
+                            sweepAngle = sweepAngle,
+                            useCenter = false,
+                            topLeft = effectiveTopLeft,
+                            size = arcSize,
+                            style = arcStroke
+                        )
+                    } else if (isPreparing) {
+                        drawArc(
+                            color = prepColor,
+                            startAngle = -90f,
+                            sweepAngle = sweepAngle,
+                            useCenter = false,
+                            topLeft = effectiveTopLeft,
+                            size = arcSize,
+                            style = arcStroke
+                        )
+                    } else if (sweepAngle > 0.5f) {
+                        drawArc(
+                            brush = sweepBrush,
+                            startAngle = -90f,
+                            sweepAngle = sweepAngle,
+                            useCenter = false,
+                            topLeft = effectiveTopLeft,
+                            size = arcSize,
+                            style = arcStroke
+                        )
+                    }
+                }
+            }
+    )
 }
 
 @Composable
@@ -379,16 +417,17 @@ private fun WearTimerTopHeader(
         else -> stringResource(R.string.status_still)
     }
     val statusColor = when {
-        isAmbient -> Color.White.copy(alpha = 0.7f)
+        isAmbient -> AmbientSecondaryTextColor
         isPreparing -> prepColor
         isOvertime -> overtimeColor
-        else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
+        else -> LocalStillColors.current.titleColor
     }
     val clockColor = if (isAmbient) {
-        Color.White.copy(alpha = 0.6f)
+        AmbientSecondaryTextColor
     } else {
         MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
     }
+    val hideDuplicateAmbientPrepare = isAmbient && isPreparing
 
     Column(
         modifier = Modifier
@@ -396,7 +435,20 @@ private fun WearTimerTopHeader(
             .padding(horizontal = polarExtraHorizontalPadding),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        if (compactTopRow) {
+        if (hideDuplicateAmbientPrepare) {
+            Text(
+                text = currentClockText,
+                fontSize = 11.sp,
+                lineHeight = 13.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                color = clockColor,
+                style = TextStyle(
+                    fontFeatureSettings = "tnum",
+                    fontWeight = FontWeight.Normal
+                )
+            )
+        } else if (compactTopRow) {
             Text(
                 text = "$currentClockText · $statusText",
                 fontSize = 11.sp,
@@ -427,7 +479,7 @@ private fun WearTimerTopHeader(
                 text = statusText,
                 fontSize = 11.sp,
                 lineHeight = 13.sp,
-                fontWeight = FontWeight.Normal,
+                fontWeight = if (!isAmbient && !isPreparing && !isOvertime) FontWeight.Medium else FontWeight.Normal,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 color = statusColor
@@ -457,14 +509,17 @@ private fun WearTimerCenterRow(
     onLeftButtonClick: () -> Unit,
     onRightButtonClick: () -> Unit
 ) {
-    // Touch target >= 36 dp mantenendo la grafica circolare compatta ed equilibrata
-    val sideBtnTouchSize = 36.dp
-    val sideBtnVisualSize = (diameter * 0.15f).coerceIn(28.dp, 34.dp)
+    // Touch target proporzionale: 36 dp su quadranti compatti, fino a 44 dp sui quadranti grandi
+    val sideBtnTouchSize = (diameter * 0.18f).coerceIn(36.dp, 44.dp)
+    val sideBtnVisualSize = (diameter * 0.155f).coerceIn(28.dp, 36.dp)
     val canDecrease = selectedTimeInSeconds != -1
 
     val ambientTimerText = when {
         isPreparing -> stringResource(R.string.text_prepare)
-        isOvertime -> stringResource(R.string.ambient_extra_minutes_format, (overtimeSeconds / 60))
+        isOvertime -> stringResource(
+            R.string.ambient_extra_minutes_format,
+            (overtimeSeconds / 60).coerceAtLeast(1)
+        )
         selectedTimeInSeconds == -1 -> "∞"
         else -> stringResource(
             R.string.ambient_minutes_format,
@@ -503,12 +558,15 @@ private fun WearTimerCenterRow(
         if (showSideControls && !isAmbient) {
             val leftEnabled = !isInitialState || canDecrease
             val leftIconSp = ((if (isInitialState) 15f else 12f) / fontScale.coerceAtLeast(1f)).coerceAtLeast(11f)
+            val leftAccent = if (isInitialState) primaryColor else MaterialTheme.colorScheme.onSurfaceVariant
+            val leftBorderAccent = if (isInitialState) primaryColor else MaterialTheme.colorScheme.outline
             WearTimerSideCircleButton(
                 symbol = if (isInitialState) "−" else "✕",
                 iconSp = leftIconSp,
                 touchSize = sideBtnTouchSize,
                 visualSize = sideBtnVisualSize,
-                primaryColor = primaryColor,
+                accentColor = leftAccent,
+                borderAccentColor = leftBorderAccent,
                 enabled = leftEnabled,
                 onClick = onLeftButtonClick
             )
@@ -528,9 +586,9 @@ private fun WearTimerCenterRow(
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis,
                 color = when {
+                    isAmbient -> AmbientPrimaryTextColor
                     isPreparing -> prepColor
                     isOvertime -> overtimeColor
-                    isAmbient -> Color.White
                     else -> MaterialTheme.colorScheme.onBackground
                 },
                 style = TextStyle(
@@ -547,7 +605,8 @@ private fun WearTimerCenterRow(
                 iconSp = rightIconSp,
                 touchSize = sideBtnTouchSize,
                 visualSize = sideBtnVisualSize,
-                primaryColor = primaryColor,
+                accentColor = primaryColor,
+                borderAccentColor = primaryColor,
                 enabled = true,
                 onClick = onRightButtonClick
             )
@@ -561,7 +620,8 @@ private fun WearTimerSideCircleButton(
     iconSp: Float,
     touchSize: Dp,
     visualSize: Dp,
-    primaryColor: Color,
+    accentColor: Color,
+    borderAccentColor: Color,
     enabled: Boolean,
     onClick: () -> Unit
 ) {
@@ -570,25 +630,20 @@ private fun WearTimerSideCircleButton(
         modifier = Modifier
             .size(touchSize)
             .clip(CircleShape)
-            .clickable(
-                enabled = enabled,
-                indication = null,
-                interactionSource = remember { MutableInteractionSource() },
-                onClick = onClick
-            )
+            .clickable(enabled = enabled, onClick = onClick)
     ) {
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .size(visualSize)
-                .background(primaryColor.copy(alpha = if (enabled) 0.12f else 0.04f), CircleShape)
-                .border(1.dp, primaryColor.copy(alpha = if (enabled) 0.40f else 0.15f), CircleShape)
+                .background(accentColor.copy(alpha = if (enabled) 0.12f else 0.04f), CircleShape)
+                .border(1.dp, borderAccentColor.copy(alpha = if (enabled) 0.45f else 0.15f), CircleShape)
         ) {
             Text(
                 text = symbol,
                 fontSize = iconSp.sp,
                 fontWeight = FontWeight.Normal,
-                color = if (enabled) primaryColor else primaryColor.copy(alpha = 0.3f)
+                color = if (enabled) accentColor else accentColor.copy(alpha = 0.3f)
             )
         }
     }
@@ -616,11 +671,13 @@ private fun WearTimerBottomControls(
         else -> primaryColor
     }
     val bottomPillTextColor = when {
-        isAmbient -> Color.White.copy(alpha = 0.8f)
+        isAmbient -> AmbientSecondaryTextColor
         isOvertime -> Color.Black
         isTimerRunning -> MaterialTheme.colorScheme.onSecondary
         else -> MaterialTheme.colorScheme.onPrimary
     }
+    val pillMinHeight = (diameter * 0.175f).coerceIn(36.dp, 40.dp)
+    val pillTextSp = if (diameter >= 220.dp) 12.5f else 11f
 
     Column(
         modifier = Modifier
@@ -651,7 +708,7 @@ private fun WearTimerBottomControls(
 
         if (isAmbient) {
             // In Ambient Mode evita di disegnare il bordo del pulsante disabilitato
-            Spacer(modifier = Modifier.height(36.dp))
+            Spacer(modifier = Modifier.height(pillMinHeight))
         } else {
             val bottomText = when {
                 isOvertime -> stringResource(R.string.button_save_extra, (overtimeSeconds / 60))
@@ -664,21 +721,16 @@ private fun WearTimerBottomControls(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .widthIn(min = 84.dp, max = diameter * 0.68f)
-                    .heightIn(min = 36.dp)
+                    .heightIn(min = pillMinHeight)
                     .clip(pillShape)
                     .background(bottomPillColor, pillShape)
-                    .border(1.dp, bottomPillColor.copy(alpha = 0.8f), pillShape)
-                    .clickable(
-                        indication = null,
-                        interactionSource = remember { MutableInteractionSource() },
-                        onClick = onActionClick
-                    )
+                    .clickable(onClick = onActionClick)
                     .padding(horizontal = 12.dp, vertical = 6.dp)
             ) {
                 Text(
                     text = bottomText,
-                    fontSize = 11.sp,
-                    lineHeight = 13.sp,
+                    fontSize = pillTextSp.sp,
+                    lineHeight = (pillTextSp + 2f).sp,
                     fontWeight = FontWeight.Medium,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,

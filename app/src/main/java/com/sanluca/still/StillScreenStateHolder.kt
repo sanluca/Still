@@ -84,6 +84,9 @@ internal class StillScreenStateHolder(
     var gongVolumePercent by mutableIntStateOf(getSavedGongVolume(context))
     var alertMode by mutableIntStateOf(getSavedAlertMode(context))
     var intervalMins by mutableIntStateOf(getSavedIntervalMins(context))
+    var startGongCount by mutableIntStateOf(getSavedStartGongCount(context))
+    var intervalGongCount by mutableIntStateOf(getSavedIntervalGongCount(context))
+    var endGongCount by mutableIntStateOf(getSavedEndGongCount(context))
     var autoDndEnabled by mutableStateOf(getSavedAutoDnd(context))
     var timerStyle by mutableIntStateOf(getSavedTimerStyle(context))
     var ambientSoundscape by mutableStateOf(getSavedAmbientSoundscape(context))
@@ -122,6 +125,12 @@ internal class StillScreenStateHolder(
         get() = activePreset?.alertMode ?: alertMode
     val effectiveIntervalMins: Int
         get() = activePreset?.intervalMins ?: intervalMins
+    val effectiveStartGongCount: Int
+        get() = (activePreset?.startGongCount ?: startGongCount).coerceIn(1, 3)
+    val effectiveIntervalGongCount: Int
+        get() = (activePreset?.intervalGongCount ?: intervalGongCount).coerceIn(1, 3)
+    val effectiveEndGongCount: Int
+        get() = (activePreset?.endGongCount ?: endGongCount).coerceIn(1, 3)
     val effectiveAutoDndEnabled: Boolean
         get() = activePreset?.autoDndEnabled ?: autoDndEnabled
     val effectiveTimerStyle: Int
@@ -243,6 +252,9 @@ internal class StillScreenStateHolder(
                 putExtra("VOLUME", effectiveGongVolumePercent)
                 putExtra("ALERT_MODE", effectiveAlertMode)
                 putExtra("INTERVAL", effectiveIntervalMins)
+                putExtra("START_COUNT", effectiveStartGongCount)
+                putExtra("INTERVAL_COUNT", effectiveIntervalGongCount)
+                putExtra("END_COUNT", effectiveEndGongCount)
                 putExtra("TIME", selectedTimeInSeconds)
                 putExtra("PLANNED_TIME", selectedTimeInSeconds)
                 putExtra("SELECTED_TIME", selectedTimeInSeconds)
@@ -267,6 +279,9 @@ internal class StillScreenStateHolder(
                 putExtra("VOLUME", effectiveGongVolumePercent)
                 putExtra("ALERT_MODE", effectiveAlertMode)
                 putExtra("INTERVAL", effectiveIntervalMins)
+                putExtra("START_COUNT", effectiveStartGongCount)
+                putExtra("INTERVAL_COUNT", effectiveIntervalGongCount)
+                putExtra("END_COUNT", effectiveEndGongCount)
                 putExtra("TIME", if (activeSessionPlannedSeconds == -1) -1 else timeLeftInSeconds)
                 putExtra("PLANNED_TIME", activeSessionPlannedSeconds)
                 putExtra("SELECTED_TIME", selectedTimeInSeconds)
@@ -635,6 +650,24 @@ internal class StillScreenStateHolder(
         saveAlertMode(context, mode)
     }
 
+    fun updateStartGongCount(count: Int) {
+        val clamped = count.coerceIn(1, 3)
+        startGongCount = clamped
+        saveStartGongCount(context, clamped)
+    }
+
+    fun updateIntervalGongCount(count: Int) {
+        val clamped = count.coerceIn(1, 3)
+        intervalGongCount = clamped
+        saveIntervalGongCount(context, clamped)
+    }
+
+    fun updateEndGongCount(count: Int) {
+        val clamped = count.coerceIn(1, 3)
+        endGongCount = clamped
+        saveEndGongCount(context, clamped)
+    }
+
     fun updateTimerStyle(style: Int) {
         timerStyle = style
         saveTimerStyle(context, style)
@@ -743,7 +776,10 @@ internal class StillScreenStateHolder(
             customAmbientName = if (ambientSoundscape == AmbientSoundscape.CUSTOM) customAmbientName else null,
             timerStyle = timerStyle,
             colorPaletteId = selectedPalette.id,
-            autoDndEnabled = autoDndEnabled
+            autoDndEnabled = autoDndEnabled,
+            startGongCount = startGongCount,
+            intervalGongCount = intervalGongCount,
+            endGongCount = endGongCount
         )
 
     private fun openHealthConnectInPlayStore() {

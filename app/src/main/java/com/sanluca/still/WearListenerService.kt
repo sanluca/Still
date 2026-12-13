@@ -7,6 +7,16 @@ import com.google.android.gms.wearable.DataEventBuffer
 import com.google.android.gms.wearable.DataMapItem
 import com.google.android.gms.wearable.Wearable
 import com.google.android.gms.wearable.WearableListenerService
+import com.sanluca.still.core.WEAR_KEY_AVG_BPM
+import com.sanluca.still.core.WEAR_KEY_DURATION_SEC
+import com.sanluca.still.core.WEAR_KEY_END_BPM
+import com.sanluca.still.core.WEAR_KEY_END_EPOCH_SEC
+import com.sanluca.still.core.WEAR_KEY_RAW
+import com.sanluca.still.core.WEAR_KEY_START_BPM
+import com.sanluca.still.core.WEAR_KEY_START_EPOCH_SEC
+import com.sanluca.still.core.WEAR_MEDITATION_COMPLETED_PATH
+import com.sanluca.still.core.WEAR_VALID_BPM_MAX
+import com.sanluca.still.core.WEAR_VALID_BPM_MIN
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
@@ -23,26 +33,27 @@ class WearListenerService : WearableListenerService() {
 
     // Ricezione affidabile offline / background tramite DataClient
     override fun onDataChanged(dataEvents: DataEventBuffer) {
+        val validBpmRange = WEAR_VALID_BPM_MIN..WEAR_VALID_BPM_MAX
         for (event in dataEvents) {
             if (event.type == DataEvent.TYPE_CHANGED) {
                 val uri = event.dataItem.uri
                 val path = uri.path ?: ""
-                if (path.startsWith("/meditation_completed")) {
+                if (path.startsWith(WEAR_MEDITATION_COMPLETED_PATH)) {
                     val dataMap = try {
                         DataMapItem.fromDataItem(event.dataItem).dataMap
                     } catch (_: Exception) {
                         continue
                     }
-                    val durationSec = dataMap.getInt("duration_sec", 0)
-                    val startEpochSec = dataMap.getLong("start_epoch_sec", 0L)
-                    val endEpochSec = dataMap.getLong("end_epoch_sec", 0L)
-                    val mapStartBpm = dataMap.getInt("start_bpm", 0).takeIf { it in 30..220 }
-                    val mapEndBpm = dataMap.getInt("end_bpm", 0).takeIf { it in 30..220 }
-                    val mapAvgBpm = dataMap.getInt("avg_bpm", 0).takeIf { it in 30..220 }
-                    val rawParts = dataMap.getString("raw")?.split("|").orEmpty()
-                    val startBpm = mapStartBpm ?: rawParts.getOrNull(3)?.toIntOrNull()?.takeIf { it in 30..220 }
-                    val endBpm = mapEndBpm ?: rawParts.getOrNull(4)?.toIntOrNull()?.takeIf { it in 30..220 }
-                    val avgBpm = mapAvgBpm ?: rawParts.getOrNull(5)?.toIntOrNull()?.takeIf { it in 30..220 }
+                    val durationSec = dataMap.getInt(WEAR_KEY_DURATION_SEC, 0)
+                    val startEpochSec = dataMap.getLong(WEAR_KEY_START_EPOCH_SEC, 0L)
+                    val endEpochSec = dataMap.getLong(WEAR_KEY_END_EPOCH_SEC, 0L)
+                    val mapStartBpm = dataMap.getInt(WEAR_KEY_START_BPM, 0).takeIf { it in validBpmRange }
+                    val mapEndBpm = dataMap.getInt(WEAR_KEY_END_BPM, 0).takeIf { it in validBpmRange }
+                    val mapAvgBpm = dataMap.getInt(WEAR_KEY_AVG_BPM, 0).takeIf { it in validBpmRange }
+                    val rawParts = dataMap.getString(WEAR_KEY_RAW)?.split("|").orEmpty()
+                    val startBpm = mapStartBpm ?: rawParts.getOrNull(3)?.toIntOrNull()?.takeIf { it in validBpmRange }
+                    val endBpm = mapEndBpm ?: rawParts.getOrNull(4)?.toIntOrNull()?.takeIf { it in validBpmRange }
+                    val avgBpm = mapAvgBpm ?: rawParts.getOrNull(5)?.toIntOrNull()?.takeIf { it in validBpmRange }
 
                     if (durationSec > 0 && startEpochSec > 0 && endEpochSec >= startEpochSec) {
                         processCompletedSession(durationSec, startEpochSec, endEpochSec, uri, startBpm, endBpm, avgBpm)

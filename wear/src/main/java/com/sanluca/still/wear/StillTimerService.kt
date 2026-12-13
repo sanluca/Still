@@ -29,30 +29,49 @@ import kotlinx.coroutines.launch
 
 internal data class WearTimerSnapshot(
     val isRunning: Boolean = false,
+    val isPaused: Boolean = false,
     val isPreparing: Boolean = false,
     val prepLeft: Int = 0,
     val timeLeft: Int = 300,
     val isOvertime: Boolean = false,
     val overtimeSeconds: Int = 0,
-    val initialTime: Int = 300
+    val initialTime: Int = 300,
+    val sessionStartEpochMilli: Long? = null
 )
 
 class StillTimerService : Service() {
     private val serviceJob = SupervisorJob()
     private val serviceScope = CoroutineScope(Dispatchers.Default + serviceJob)
-    private val heartRateTracker by lazy { WearHeartRateTracker(this, serviceScope) }
+    private val heartRateTracker by lazy { WearHeartRateTracker(applicationContext, serviceScope) }
     private val ongoingActivityHelper by lazy { WearOngoingActivityHelper(this) }
 
     @Volatile private var isTimerRunning = false
     @Volatile private var isCurrentlyPreparing = false
+    @Volatile private var isStoppingForPause = false
+    @Volatile private var activeSessionStartEpochMilli: Long? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var timerJob: Job? = null
     private var gongJob: Job? = null
 
     companion object {
         @Volatile internal var isServiceRunning = false
+            private set
         private val _timerState = MutableStateFlow(WearTimerSnapshot())
         internal val timerState: StateFlow<WearTimerSnapshot> = _timerState.asStateFlow()
+
+        internal fun clearPausedSnapshot(selectedTimeSeconds: Int = 300) {
+            _timerState.value = WearTimerSnapshot(
+                isRunning = false,
+                isPaused = false,
+                isPreparing = false,
+                prepLeft = 0,
+                timeLeft = if (selectedTimeSeconds == -1) 0 else selectedTimeSeconds,
+                isOvertime = false,
+                overtimeSeconds = 0,
+                initialTime = selectedTimeSeconds,
+                sessionStartEpochMilli = null
+            )
+        }
 
         internal fun getHeartRateSummary(): HeartRateSummary = WearHeartRateStore.getSummary()
 
@@ -64,6 +83,7 @@ class StillTimerService : Service() {
         private const val WAKELOCK_RENEW_SEC = 10 * 60
 
         internal const val ACTION_START = "START"
+        internal const val ACTION_PAUSE = "PAUSE"
         internal const val ACTION_STOP = "STOP"
 
         internal const val EXTRA_FREQ = "FREQ"
@@ -74,6 +94,11 @@ class StillTimerService : Service() {
         internal const val EXTRA_IS_OVERTIME = "IS_OVERTIME_START"
         internal const val EXTRA_OVERTIME_SECONDS = "OVERTIME_SECONDS_START"
         internal const val EXTRA_INITIAL_TIME = "INITIAL_TIME"
+        internal const val EXTRA_INTERVAL_MINS = "INTERVAL_MINS"
+        internal const val EXTRA_START_COUNT = "START_COUNT"
+        internal const val EXTRA_INTERVAL_COUNT = "INTERVAL_COUNT"
+        internal const val EXTRA_END_COUNT = "END_COUNT"
+        internal const val EXTRA_ELAPSED_OFFSET = "ELAPSED_OFFSET"
     }
 
     override fun onCreate() {
@@ -110,6 +135,20 @@ class StillTimerService : Service() {
             val gongVolume = intent.getIntExtra(EXTRA_VOLUME, 100)
             val isOvertimeStart = intent.getBooleanExtra(EXTRA_IS_OVERTIME, false)
             val overtimeSecsStart = intent.getIntExtra(EXTRA_OVERTIME_SECONDS, 0)
+            val intervalMins = intent.getIntExtra(EXTRA_INTERVAL_MINS, 0).coerceIn(0, 999)
+            val startCount = intent.getIntExtra(EXTRA_START_COUNT, 1).coerceIn(1, 3)
+            val intervalCount = intent.getIntExtra(EXTRA_INTERVAL_COUNT, 1).coerceIn(1, 3)
+            val endCount = intent.getIntExtra(EXTRA_END_COUNT, 3).coerceIn(1, 3)
+            val fallbackElapsedOffset = if (prepTime < 0) {
+                when {
+                    initialTime == -1 -> selectedTime.coerceAtLeast(0)
+                    isOvertimeStart -> initialTime.coerceAtLeast(0) + overtimeSecsStart.coerceAtLeast(0)
+                    else -> (initialTime - selectedTime).coerceAtLeast(0)
+                }
+            } else {
+                0
+            }
+            val elapsedOffset = intent.getIntExtra(EXTRA_ELAPSED_OFFSET, fallbackElapsedOffset).coerceAtLeast(0)
 
             val notification = ongoingActivityHelper.buildInitialForegroundNotification(
                 prepTime = prepTime,
@@ -123,10 +162,30 @@ class StillTimerService : Service() {
                 clearHeartRateSamples()
             }
 
+            isStoppingForPause = false
             startForegroundCompat(notification, fgsType)
-            startTimer(freq, selectedTime, prepTime, isOvertimeStart, overtimeSecsStart, initialTime, alertMode, gongVolume)
+            startTimer(
+                gongFreqHz = freq,
+                startingTimeLeft = selectedTime,
+                prepTimeSeconds = prepTime,
+                isOvertimeStart = isOvertimeStart,
+                overtimeSecsStart = overtimeSecsStart,
+                initialSelectedTime = initialTime,
+                alertMode = alertMode,
+                gongVolume = gongVolume,
+                intervalMins = intervalMins,
+                startGongCount = startCount,
+                intervalGongCount = intervalCount,
+                endGongCount = endCount,
+                elapsedOffset = elapsedOffset
+            )
+        } else if (intent?.action == ACTION_PAUSE) {
+            isStoppingForPause = true
+            stopTimer(keepPausedState = true)
+            stopSelf(startId)
         } else if (intent?.action == ACTION_STOP) {
-            stopTimer()
+            isStoppingForPause = false
+            stopTimer(keepPausedState = false)
             stopSelf(startId)
         }
         return START_NOT_STICKY
@@ -163,14 +222,19 @@ class StillTimerService : Service() {
         overtimeSec: Int,
         initialTime: Int
     ) {
+        if (!isPreparing && activeSessionStartEpochMilli == null && isTimerRunning) {
+            activeSessionStartEpochMilli = System.currentTimeMillis()
+        }
         _timerState.value = WearTimerSnapshot(
             isRunning = isTimerRunning,
+            isPaused = false,
             isPreparing = isPreparing,
             prepLeft = prepLeft,
             timeLeft = timeLeft,
             isOvertime = isOvertime,
             overtimeSeconds = overtimeSec,
-            initialTime = initialTime
+            initialTime = initialTime,
+            sessionStartEpochMilli = activeSessionStartEpochMilli
         )
     }
 
@@ -182,12 +246,24 @@ class StillTimerService : Service() {
         overtimeSecsStart: Int,
         initialSelectedTime: Int,
         alertMode: Int,
-        gongVolume: Int
+        gongVolume: Int,
+        intervalMins: Int = 0,
+        startGongCount: Int = 1,
+        intervalGongCount: Int = 1,
+        endGongCount: Int = 3,
+        elapsedOffset: Int = 0
     ) {
         if (isTimerRunning) return
         isTimerRunning = true
         isServiceRunning = true
         isCurrentlyPreparing = prepTimeSeconds > 0
+        activeSessionStartEpochMilli = if (prepTimeSeconds < 0) {
+            _timerState.value.sessionStartEpochMilli ?: System.currentTimeMillis()
+        } else if (prepTimeSeconds == 0) {
+            System.currentTimeMillis()
+        } else {
+            null
+        }
         if (prepTimeSeconds >= 0) {
             clearHeartRateSamples()
         }
@@ -219,13 +295,19 @@ class StillTimerService : Service() {
 
         timerJob = serviceScope.launch {
             try {
-                // 1. CONTO ALLA ROVESCIA DI PREPARAZIONE
-                var prepLeft = prepTimeSeconds
-                if (prepLeft > 0) {
-                    while (prepLeft > 0 && isTimerRunning) {
-                        publishState(true, prepLeft, baseTimeLeft, false, 0, initialSelectedTime)
-                        delay(1000L)
-                        prepLeft -= 1
+                // 1. CONTO ALLA ROVESCIA DI PREPARAZIONE (clock monotonico)
+                if (prepTimeSeconds > 0) {
+                    val prepEndRealtime = SystemClock.elapsedRealtime() + prepTimeSeconds * 1000L
+                    var lastPublishedPrep = -1
+                    while (isTimerRunning) {
+                        val remainingMs = prepEndRealtime - SystemClock.elapsedRealtime()
+                        if (remainingMs <= 0L) break
+                        val remainingSec = ((remainingMs + 999L) / 1000L).toInt().coerceIn(1, prepTimeSeconds)
+                        if (remainingSec != lastPublishedPrep) {
+                            lastPublishedPrep = remainingSec
+                            publishState(true, remainingSec, baseTimeLeft, false, 0, initialSelectedTime)
+                        }
+                        delay(minOf(250L, remainingMs))
                     }
                 }
                 isCurrentlyPreparing = false
@@ -249,8 +331,9 @@ class StillTimerService : Service() {
 
                 // 2. INIZIO EFFETTIVO MEDITAZIONE CON GONG AUDIO E/O VIBRAZIONE
                 if (prepTimeSeconds >= 0) {
+                    val safeStartCount = startGongCount.coerceIn(1, 3)
                     if (shouldVibrate) {
-                        triggerHapticGong(this@StillTimerService, repeatCount = 1)
+                        triggerHapticGong(this@StillTimerService, repeatCount = safeStartCount)
                     }
                     if (shouldPlaySound) {
                         gongJob?.cancel()
@@ -258,7 +341,7 @@ class StillTimerService : Service() {
                             playGongSound(
                                 context = this@StillTimerService,
                                 frequencyHz = gongFreqHz,
-                                repeatCount = 1,
+                                repeatCount = safeStartCount,
                                 volumePercent = gongVolume,
                                 requestAudioFocus = false,
                                 usage = AudioAttributes.USAGE_ALARM,
@@ -272,6 +355,8 @@ class StillTimerService : Service() {
                 startHeartRateSamplingIfPermitted()
 
                 val startRealtime = SystemClock.elapsedRealtime()
+                val intervalSec = if (intervalMins > 0) intervalMins * 60 else 0
+                var lastIntervalIndex = if (intervalSec > 0) elapsedOffset / intervalSec else 0
                 var timeLeft = baseTimeLeft
                 var isOvertime = isOvertimeStart
                 var overtimeSec = overtimeSecsStart
@@ -280,13 +365,42 @@ class StillTimerService : Service() {
                 while (isTimerRunning) {
                     publishState(false, 0, timeLeft, isOvertime, overtimeSec, initialSelectedTime)
                     delay(500L)
+                    if (!isTimerRunning) break
                     val elapsedSeconds = ((SystemClock.elapsedRealtime() - startRealtime) / 1000L).toInt()
+                    val totalElapsedSeconds = elapsedOffset + elapsedSeconds
 
                     if ((initialSelectedTime == -1 || isOvertime) &&
                         elapsedSeconds - lastWakeLockRenewSec >= WAKELOCK_RENEW_SEC
                     ) {
                         lastWakeLockRenewSec = elapsedSeconds
                         acquireWakeLock(WAKELOCK_MARGIN_MS)
+                    }
+
+                    val isReachingEndNow = initialSelectedTime != -1 && !isOvertime && (startingTimeLeft - elapsedSeconds) <= 0
+
+                    if (!isOvertime && !isReachingEndNow && intervalSec > 0 && totalElapsedSeconds > 0) {
+                        val currentIntervalIndex = totalElapsedSeconds / intervalSec
+                        if (currentIntervalIndex > lastIntervalIndex) {
+                            lastIntervalIndex = currentIntervalIndex
+                            val safeIntervalCount = intervalGongCount.coerceIn(1, 3)
+                            if (shouldVibrate) {
+                                triggerHapticGong(this@StillTimerService, repeatCount = safeIntervalCount)
+                            }
+                            if (shouldPlaySound) {
+                                gongJob?.cancel()
+                                gongJob = serviceScope.launch(Dispatchers.Default) {
+                                    playGongSound(
+                                        context = this@StillTimerService,
+                                        frequencyHz = gongFreqHz,
+                                        repeatCount = safeIntervalCount,
+                                        volumePercent = gongVolume,
+                                        requestAudioFocus = false,
+                                        usage = AudioAttributes.USAGE_ALARM,
+                                        contentType = AudioAttributes.CONTENT_TYPE_SONIFICATION
+                                    )
+                                }
+                            }
+                        }
                     }
 
                     if (initialSelectedTime == -1) {
@@ -307,8 +421,9 @@ class StillTimerService : Service() {
                             publishState(false, 0, 0, true, 0, initialSelectedTime)
                             requestTileUpdate()
 
+                            val safeEndCount = endGongCount.coerceIn(1, 3)
                             if (shouldVibrate) {
-                                triggerHapticGong(this@StillTimerService, repeatCount = 3)
+                                triggerHapticGong(this@StillTimerService, repeatCount = safeEndCount)
                             }
                             if (shouldPlaySound) {
                                 gongJob?.cancel()
@@ -316,7 +431,7 @@ class StillTimerService : Service() {
                                     playGongSound(
                                         context = this@StillTimerService,
                                         frequencyHz = gongFreqHz,
-                                        repeatCount = 3,
+                                        repeatCount = safeEndCount,
                                         volumePercent = gongVolume,
                                         requestAudioFocus = false,
                                         usage = AudioAttributes.USAGE_ALARM,
@@ -344,15 +459,30 @@ class StillTimerService : Service() {
         heartRateTracker.startSamplingIfPermitted { isTimerRunning && !isCurrentlyPreparing }
     }
 
-    private fun stopTimer() {
+    private fun stopTimer(keepPausedState: Boolean = false) {
         val wasRunning = isTimerRunning || isServiceRunning
+        val snapshot = _timerState.value
+        val canRemainPaused = keepPausedState && snapshot.sessionStartEpochMilli != null
         isTimerRunning = false
         isServiceRunning = false
         isCurrentlyPreparing = false
-        _timerState.value = _timerState.value.copy(
-            isRunning = false,
-            isPreparing = false
-        )
+        _timerState.value = if (canRemainPaused) {
+            snapshot.copy(
+                isRunning = false,
+                isPaused = true,
+                isPreparing = false,
+                prepLeft = 0
+            )
+        } else {
+            activeSessionStartEpochMilli = null
+            snapshot.copy(
+                isRunning = false,
+                isPaused = false,
+                isPreparing = false,
+                prepLeft = 0,
+                sessionStartEpochMilli = null
+            )
+        }
         timerJob?.cancel()
         timerJob = null
         gongJob?.cancel()
@@ -387,7 +517,7 @@ class StillTimerService : Service() {
 
     override fun onDestroy() {
         super.onDestroy()
-        stopTimer()
+        stopTimer(keepPausedState = isStoppingForPause)
         serviceJob.cancel()
     }
 

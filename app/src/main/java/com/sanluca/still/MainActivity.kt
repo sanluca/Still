@@ -1,10 +1,14 @@
 package com.sanluca.still
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.content.SharedPreferences
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
+import android.media.AudioManager
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -98,9 +102,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Se il processo è stato terminato durante una sessione con DND automatico, ripristina il filtro salvato
+        volumeControlStream = AudioManager.STREAM_MUSIC
+        applyAdaptiveOrientationPolicy(resources.configuration)
+        // Se il processo è stato terminato durante una sessione attiva, ripristina DND e volume salvati
         if (!StillTimerService.isRunning) {
             disableDoNotDisturb(this)
+            SystemMediaVolumeGuard.restoreIfIdle(this)
         }
         val isHealthRationaleIntent = checkIsHealthRationale(intent)
         showHealthRationaleState.value = isHealthRationaleIntent
@@ -214,6 +221,23 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        applyAdaptiveOrientationPolicy(newConfig)
+    }
+
+    @SuppressLint("SourceLockedOrientationActivity")
+    private fun applyAdaptiveOrientationPolicy(config: Configuration) {
+        val targetOrientation = if (config.smallestScreenWidthDp >= 600 || isInMultiWindowMode) {
+            ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        } else {
+            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        }
+        if (requestedOrientation != targetOrientation) {
+            requestedOrientation = targetOrientation
+        }
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -293,7 +317,9 @@ private fun MeditationTimerScreen(
     val serviceState by StillTimerService.timerState.collectAsState()
     val lifecycleOwner = LocalLifecycleOwner.current
     val currentView = LocalView.current
-    val isCompactHeight = LocalConfiguration.current.screenHeightDp < 640
+    val configuration = LocalConfiguration.current
+    val isCompactHeight = configuration.screenHeightDp < 640
+    val isCompactWidth = configuration.screenWidthDp < 360
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -513,7 +539,10 @@ private fun MeditationTimerScreen(
                 pickCustomAudioLauncher.launch(arrayOf("audio/mpeg", "audio/ogg", "application/ogg"))
             },
             onOpenPresetManager = { stateHolder.showPresetManagerDialog = true },
-            onOpenReminderSettings = { stateHolder.showReminderDialog = true }
+            onOpenReminderSettings = { stateHolder.showReminderDialog = true },
+            onStartGongCountChange = stateHolder::updateStartGongCount,
+            onIntervalGongCountChange = stateHolder::updateIntervalGongCount,
+            onEndGongCountChange = stateHolder::updateEndGongCount
         )
     }
 
@@ -530,7 +559,10 @@ private fun MeditationTimerScreen(
         Column(
             modifier = modifier
                 .fillMaxSize()
-                .padding(horizontal = 24.dp, vertical = if (isCompactHeight) 10.dp else 24.dp),
+                .padding(
+                    horizontal = if (isCompactWidth) 16.dp else 24.dp,
+                    vertical = if (isCompactHeight) 10.dp else 24.dp
+                ),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
@@ -547,6 +579,18 @@ private fun MeditationTimerScreen(
                 canSelectPreset = stateHolder.isInitialState
             )
 
+            val isCoveredByOverlay = showOpeningQuote ||
+                stateHolder.showSettingsDialog ||
+                stateHolder.showReminderDialog ||
+                stateHolder.showPresetPickerDialog ||
+                stateHolder.showPresetManagerDialog ||
+                stateHolder.showStatsDialog ||
+                stateHolder.selectedCalendarDate != null ||
+                stateHolder.sessionToDelete != null ||
+                stateHolder.showGuideDialog ||
+                stateHolder.showWhatsNewDialog ||
+                stateHolder.showPrivacyDialog
+
             StillTimerCenterStage(
                 uiState = StillTimerCenterStageUiState(
                     isTimerRunning = stateHolder.isTimerRunning,
@@ -561,7 +605,8 @@ private fun MeditationTimerScreen(
                     overtimeSeconds = stateHolder.overtimeSeconds,
                     progress = stateHolder.progress,
                     hideTimerNumbers = stateHolder.hideTimerNumbers,
-                    isCompactHeight = isCompactHeight
+                    isCompactHeight = isCompactHeight,
+                    isRenderingPaused = isCoveredByOverlay
                 ),
                 actions = centerStageActions,
                 modifier = Modifier
@@ -607,7 +652,10 @@ private fun MeditationTimerScreen(
                     customAmbientUri = stateHolder.customAmbientUri,
                     customAmbientName = stateHolder.customAmbientName,
                     presetCount = stateHolder.presets.size,
-                    reminderSummary = formatReminderSummary(context, stateHolder.reminderSettings)
+                    reminderSummary = formatReminderSummary(context, stateHolder.reminderSettings),
+                    startGongCount = stateHolder.startGongCount,
+                    intervalGongCount = stateHolder.intervalGongCount,
+                    endGongCount = stateHolder.endGongCount
                 ),
                 actions = settingsActions
             )

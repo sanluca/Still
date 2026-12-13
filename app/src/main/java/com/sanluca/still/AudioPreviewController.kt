@@ -13,18 +13,28 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 internal class AudioPreviewController(
-    private val context: Context,
+    context: Context,
     private val scope: CoroutineScope
 ) {
+    private val appContext = context.applicationContext ?: context
     private var previewGongJob: Job? = null
     private val previewAmbientPlayer = AmbientSoundPlayer(scope)
     private var previewAmbientJob: Job? = null
 
     fun playBellPreview(freqHz: Double, volumePercent: Int) {
-        previewGongJob?.cancel()
-        previewGongJob = scope.launch(Dispatchers.Default) {
-            playGongSound(context, freqHz, repeatCount = 1, volumePercent = volumePercent)
+        if (volumePercent <= 0) {
+            cancelBellPreview()
+            return
         }
+        val leaseId = SystemMediaVolumeGuard.acquire(appContext)
+        previewGongJob?.cancel()
+        val newJob = scope.launch(Dispatchers.Default) {
+            playGongSound(appContext, freqHz, repeatCount = 1, volumePercent = volumePercent)
+        }
+        newJob.invokeOnCompletion {
+            SystemMediaVolumeGuard.release(appContext, leaseId)
+        }
+        previewGongJob = newJob
     }
 
     fun cancelBellPreview() {
@@ -41,28 +51,39 @@ internal class AudioPreviewController(
         fadeOutSeconds: Double = 0.9,
         onPlaybackError: () -> Unit = {}
     ) {
-        previewAmbientJob?.cancel()
         if (StillTimerService.isRunning) {
+            previewAmbientJob?.cancel()
+            previewAmbientJob = null
             previewAmbientPlayer.stopImmediate()
             return
         }
         if (soundscape == AmbientSoundscape.OFF) {
-            previewAmbientPlayer.stop(fadeOutSeconds = 0.5)
+            stopAmbientPreview(fadeOutSeconds = 0.5)
             return
         }
-        previewAmbientJob = scope.launch(Dispatchers.Default) {
+        val leaseId = SystemMediaVolumeGuard.acquire(appContext)
+        previewAmbientJob?.cancel()
+        val newJob = scope.launch(Dispatchers.Default) {
             previewAmbientPlayer.start(
-                context = context,
+                context = appContext,
                 soundscape = soundscape,
                 volumePercent = volumePercent,
                 fadeInSeconds = fadeInSeconds,
                 fadeOutSeconds = fadeOutSeconds,
                 customUri = customUri,
-                onPlaybackError = onPlaybackError
+                onPlaybackError = {
+                    onPlaybackError()
+                    stopAmbientPreview(fadeOutSeconds = 0.0)
+                }
             )
             delay(durationMs)
-            previewAmbientPlayer.stop(fadeOutSeconds = fadeOutSeconds)
+            val fadeJob = previewAmbientPlayer.stop(fadeOutSeconds = fadeOutSeconds)
+            fadeJob?.join()
         }
+        newJob.invokeOnCompletion {
+            SystemMediaVolumeGuard.release(appContext, leaseId)
+        }
+        previewAmbientJob = newJob
     }
 
     fun setAmbientVolume(
@@ -91,13 +112,24 @@ internal class AudioPreviewController(
     }
 
     fun stopAmbientPreview(fadeOutSeconds: Double = 0.0) {
+        if (fadeOutSeconds > 0.0) {
+            val fadeJob = previewAmbientPlayer.stop(fadeOutSeconds = fadeOutSeconds)
+            if (fadeJob != null) {
+                val leaseId = SystemMediaVolumeGuard.acquire(appContext)
+                previewAmbientJob?.cancel()
+                val waitJob = scope.launch(Dispatchers.Default) {
+                    fadeJob.join()
+                }
+                waitJob.invokeOnCompletion {
+                    SystemMediaVolumeGuard.release(appContext, leaseId)
+                }
+                previewAmbientJob = waitJob
+                return
+            }
+        }
         previewAmbientJob?.cancel()
         previewAmbientJob = null
-        if (fadeOutSeconds > 0.0) {
-            previewAmbientPlayer.stop(fadeOutSeconds = fadeOutSeconds)
-        } else {
-            previewAmbientPlayer.stopImmediate()
-        }
+        previewAmbientPlayer.stopImmediate()
     }
 
     fun stopAll() {
