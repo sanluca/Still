@@ -208,5 +208,6 @@
         <item>• Anpassbare Glockenschläge und Vibrationen: wähle 1, 2 oder 3 separat für Start, Zwischenintervalle und Sitzungsende auf dem Smartphone (globale Optionen und Presets) sowie auf Wear OS.</item>
         <item>• Neues Zwischenintervall auf Wear OS (Aus, 1m–60m) mit konfigurierbaren 1, 2 oder 3 Schlägen oder Vibrationen.</item>
         <item>• Aufgeräumteres Wear OS-Menü im Modus Nur Vibration: Glockenlautstärke und Klangauswahl werden automatisch ausgeblendet.</item>
+        <item>• Wear OS-Feinschliff: geschwungene Bildlaufleiste in den Einstellungen, automatische Kronenfokus-Wiederherstellung nach der Puls-Berechtigung und 12h/24h-Systemuhrformat.</item>
     </string-array>
 </resources>

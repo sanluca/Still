@@ -208,5 +208,6 @@
         <item>• Customizable bell strikes and vibrations: choose 1, 2, or 3 independently for session start, intermediate intervals, and completion across smartphone (global settings and Presets) and Wear OS.</item>
         <item>• New intermediate interval on Wear OS (Off, 1m–60m) with configurable 1, 2, or 3 strikes or vibrations.</item>
         <item>• Cleaner Wear OS menu in Vibration-only mode: bell volume and bell sound selection are automatically hidden when sound is turned off.</item>
+        <item>• Wear OS refinements: curved scrollbar across settings subpages, automatic rotary focus restoration after the heart-rate permission prompt, and 12h/24h system clock format.</item>
     </string-array>
 </resources>

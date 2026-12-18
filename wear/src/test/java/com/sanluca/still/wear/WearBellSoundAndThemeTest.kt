@@ -39,4 +39,25 @@ class WearBellSoundAndThemeTest {
         assertEquals(3, wearSettingsPageCount(isSoundEnabled = true))
         assertEquals(2, wearSettingsPageCount(isSoundEnabled = false))
     }
+
+    @Test
+    fun wearScrollIndicatorMetrics_handlesUnmeasuredAndScrollableStates() {
+        val unmeasured = computeWearScrollIndicatorMetrics(scrollValue = 0, maxValue = Int.MAX_VALUE, viewportSize = 0)
+        assertEquals(false, unmeasured.isScrollable)
+
+        val nonScrollable = computeWearScrollIndicatorMetrics(scrollValue = 0, maxValue = 0, viewportSize = 200)
+        assertEquals(false, nonScrollable.isScrollable)
+
+        val top = computeWearScrollIndicatorMetrics(scrollValue = 0, maxValue = 400, viewportSize = 200)
+        assertEquals(true, top.isScrollable)
+        assertEquals(0f, top.positionFraction, 0.001f)
+        assertEquals(200f / 600f, top.sizeFraction, 0.001f)
+
+        val mid = computeWearScrollIndicatorMetrics(scrollValue = 200, maxValue = 400, viewportSize = 200)
+        assertEquals(0.5f, mid.positionFraction, 0.001f)
+
+        val bottomTinyThumb = computeWearScrollIndicatorMetrics(scrollValue = 2000, maxValue = 2000, viewportSize = 100)
+        assertEquals(1f, bottomTinyThumb.positionFraction, 0.001f)
+        assertEquals(0.22f, bottomTinyThumb.sizeFraction, 0.001f)
+    }
 }

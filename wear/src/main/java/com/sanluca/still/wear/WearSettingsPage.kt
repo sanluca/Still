@@ -4,6 +4,9 @@ package com.sanluca.still.wear
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -32,19 +35,28 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.rotary.onRotaryScrollEvent
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
@@ -66,8 +78,11 @@ import com.sanluca.still.core.BellSound
 import com.sanluca.still.core.playGongSound
 import com.sanluca.still.core.triggerHapticGong
 import com.sanluca.still.wear.ui.theme.StillColorPalette
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 @Composable
@@ -112,6 +127,7 @@ internal fun WearSettingsPage(
         listOf(audioScrollState, appearanceScrollState)
     }
     val settingsFocusRequester = remember { FocusRequester() }
+    var rotaryInteractionTick by remember { mutableLongStateOf(0L) }
     var previewGongJob by remember { mutableStateOf<Job?>(null) }
     var heartRateGranted by remember { mutableStateOf(hasHeartRatePermission(context)) }
     var heartRateEnabledPref by remember {
@@ -150,11 +166,15 @@ internal fun WearSettingsPage(
         heartRateEnabledPref = grantedNow
         setHeartRateTrackingEnabled(context, grantedNow)
     }
+    val currentIsVisible by rememberUpdatedState(isParentSettingsPageVisible)
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, context) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 refreshHeartRateState()
+                if (currentIsVisible) {
+                    settingsFocusRequester.requestFocus()
+                }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -209,6 +229,7 @@ internal fun WearSettingsPage(
         modifier = modifier
             .fillMaxSize()
             .onRotaryScrollEvent { event ->
+                rotaryInteractionTick += 1L
                 val pageIdx = settingsPagerState.currentPage.coerceIn(0, activePageCount - 1)
                 val scrollState = activePageScrollStates[pageIdx]
                 if (!settingsPagerState.isScrollInProgress) {
@@ -234,7 +255,7 @@ internal fun WearSettingsPage(
             .focusable()
     ) {
         val diameter = minOf(maxWidth, maxHeight)
-        val sideStartPadding = (diameter * 0.10f).coerceAtLeast(18.dp)
+        val sideStartPadding = (diameter * 0.11f).coerceAtLeast(20.dp)
         val sideEndPadding = (diameter * 0.115f).coerceAtLeast(22.dp)
         val topBottomSafePadding = (diameter * 0.165f).coerceAtLeast(32.dp)
 
@@ -342,12 +363,22 @@ internal fun WearSettingsPage(
             }
         }
 
+        val activePageIdx = settingsPagerState.currentPage.coerceIn(0, activePageScrollStates.lastIndex)
+        val activeScrollState = activePageScrollStates[activePageIdx]
+
         WearSettingsPageIndicator(
-            currentPage = settingsPagerState.currentPage,
+            currentPage = activePageIdx,
             pageCount = activePageCount,
             modifier = Modifier
-                .align(Alignment.CenterEnd)
-                .padding(end = 5.dp)
+                .align(Alignment.CenterStart)
+                .padding(start = 5.dp)
+        )
+
+        WearSettingsScrollbar(
+            scrollState = activeScrollState,
+            pageIndex = activePageIdx,
+            isScreenVisible = isParentSettingsPageVisible,
+            interactionTick = rotaryInteractionTick
         )
     }
 }
@@ -696,6 +727,7 @@ private fun WearBellSoundSubpage(
                     text = stringResource(bell.labelRes),
                     selected = selectedBell == bell,
                     enabled = isSoundEnabled,
+                    minHeight = 48.dp,
                     modifier = Modifier.fillMaxWidth(),
                     onClick = { onBellSelected(bell) }
                 )
@@ -862,6 +894,148 @@ private fun WearAppearanceSettingsSubpage(
 
 internal fun wearSettingsPageCount(isSoundEnabled: Boolean): Int =
     if (isSoundEnabled) SETTINGS_PAGE_COUNT else 2
+
+internal data class WearScrollIndicatorMetrics(
+    val isScrollable: Boolean,
+    val positionFraction: Float,
+    val sizeFraction: Float
+)
+
+internal fun computeWearScrollIndicatorMetrics(
+    scrollValue: Int,
+    maxValue: Int,
+    viewportSize: Int
+): WearScrollIndicatorMetrics {
+    if (maxValue <= 0 || maxValue == Int.MAX_VALUE) {
+        return WearScrollIndicatorMetrics(
+            isScrollable = false,
+            positionFraction = 0f,
+            sizeFraction = 1f
+        )
+    }
+    val position = (scrollValue.toFloat() / maxValue.toFloat()).coerceIn(0f, 1f)
+    val size = if (viewportSize > 0) {
+        (viewportSize.toFloat() / (viewportSize.toFloat() + maxValue.toFloat())).coerceIn(0.22f, 0.80f)
+    } else {
+        0.30f
+    }
+    return WearScrollIndicatorMetrics(
+        isScrollable = true,
+        positionFraction = position,
+        sizeFraction = size
+    )
+}
+
+@Composable
+private fun WearSettingsScrollbar(
+    scrollState: ScrollState,
+    pageIndex: Int,
+    isScreenVisible: Boolean,
+    interactionTick: Long,
+    modifier: Modifier = Modifier
+) {
+    val isScrollable by remember(scrollState) {
+        derivedStateOf {
+            scrollState.maxValue in 1 until Int.MAX_VALUE
+        }
+    }
+    var isIndicatorVisible by remember { mutableStateOf(false) }
+
+    LaunchedEffect(isScreenVisible, pageIndex, isScrollable, scrollState, interactionTick) {
+        if (!isScreenVisible || !isScrollable) {
+            isIndicatorVisible = false
+            return@LaunchedEffect
+        }
+        snapshotFlow { scrollState.value to scrollState.isScrollInProgress }
+            .collectLatest { (_, isScrolling) ->
+                isIndicatorVisible = true
+                if (!isScrolling) {
+                    delay(2.seconds)
+                    isIndicatorVisible = false
+                }
+            }
+    }
+
+    val indicatorAlpha by animateFloatAsState(
+        targetValue = if (isIndicatorVisible) 1f else 0f,
+        animationSpec = tween(durationMillis = if (isIndicatorVisible) 120 else 350),
+        label = "wear_scrollbar_alpha"
+    )
+
+    if (indicatorAlpha <= 0.005f || !isScrollable) return
+
+    val isScreenRound = LocalConfiguration.current.isScreenRound
+    val trackColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.24f * indicatorAlpha)
+    val thumbColor = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.92f * indicatorAlpha)
+
+    Canvas(modifier = modifier.fillMaxSize()) {
+        val (canScroll, positionFraction, sizeFraction) = computeWearScrollIndicatorMetrics(
+            scrollValue = scrollState.value,
+            maxValue = scrollState.maxValue,
+            viewportSize = scrollState.viewportSize
+        )
+        if (!canScroll) return@Canvas
+
+        val strokeWidthPx = 4.dp.toPx()
+        val edgeInsetPx = 3.dp.toPx() + strokeWidthPx / 2f
+
+        if (isScreenRound) {
+            val diameterPx = (minOf(size.width, size.height) - edgeInsetPx * 2f).coerceAtLeast(10f)
+            val topLeft = Offset(
+                (size.width - diameterPx) / 2f,
+                (size.height - diameterPx) / 2f
+            )
+            val arcSize = Size(diameterPx, diameterPx)
+            val stroke = Stroke(width = strokeWidthPx, cap = StrokeCap.Round)
+
+            val trackSweepAngle = 50f
+            val trackStartAngle = -trackSweepAngle / 2f
+            val thumbSweepAngle = trackSweepAngle * sizeFraction
+            val thumbStartAngle =
+                trackStartAngle + (trackSweepAngle - thumbSweepAngle) * positionFraction
+
+            drawArc(
+                color = trackColor,
+                startAngle = trackStartAngle,
+                sweepAngle = trackSweepAngle,
+                useCenter = false,
+                topLeft = topLeft,
+                size = arcSize,
+                style = stroke
+            )
+            drawArc(
+                color = thumbColor,
+                startAngle = thumbStartAngle,
+                sweepAngle = thumbSweepAngle,
+                useCenter = false,
+                topLeft = topLeft,
+                size = arcSize,
+                style = stroke
+            )
+        } else {
+            val x = size.width - edgeInsetPx
+            val trackHeight = size.height * 0.45f
+            val trackTop = (size.height - trackHeight) / 2f
+            val thumbHeight = trackHeight * sizeFraction
+            val thumbTop = trackTop + (trackHeight - thumbHeight) * positionFraction
+
+            drawLine(
+                color = trackColor,
+                start = Offset(x, trackTop),
+                end = Offset(x, trackTop + trackHeight),
+                strokeWidth = strokeWidthPx,
+                cap = StrokeCap.Round
+            )
+            drawLine(
+                color = thumbColor,
+                start = Offset(x, thumbTop),
+                end = Offset(x, thumbTop + thumbHeight),
+                strokeWidth = strokeWidthPx,
+                cap = StrokeCap.Round
+            )
+        }
+    }
+}
 
 @Composable
 private fun WearSettingsPageIndicator(

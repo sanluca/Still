@@ -22,6 +22,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -34,7 +35,8 @@ internal fun SettingsPillChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    accentTextWhenUnselected: Boolean = false
+    accentTextWhenUnselected: Boolean = false,
+    minHeight: Dp = 36.dp
 ) {
     val shape = RoundedCornerShape(18.dp)
     val containerColor = when {
@@ -57,7 +59,7 @@ internal fun SettingsPillChip(
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
-            .heightIn(min = 36.dp)
+            .heightIn(min = minHeight)
             .clip(shape)
             .background(containerColor, shape)
             .then(
@@ -88,7 +90,7 @@ internal fun SettingsStepChip(
     fontSizeSp: Float = 12f
 ) {
     val fontScale = LocalDensity.current.fontScale
-    val effectiveFontSp = (fontSizeSp / (fontScale / 1.2f).coerceAtLeast(1f)).coerceAtLeast(9.5f)
+    val effectiveFontSp = (fontSizeSp / (fontScale / 1.2f).coerceAtLeast(1f)).coerceAtLeast(10f)
     val shape = RoundedCornerShape(18.dp)
     val containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (enabled) 0.28f else 0.10f)
     val contentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.32f)
@@ -128,7 +130,7 @@ internal fun SettingsHeaderButton(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 36.dp)
+            .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(18.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 6.dp, vertical = 4.dp)

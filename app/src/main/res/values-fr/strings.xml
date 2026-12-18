@@ -208,5 +208,6 @@
         <item>• Coups et vibrations personnalisables : choisissez séparément 1, 2 ou 3 pour le début, les intervalles intermédiaires et la fin de séance sur smartphone (réglages globaux et Préréglages) et sur Wear OS.</item>
         <item>• Nouvel intervalle intermédiaire sur Wear OS (Off, 1m–60m) avec 1, 2 ou 3 coups ou vibrations configurables.</item>
         <item>• Menu Wear OS plus épuré en mode Vibration seule : le volume et la sélection du timbre de cloche sont masqués automatiquement.</item>
+        <item>• Améliorations Wear OS : barre de défilement courbée dans les réglages, reprise automatique de la couronne après l\'autorisation cardio et format horaire système 12h/24h.</item>
     </string-array>
 </resources>

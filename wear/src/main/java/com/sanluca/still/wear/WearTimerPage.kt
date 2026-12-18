@@ -677,7 +677,7 @@ private fun WearTimerBottomControls(
         else -> MaterialTheme.colorScheme.onPrimary
     }
     val pillMinHeight = (diameter * 0.175f).coerceIn(36.dp, 40.dp)
-    val pillTextSp = if (diameter >= 220.dp) 12.5f else 11f
+    val pillTextSp = if (diameter >= 220.dp) 12.5f else 12f
 
     Column(
         modifier = Modifier

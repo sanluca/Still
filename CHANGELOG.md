@@ -12,6 +12,9 @@
 
 ### 📱 App Android & Wear OS
 
+### Versione 4.2.0
+- **Scrollbar Curva, Corona Rotante & Qualità Wear OS**: aggiunta la barra di scorrimento curva (con fallback lineare per schermi rettangolari) su tutte le sottopagine delle impostazioni Wear OS, ripristino automatico del focus della corona rotante dopo la richiesta del permesso sensore battito, supporto al formato ora di sistema `12h / 24h`, e adeguamento dei font minimi e dei target verticali a tutta larghezza secondo le linee guida Wear OS.
+
 ### Versione 4.1.0
 - **Rintocchi e Vibrazioni Personalizzabili (Inizio, Intermedie e Fine — Smartphone & Wear OS)**: possibilità di scegliere separatamente **1, 2 o 3 rintocchi / vibrazioni** all'inizio della sessione (default `1`), negli intervalli intermedi (default `1`) e alla conclusione (default `3`), sia nelle impostazioni globali e nei **Preset** su smartphone, sia direttamente dalle impostazioni da polso su **Wear OS**.
 - **Intervallo Intermedio & Vista Pulita Solo Vibrazione (Wear OS)**: introdotto l'**intervallo intermedio** anche sull'orologio (`Off`, `1m`–`60m` con rintocchi intermedi configurabili `1 / 2 / 3`); quando è selezionata la modalità **Solo Vibrazione**, le voci di volume campana e la sottopagina di selezione campana vengono nascoste automaticamente per un menu più essenziale.
@@ -90,6 +93,9 @@
 - **Drift-Free Timer, Real Bells & Seasonal OLED Themes**: monotonic clock (`performance.now()`), `Screen Wake Lock API`, quick presets (`5`–`60m`) + custom duration (`1`–`240m`), preparation countdown, intermediate intervals, independent `1 / 2 / 3` strike counts for start, intervals, and completion, 13 real Tibetan bell `.ogg` recordings (Pixabay) with automatic Web Audio API synthesis fallback when `.ogg` is unsupported, 3 looping `.ogg` soundscapes + synthesized 136.1 Hz Om drone, 2 visual styles (**Essential** with tap-to-hide digits and **Zen Wheel**), 4 seasonal OLED themes, and **EN / IT** language switcher.
 
 ### 📱 Android & Wear OS App
+
+### Version 4.2.0
+- **Curved Scrollbar, Rotary Focus & Wear OS Quality Refinements**: added a curved scrollbar (with linear fallback on rectangular displays) across all scrollable Wear OS settings subpages, automatic rotary focus restoration after the heart-rate permission dialog, `12h / 24h` system clock format support, and minimum font size / full-width vertical touch-target refinements matching Wear OS guidelines.
 
 ### Version 4.1.0
 - **Customizable Bell Strikes & Vibrations (Start, Intermediate & End — Phone & Wear OS)**: configure **1, 2, or 3 strikes / vibrations** independently for session start (default `1`), intermediate intervals (default `1`), and session completion (default `3`), available both in global settings and **Meditation Presets** on smartphones as well as directly in on-wrist settings on **Wear OS**.

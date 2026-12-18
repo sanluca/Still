@@ -208,5 +208,6 @@
         <item>• Toques y vibraciones personalizables: elige 1, 2 o 3 por separado para el inicio, los intervalos intermedios y el final de la sesión en el teléfono (ajustes globales y Presets) y en Wear OS.</item>
         <item>• Nuevo intervalo intermedio en Wear OS (Off, 1m–60m) con 1, 2 o 3 toques o vibraciones configurables.</item>
         <item>• Menú de Wear OS más limpio en modo Solo vibración: el volumen y la selección de timbre de campana se ocultan automáticamente.</item>
+        <item>• Mejoras en Wear OS: nueva barra de desplazamiento curva en ajustes, recuperación automática de la corona tras el permiso de pulso y formato horario del sistema 12h/24h.</item>
     </string-array>
 </resources>

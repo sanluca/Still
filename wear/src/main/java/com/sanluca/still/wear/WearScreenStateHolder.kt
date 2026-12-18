@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.text.format.DateFormat
 import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -40,7 +41,9 @@ internal class WearScreenStateHolder(
     private val initialRunning: Boolean = StillTimerService.isServiceRunning || initialSnapshot.isRunning
     private val initialPaused: Boolean = !initialRunning && initialSnapshot.isPaused
     private var serviceCommandActive: Boolean = initialRunning
-    private val clockFormatter = SimpleDateFormat("HH:mm", Locale.getDefault())
+    private var lastClockIs24Hour: Boolean = DateFormat.is24HourFormat(context)
+    private var lastClockLocale: Locale = Locale.getDefault()
+    private var clockFormatter: SimpleDateFormat = createClockFormatter(lastClockIs24Hour, lastClockLocale)
     private val pendingAmbientTick = PendingAmbientTick()
 
     var selectedTimeInSeconds by mutableIntStateOf(
@@ -97,7 +100,17 @@ internal class WearScreenStateHolder(
     val showSettingsPage: Boolean
         get() = !isTimerRunning && !isOvertime
 
+    private fun createClockFormatter(is24Hour: Boolean, locale: Locale): SimpleDateFormat =
+        SimpleDateFormat(if (is24Hour) "HH:mm" else "h:mm", locale)
+
     fun refreshClock() {
+        val is24Hour = DateFormat.is24HourFormat(context)
+        val locale = Locale.getDefault()
+        if (is24Hour != lastClockIs24Hour || locale != lastClockLocale) {
+            lastClockIs24Hour = is24Hour
+            lastClockLocale = locale
+            clockFormatter = createClockFormatter(is24Hour, locale)
+        }
         currentClockText = clockFormatter.format(Date())
     }
 

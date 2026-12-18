@@ -208,5 +208,6 @@
         <item>• Rintocchi e vibrazioni personalizzabili: scegli separatamente 1, 2 o 3 per inizio, intervalli intermedi e fine sessione su smartphone (impostazioni globali e Preset) e su Wear OS.</item>
         <item>• Nuovo intervallo intermedio su Wear OS (Off, 1m–60m) con 1, 2 o 3 rintocchi o vibrazioni configurabili.</item>
         <item>• Menu Wear OS più pulito in modalità Solo Vibrazione: volume campana e selezione del timbro vengono nascosti automaticamente.</item>
+        <item>• Rifiniture Wear OS: nuova barra di scorrimento curva nelle impostazioni, ripristino automatico della corona dopo il permesso battito e formato ora 12h/24h di sistema.</item>
     </string-array>
 </resources>
