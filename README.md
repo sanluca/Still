@@ -1,6 +1,6 @@
 # Still — Minimal Zen Timer
 
-[🇮🇹 Versione Italiana](#-versione-italiana) | [🇬🇧 English Version](#-english-version) | [🌐 Website (EN)](https://sanluca.github.io/Still/) | [🌐 Sito (IT)](https://sanluca.github.io/Still/it/) | [🌐 Web App](https://sanluca.github.io/Still/app/) | [▶ Google Play](https://play.google.com/store/apps/details?id=com.sanluca.still) | [🧪 Open Testing](https://play.google.com/apps/testing/com.sanluca.still) | [🔒 Privacy](PRIVACY.md) | [📋 Changelog](CHANGELOG.md)
+[🇮🇹 Versione Italiana](#-versione-italiana) | [🇬🇧 English Version](#-english-version) | [🌐 Website (EN)](https://sanluca.github.io/Still/) | [🌐 Sito (IT)](https://sanluca.github.io/Still/it/) | [🌐 Web App](https://sanluca.github.io/Still/app/) | [▶ Google Play](https://play.google.com/store/apps/details?id=com.sanluca.still) | [🔒 Privacy](PRIVACY.md) | [📋 Changelog](CHANGELOG.md)
 
 ---
 
@@ -73,7 +73,7 @@ Still adotta un approccio rigoroso e trasparente alla tutela dei dati personali:
 ---
 
 ## 🛠️ Scelte Tecniche e Architettura
-- **Versioni e Rilasci**: le versioni correnti per Google Play, [Open Testing (Beta)](https://play.google.com/apps/testing/com.sanluca.still) e la [Web App](https://sanluca.github.io/Still/app/) sono documentate in [CHANGELOG.md](CHANGELOG.md).
+- **Versioni e Rilasci**: le versioni correnti per [Google Play](https://play.google.com/store/apps/details?id=com.sanluca.still) (Android e Wear OS) e la [Web App (PWA)](https://sanluca.github.io/Still/app/) sono documentate in [CHANGELOG.md](CHANGELOG.md).
 - **Architettura 100% Offline, Ottimizzazione Memoria R8 & Compatibilità Play Store**: nessun permesso `INTERNET` né `ACCESS_NETWORK_STATE` in `:core`, `:app` e `:wear`; `targetSdk 36` (Android 16) su `:app` e `targetSdk 35` su `:wear`, shrinking R8 full-mode basato sulle consumer rules ufficiali degli AAR (zero regole `PACKAGE_WIDE`), asset grafici alle densità native (`drawable-xxxhdpi` `432×432 px` e `drawable-nodpi`) senza upsampling in RAM, Predictive Back (`enableOnBackInvokedCallback="true"`), orientamento adattivo runtime (verticale su smartphone, libero su tablet/pieghevoli `sw >= 600dp` e in multi-finestra con `android.hardware.screen.portrait` `required="false"`), librerie native `.so` allineate a pagine da **16 KB**; backup selettivo su `:app` (`still_prefs.xml` incluso, `still_dnd_state.xml` e `still_volume_guard_state.xml` esclusi) e `allowBackup="false"` su `:wear`.
 - **Struttura Modulare (`:core`, `:app`, `:wear`)**:
   - **`:core`** (`com.sanluca.still.core`, `minSdk 26`): libreria condivisa tra telefono e orologio con `BellAudioPlayer` (catalogo 13 campane `.ogg`, `MediaPlayer` con sovrapposizione e risorse localizzate EN/IT/ES/FR/DE), `HapticUtils` (`triggerHapticGong`, `cancelGongVibration`) e `StillCoreUtils` (`formatTime`, costanti `ALERT_MODE_*` e costanti Data Layer condivise).
@@ -203,7 +203,7 @@ Sei libero di usare, studiare, condividere e modificare il codice a condizione d
 ---
 
 ## 🛠️ Technical Architecture & Requirements
-- **Versions & Releases**: current releases across Google Play, [Open Testing (Beta)](https://play.google.com/apps/testing/com.sanluca.still), and the [Web App](https://sanluca.github.io/Still/app/) are tracked in [CHANGELOG.md](CHANGELOG.md).
+- **Versions & Releases**: current releases across [Google Play](https://play.google.com/store/apps/details?id=com.sanluca.still) (Android & Wear OS) and the [Web App (PWA)](https://sanluca.github.io/Still/app/) are tracked in [CHANGELOG.md](CHANGELOG.md).
 - **100% Offline, R8 Memory Optimization & Play Store Compatibility**: no `INTERNET` or `ACCESS_NETWORK_STATE` permission in `:core`, `:app`, or `:wear`; `targetSdk 36` (Android 16) on `:app` and `targetSdk 35` on `:wear`, full-mode R8 shrinking relying strictly on official AAR consumer rules (zero `PACKAGE_WIDE` keep rules), native-density bitmap assets (`drawable-xxxhdpi` `432×432 px` and `drawable-nodpi`) preventing runtime upsampling in RAM, Predictive Back (`enableOnBackInvokedCallback="true"`), adaptive runtime orientation (portrait on phones, unlocked on tablets/foldables `sw >= 600dp` and in multi-window with `android.hardware.screen.portrait` `required="false"`), **16 KB** ELF page alignment across native `.so` libraries; selective Auto Backup on `:app` (`still_prefs.xml` included, `still_dnd_state.xml` and `still_volume_guard_state.xml` excluded) and `allowBackup="false"` on `:wear`.
 - **Modular Structure (`:core`, `:app`, `:wear`)**:
   - **`:core`** (`com.sanluca.still.core`, `minSdk 26`): shared Android library containing `BellAudioPlayer` (13 `.ogg` bells, `MediaPlayer` overlapping chime playback, localized EN/IT/ES/FR/DE bell names), `HapticUtils` (`triggerHapticGong`, `cancelGongVibration`), and `StillCoreUtils` (`formatTime`, `ALERT_MODE_*`, and shared Data Layer constants).

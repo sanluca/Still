@@ -2,7 +2,7 @@
 
 [🇮🇹 Versione Italiana](#-versione-italiana) | [🇬🇧 English Version](#-english-version) | [🌐 Website (EN)](https://sanluca.github.io/Still/) | [🌐 Sito (IT)](https://sanluca.github.io/Still/it/) | [🌐 Web App](https://sanluca.github.io/Still/app/) | [📖 README](README.md) | [📋 Changelog](CHANGELOG.md)
 
-*Ultimo aggiornamento / Last updated: 13 Dicembre 2026 / December 13, 2026*
+*Ultimo aggiornamento / Last updated: 22 Dicembre 2026 / December 22, 2026*
 
 ---
 
@@ -50,7 +50,7 @@ L'app per smartwatch Wear OS dichiara esclusivamente il permesso locale opzional
 ### 5. Web App (`https://sanluca.github.io/Still/app/`)
 La versione web di Still è un'applicazione statica client-side (PWA) che gira interamente nel browser:
 - **Nessun server proprietario e nessun cookie**: Still Web non utilizza account, server proprietari, cookie né strumenti di analytics o tracciamento. Le pagine sono ospitate come sito statico su **GitHub Pages**; come ogni servizio di hosting web, GitHub può registrare tecnicamente i log di accesso HTTP secondo la propria informativa sulla privacy.
-- **`localStorage` solo sul dispositivo**: preferenze (lingua, tema stagionale OLED, durata, stile visivo, campana, rintocchi e sottofondo) e storico locale delle sessioni vengono salvati unicamente nel `localStorage` del tuo browser e non lasciano mai il dispositivo. Puoi eliminare le singole sessioni dallo storico o cancellare i dati del sito dalle impostazioni del browser in qualsiasi momento; l'esportazione CSV genera un file in locale scelto e salvato solo da te.
+- **`localStorage` solo sul dispositivo**: preferenze (lingua, tema stagionale OLED, durata, campana principale e intermedia, rintocchi e sottofondo) e storico locale delle sessioni vengono salvati unicamente nel `localStorage` del tuo browser e non lasciano mai il dispositivo. Puoi eliminare le singole sessioni dallo storico o cancellare i dati del sito dalle impostazioni del browser in qualsiasi momento; l'esportazione e l'importazione CSV operano esclusivamente su file locali scelti da te nel browser.
 - **Cache offline tramite Service Worker**: un Service Worker memorizza localmente nella cache del browser i file dell'interfaccia e i file audio per consentire l'uso offline; non raccoglie né trasmette alcun dato personale.
 - **Nessun accesso a dati sanitari**: la Web App non accede a Health Connect né a sensori biometrici; durante la sessione attiva utilizza esclusivamente la *Screen Wake Lock API* del browser per evitare lo spegnimento dello schermo.
 
@@ -111,7 +111,7 @@ The Wear OS smartwatch app declares exclusively the optional local `android.perm
 ### 5. Web App (`https://sanluca.github.io/Still/app/`)
 The web version of Still is a static, client-side Progressive Web App (PWA) running entirely inside your browser:
 - **No Proprietary Servers & Zero Cookies**: Still Web uses no accounts, no proprietary backend, no cookies, and no analytics or tracking tools. Pages are hosted as static files on **GitHub Pages**; as with any static web host, GitHub may process standard HTTP access logs in accordance with GitHub's own privacy statement.
-- **Device-Only `localStorage`**: Preferences (language, seasonal OLED theme, duration, visual style, bell sound, strike counts, and ambient soundscape) and local session history are stored strictly in your browser's `localStorage` and are never transmitted off your device. You can delete individual entries from the history list or clear site data in your browser settings at any time; CSV export creates a local file saved strictly by you.
+- **Device-Only `localStorage`**: Preferences (language, seasonal OLED theme, duration, main and intermediate bell sounds, strike counts, and ambient soundscape) and local session history are stored strictly in your browser's `localStorage` and are never transmitted off your device. You can delete individual entries from the history list or clear site data in your browser settings at any time; CSV export and import operate strictly on local files chosen by you in your browser.
 - **Offline Cache via Service Worker**: A Service Worker caches interface assets and audio files locally in your browser so the Web App works offline; it never collects or sends personal data.
 - **No Health Data Access**: The Web App does not access Health Connect or biometric sensors; during an active session it uses only the browser's *Screen Wake Lock API* to keep the screen awake.
 

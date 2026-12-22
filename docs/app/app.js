@@ -4,8 +4,10 @@
   const PREFS_KEY = "still_web_prefs_v1";
   const HISTORY_KEY = "still_web_history_v1";
   const STRIKE_INTERVAL_MS = 2300;
-  const RING_RADIUS = 114;
+  const RING_RADIUS = 116;
   const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
+  const MIN_TIMED_SEC = 60;
+  const MAX_TIMED_SEC = 240 * 60;
 
   const THEME_META_COLORS = {
     autumn: "#0b1711",
@@ -41,41 +43,33 @@
       page_title: "Still Web — Offline Meditation Timer",
       skip_to_main: "Skip to timer",
       back_to_site: "← Overview",
-      app_heading: "Still Meditation Timer",
-      style_essential: "Essential",
-      style_zen_wheel: "Zen Wheel",
       wake_active: "Screen awake",
-      phase_ready: "Ready",
-      phase_prep: "Prepare",
-      phase_active: "Meditating",
-      phase_paused: "Paused",
-      phase_overtime: "Extra Time",
-      tap_to_hide_hint: "20 min planned",
-      sub_planned: "{min} min planned",
-      sub_prep: "Settle into posture…",
-      sub_tap_hide: "Tap dial to hide digits",
-      sub_digits_hidden: "Digits hidden · tap to show",
-      sub_paused: "Session paused",
-      sub_overtime: "{min}m completed · extra time",
-      custom_duration_label: "Custom (min):",
+      status_timer: "Meditation Timer",
+      status_preparing: "Prepare to meditate…",
+      status_overtime: "Extra Meditation Time",
+      status_no_limit: "Unlimited Mode",
+      text_prepare: "Prepare",
+      text_extra: "Extra",
+      initial_format: "Initial {initial}",
+      initial_adjusted_format: "Initial {initial} → {current}",
       btn_start: "Start Meditation",
       btn_pause: "Pause",
       btn_resume: "Resume",
-      btn_finish_save: "Save & Finish",
       btn_reset: "Reset",
-      btn_save_with_extra: "Save with Extra",
+      btn_save_and_reset: "Save & Reset",
+      btn_save_with_extra: "Save with Extra (+{min}m)",
       btn_save_planned: "Save Planned Only",
-      btn_discard: "Discard",
       impermanence_quote: "“Remember: everything is impermanent.”",
       settings_title: "Bells & Soundscape",
       offline_local_badge: "100% Local",
       offline_synth_badge: "100% Local · Web Audio",
-      bell_label: "Tibetan bell",
+      bell_label: "Start / end bell",
+      interval_bell_label: "Intermediate bell sound",
       btn_preview: "Preview",
       bell_volume_label: "Bell volume",
       prep_label: "Preparation",
       opt_off: "Off",
-      interval_label: "Intermediate bell",
+      interval_label: "Intermediate interval",
       strikes_start_label: "Start strikes",
       strikes_interval_label: "Interval strikes",
       strikes_end_label: "End strikes",
@@ -89,9 +83,15 @@
       ambient_drone: "136.1 Hz Om Drone",
       ambient_volume_label: "Ambient volume",
       history_title: "Local History",
+      btn_import_csv: "Import CSV",
       btn_export_csv: "Export CSV",
-      stat_sessions_label: "Completed sessions",
-      stat_minutes_label: "Total minutes",
+      import_success: "Imported {added} sessions ({skipped} duplicates skipped)",
+      import_none: "No new sessions imported ({skipped} duplicates skipped)",
+      import_error: "Invalid CSV file or unable to import",
+      stat_sessions_label: "Sessions",
+      stat_minutes_label: "Minutes",
+      stat_streak_label: "Streak",
+      streak_unit: "d",
       history_empty: "No sessions saved in this browser yet.",
       native_note_body: "This Web App keeps your screen awake while active and stores data only in your browser. For screen-off background meditation, 3D Google Filament timers (Candle & Hourglass), standalone Wear OS smartwatch sync, and Google Health Connect logging, get the native Android app.",
       native_note_cta: "Get Still on Google Play →",
@@ -111,41 +111,33 @@
       page_title: "Still Web — Timer di Meditazione Offline",
       skip_to_main: "Vai al timer",
       back_to_site: "← Panoramica",
-      app_heading: "Still Timer di Meditazione",
-      style_essential: "Essenziale",
-      style_zen_wheel: "Ruota Zen",
       wake_active: "Schermo attivo",
-      phase_ready: "Pronto",
-      phase_prep: "Preparazione",
-      phase_active: "In meditazione",
-      phase_paused: "In pausa",
-      phase_overtime: "Tempo extra",
-      tap_to_hide_hint: "20 min pianificati",
-      sub_planned: "{min} min pianificati",
-      sub_prep: "Trova una postura comoda…",
-      sub_tap_hide: "Tocca il quadrante per nascondere le cifre",
-      sub_digits_hidden: "Cifre nascoste · tocca per mostrare",
-      sub_paused: "Sessione in pausa",
-      sub_overtime: "{min}m completati · tempo extra",
-      custom_duration_label: "Personalizzata (min):",
+      status_timer: "Timer di Meditazione",
+      status_preparing: "Preparati a meditare…",
+      status_overtime: "Tempo Extra di Meditazione",
+      status_no_limit: "Modalità Senza Limiti",
+      text_prepare: "Preparati",
+      text_extra: "Extra",
+      initial_format: "Iniziale {initial}",
+      initial_adjusted_format: "Iniziale {initial} → {current}",
       btn_start: "Inizia Meditazione",
       btn_pause: "Pausa",
       btn_resume: "Riprendi",
-      btn_finish_save: "Salva e Termina",
-      btn_reset: "Azzera",
-      btn_save_with_extra: "Salva con Extra",
-      btn_save_planned: "Salva Pianificati",
-      btn_discard: "Scarta",
-      impermanence_quote: "“Ricorda: tutto è impermanente.”",
+      btn_reset: "Resetta",
+      btn_save_and_reset: "Salva e Resetta",
+      btn_save_with_extra: "Salva con Extra (+{min}m)",
+      btn_save_planned: "Salva solo Previsto",
+      impermanence_quote: "“Ricordati: tutto è impermanente.”",
       settings_title: "Campane e Sottofondi",
       offline_local_badge: "100% Locale",
       offline_synth_badge: "100% Locale · Web Audio",
-      bell_label: "Campana tibetana",
+      bell_label: "Campana inizio / fine",
+      interval_bell_label: "Campana intermedia",
       btn_preview: "Ascolta",
       bell_volume_label: "Volume campana",
       prep_label: "Preparazione",
       opt_off: "Off",
-      interval_label: "Campana intermedia",
+      interval_label: "Intervallo intermedio",
       strikes_start_label: "Rintocchi inizio",
       strikes_interval_label: "Rintocchi intermedi",
       strikes_end_label: "Rintocchi fine",
@@ -154,14 +146,20 @@
       btn_stop_test: "Ferma",
       ambient_off: "Off",
       ambient_light_rain: "Pioggia leggera",
-      ambient_ocean: "Onde dell'oceano",
-      ambient_river: "Ruscello",
+      ambient_ocean: "Onde",
+      ambient_river: "Fiume",
       ambient_drone: "Bordone Om 136.1 Hz",
       ambient_volume_label: "Volume sottofondo",
       history_title: "Storico Locale",
+      btn_import_csv: "Importa CSV",
       btn_export_csv: "Esporta CSV",
-      stat_sessions_label: "Sessioni completate",
-      stat_minutes_label: "Minuti totali",
+      import_success: "Importate {added} sessioni ({skipped} duplicati ignorati)",
+      import_none: "Nessuna nuova sessione importata ({skipped} duplicati ignorati)",
+      import_error: "File CSV non valido o impossibile da importare",
+      stat_sessions_label: "Sessioni",
+      stat_minutes_label: "Minuti",
+      stat_streak_label: "Striscia",
+      streak_unit: "g",
       history_empty: "Nessuna sessione salvata in questo browser.",
       native_note_body: "Questa Web App mantiene lo schermo acceso durante la pratica e salva i dati solo nel browser. Per meditare a schermo spento in background, con i timer 3D Google Filament (Candela e Clessidra), la sincronizzazione smartwatch Wear OS e Google Health Connect, scarica l'app Android nativa.",
       native_note_cta: "Scarica Still su Google Play →",
@@ -196,14 +194,15 @@
     const defaults = {
       lang: detectInitialLanguage(),
       theme: "autumn",
-      style: "essential",
-      durationMin: 20,
+      selectedTimeSec: 600,
+      lastTimedSec: 600,
       prepSec: 10,
       intervalMin: 0,
       startStrikes: 1,
       intervalStrikes: 1,
       endStrikes: 3,
       bellId: "classic_bowl",
+      intervalBellId: "pure_bell",
       bellVolume: 80,
       ambientId: "off",
       ambientVolume: 45
@@ -214,17 +213,34 @@
         return defaults;
       }
       const parsed = JSON.parse(raw);
+      let selectedTimeSec = defaults.selectedTimeSec;
+      if (parsed.selectedTimeSec === -1) {
+        selectedTimeSec = -1;
+      } else if (typeof parsed.selectedTimeSec === "number") {
+        selectedTimeSec = clampInt(parsed.selectedTimeSec, MIN_TIMED_SEC, MAX_TIMED_SEC, defaults.selectedTimeSec);
+      } else if (typeof parsed.durationMin === "number") {
+        selectedTimeSec = clampInt(parsed.durationMin * 60, MIN_TIMED_SEC, MAX_TIMED_SEC, defaults.selectedTimeSec);
+      }
+
+      const lastTimedSec = clampInt(
+        parsed.lastTimedSec ?? (selectedTimeSec > 0 ? selectedTimeSec : defaults.lastTimedSec),
+        MIN_TIMED_SEC,
+        MAX_TIMED_SEC,
+        defaults.lastTimedSec
+      );
+
       return {
         lang: parsed.lang === "it" ? "it" : (parsed.lang === "en" ? "en" : defaults.lang),
         theme: THEME_META_COLORS[parsed.theme] ? parsed.theme : defaults.theme,
-        style: parsed.style === "zen_wheel" ? "zen_wheel" : "essential",
-        durationMin: clampInt(parsed.durationMin, 1, 240, defaults.durationMin),
+        selectedTimeSec,
+        lastTimedSec,
         prepSec: [0, 5, 10, 15, 30].includes(Number(parsed.prepSec)) ? Number(parsed.prepSec) : defaults.prepSec,
         intervalMin: [0, 5, 10, 15, 20, 30].includes(Number(parsed.intervalMin)) ? Number(parsed.intervalMin) : defaults.intervalMin,
         startStrikes: clampInt(parsed.startStrikes, 1, 3, defaults.startStrikes),
         intervalStrikes: clampInt(parsed.intervalStrikes, 1, 3, defaults.intervalStrikes),
         endStrikes: clampInt(parsed.endStrikes, 1, 3, defaults.endStrikes),
         bellId: BELLS.some((b) => b.id === parsed.bellId) ? parsed.bellId : defaults.bellId,
+        intervalBellId: BELLS.some((b) => b.id === parsed.intervalBellId) ? parsed.intervalBellId : defaults.intervalBellId,
         bellVolume: clampInt(parsed.bellVolume, 20, 100, defaults.bellVolume),
         ambientId: ["off", "light_rain", "ocean", "river", "drone_om"].includes(parsed.ambientId) ? parsed.ambientId : "off",
         ambientVolume: clampInt(parsed.ambientVolume, 10, 100, defaults.ambientVolume)
@@ -252,13 +268,15 @@
       if (!Array.isArray(arr)) {
         return [];
       }
-      return arr.filter((item) =>
-        item &&
-        typeof item.id === "string" &&
-        typeof item.durationMinutes === "number" &&
-        typeof item.startEpochSec === "number" &&
-        typeof item.endEpochSec === "number"
-      );
+      return arr
+        .filter((item) =>
+          item &&
+          typeof item.id === "string" &&
+          typeof item.durationMinutes === "number" &&
+          typeof item.startEpochSec === "number" &&
+          typeof item.endEpochSec === "number"
+        )
+        .sort((a, b) => b.endEpochSec - a.endEpochSec);
     } catch (_err) {
       return [];
     }
@@ -274,6 +292,7 @@
 
   const prefs = loadPrefs();
   let historyEntries = loadHistory();
+  let feedbackTimerId = null;
 
   function t(key) {
     const dict = I18N[prefs.lang] || I18N.en;
@@ -286,28 +305,29 @@
   const elBackSiteLink = document.getElementById("back-site-link");
   const elBackOverviewLink = document.getElementById("back-overview-link");
   const elWakeBadge = document.getElementById("wake-badge");
+  const elStageStatus = document.getElementById("stage-status");
+  const elDialWrap = document.getElementById("dial-wrap");
   const elTimerDial = document.getElementById("timer-dial");
-  const elRingProgress = document.getElementById("zen-ring-progress");
-  const elRingDroplet = document.getElementById("zen-ring-droplet");
-  const elPhaseLabel = document.getElementById("phase-label");
+  const elRingProgress = document.getElementById("essential-ring-progress");
+  const elDialReadout = document.getElementById("dial-readout");
+  const elDialKicker = document.getElementById("dial-kicker");
   const elTimerDigits = document.getElementById("timer-digits");
-  const elHiddenDot = document.getElementById("zen-hidden-dot");
-  const elDialSub = document.getElementById("dial-sub");
-  const elDurationBlock = document.getElementById("duration-block");
-  const elCustomMinutes = document.getElementById("custom-minutes");
-  const elMinus1m = document.getElementById("minus-1m-btn");
-  const elPlus1m = document.getElementById("plus-1m-btn");
-  const elPrimaryActions = document.getElementById("primary-actions");
-  const elOvertimeActions = document.getElementById("overtime-actions");
-  const elStartPauseBtn = document.getElementById("start-pause-btn");
-  const elSaveEarlyBtn = document.getElementById("save-early-btn");
+  const elDialInitial = document.getElementById("dial-initial");
+  const elTimeStepRow = document.getElementById("time-step-row");
+  const elBtnMinus5m = document.getElementById("btn-minus-5m");
+  const elBtnMinus1m = document.getElementById("btn-minus-1m");
+  const elBtnInfinity = document.getElementById("btn-infinity");
+  const elBtnPlus1m = document.getElementById("btn-plus-1m");
+  const elBtnPlus5m = document.getElementById("btn-plus-5m");
+  const elMainActionBtn = document.getElementById("main-action-btn");
+  const elSecondaryActionRow = document.getElementById("secondary-action-row");
   const elResetBtn = document.getElementById("reset-btn");
-  const elSaveTotalBtn = document.getElementById("save-total-btn");
-  const elSavePlannedBtn = document.getElementById("save-planned-btn");
-  const elDiscardOvertimeBtn = document.getElementById("discard-overtime-btn");
+  const elSecondarySaveBtn = document.getElementById("secondary-save-btn");
   const elAudioBadge = document.getElementById("audio-engine-badge");
   const elBellSelect = document.getElementById("bell-select");
   const elPreviewBellBtn = document.getElementById("preview-bell-btn");
+  const elIntervalBellSelect = document.getElementById("interval-bell-select");
+  const elPreviewIntervalBellBtn = document.getElementById("preview-interval-bell-btn");
   const elBellVolume = document.getElementById("bell-volume");
   const elBellVolumeVal = document.getElementById("bell-volume-val");
   const elPrepSelect = document.getElementById("prep-select");
@@ -316,9 +336,13 @@
   const elPreviewAmbientBtn = document.getElementById("preview-ambient-btn");
   const elAmbientVolume = document.getElementById("ambient-volume");
   const elAmbientVolumeVal = document.getElementById("ambient-volume-val");
+  const elImportCsvBtn = document.getElementById("import-csv-btn");
+  const elImportCsvInput = document.getElementById("import-csv-input");
   const elExportCsvBtn = document.getElementById("export-csv-btn");
+  const elHistoryFeedback = document.getElementById("history-feedback");
   const elStatSessions = document.getElementById("stat-sessions");
   const elStatMinutes = document.getElementById("stat-minutes");
+  const elStatStreak = document.getElementById("stat-streak");
   const elHistoryList = document.getElementById("history-list");
   const elHistoryEmpty = document.getElementById("history-empty");
 
@@ -706,13 +730,14 @@
     elWakeBadge.hidden = true;
   }
 
-  // Timer State Machine (Monotonic timestamps for zero drift)
+  // Timer State Machine (Monotonic timestamps for zero drift, aligned with Android StillTimerService)
   // phases: "idle" | "prep" | "active" | "overtime"
   const timerState = {
     phase: "idle",
     paused: false,
     digitsHidden: false,
-    plannedDurationMs: prefs.durationMin * 60 * 1000,
+    initialSelectedSec: prefs.selectedTimeSec,
+    plannedDurationMs: prefs.selectedTimeSec > 0 ? prefs.selectedTimeSec * 1000 : -1,
     prepDurationMs: prefs.prepSec * 1000,
     phaseStartedMonoMs: 0,
     accumulatedElapsedMs: 0,
@@ -744,17 +769,12 @@
     return `${mm}:${ss}`;
   }
 
-  function setRingProgress(progressFraction, showDroplet) {
+  function setRingProgress(progressFraction, mode) {
     const p = Math.max(0, Math.min(1, progressFraction));
     const offset = RING_CIRCUMFERENCE * (1 - p);
     elRingProgress.style.strokeDashoffset = offset.toFixed(2);
-
-    const angle = -Math.PI / 2 + p * 2 * Math.PI;
-    const cx = 130 + RING_RADIUS * Math.cos(angle);
-    const cy = 130 + RING_RADIUS * Math.sin(angle);
-    elRingDroplet.setAttribute("cx", cx.toFixed(2));
-    elRingDroplet.setAttribute("cy", cy.toFixed(2));
-    elRingDroplet.style.opacity = showDroplet ? "1" : "0.4";
+    elRingProgress.classList.toggle("is-prep", mode === "prep");
+    elRingProgress.classList.toggle("is-overtime", mode === "overtime");
   }
 
   function beginActiveMeditationPhase(carryOverMs) {
@@ -789,16 +809,17 @@
       return;
     }
     const intervalMs = prefs.intervalMin * 60 * 1000;
-    if (intervalMs >= timerState.plannedDurationMs) {
+    const isUnlimited = timerState.plannedDurationMs <= 0;
+    if (!isUnlimited && intervalMs >= timerState.plannedDurationMs) {
       return;
     }
     const currentIndex = Math.floor(elapsedMs / intervalMs);
     if (currentIndex > timerState.lastIntervalFiredIndex) {
       const milestoneMs = currentIndex * intervalMs;
       timerState.lastIntervalFiredIndex = currentIndex;
-      // Avoid ringing an intermediate bell within 3s of the end bell
-      if (timerState.plannedDurationMs - milestoneMs >= 3000) {
-        playBellSequence(prefs.bellId, prefs.intervalStrikes, prefs.bellVolume);
+      // Avoid ringing an intermediate bell within 3s of the end bell on timed sessions
+      if (isUnlimited || timerState.plannedDurationMs - milestoneMs >= 3000) {
+        playBellSequence(prefs.intervalBellId, prefs.intervalStrikes, prefs.bellVolume);
       }
     }
   }
@@ -817,7 +838,7 @@
         beginActiveMeditationPhase(carry);
       }
     } else if (timerState.phase === "active") {
-      if (elapsedMs >= timerState.plannedDurationMs) {
+      if (timerState.plannedDurationMs > 0 && elapsedMs >= timerState.plannedDurationMs) {
         const carry = elapsedMs - timerState.plannedDurationMs;
         enterOvertimePhase(carry);
       } else {
@@ -842,13 +863,62 @@
     }
   }
 
+  function updateIdleTimeSelection(newSec) {
+    if (timerState.phase !== "idle") {
+      return;
+    }
+    if (newSec === -1) {
+      prefs.selectedTimeSec = -1;
+    } else {
+      const clamped = clampInt(newSec, MIN_TIMED_SEC, MAX_TIMED_SEC, prefs.lastTimedSec);
+      prefs.selectedTimeSec = clamped;
+      prefs.lastTimedSec = clamped;
+    }
+    timerState.initialSelectedSec = prefs.selectedTimeSec;
+    timerState.plannedDurationMs = prefs.selectedTimeSec > 0 ? prefs.selectedTimeSec * 1000 : -1;
+    savePrefs();
+    renderTimerStage();
+  }
+
+  function adjustActiveTimer(deltaSec) {
+    if (timerState.phase !== "active" || timerState.plannedDurationMs <= 0 || deltaSec === 0) {
+      return;
+    }
+    const elapsedMs = getCurrentPhaseElapsedMs();
+    const minTargetMs = elapsedMs + 1000;
+    const targetMs = Math.min(
+      MAX_TIMED_SEC * 1000,
+      Math.max(minTargetMs, timerState.plannedDurationMs + deltaSec * 1000)
+    );
+    timerState.plannedDurationMs = targetMs;
+    renderTimerStage();
+  }
+
+  function handleStepDelta(deltaSec) {
+    if (timerState.phase === "idle") {
+      if (prefs.selectedTimeSec === -1) {
+        if (deltaSec > 0) {
+          updateIdleTimeSelection(deltaSec);
+        }
+      } else {
+        const next = prefs.selectedTimeSec + deltaSec;
+        if (next >= MIN_TIMED_SEC) {
+          updateIdleTimeSelection(next);
+        }
+      }
+    } else if (timerState.phase === "active" && timerState.plannedDurationMs > 0) {
+      adjustActiveTimer(deltaSec);
+    }
+  }
+
   function startOrTogglePause() {
     ensureAudioContext();
 
     if (timerState.phase === "idle") {
       stopAmbient();
       stopPendingBells();
-      timerState.plannedDurationMs = prefs.durationMin * 60 * 1000;
+      timerState.initialSelectedSec = prefs.selectedTimeSec;
+      timerState.plannedDurationMs = prefs.selectedTimeSec > 0 ? prefs.selectedTimeSec * 1000 : -1;
       timerState.prepDurationMs = prefs.prepSec * 1000;
       timerState.digitsHidden = false;
 
@@ -897,6 +967,8 @@
     timerState.phase = "idle";
     timerState.paused = false;
     timerState.digitsHidden = false;
+    timerState.initialSelectedSec = prefs.selectedTimeSec;
+    timerState.plannedDurationMs = prefs.selectedTimeSec > 0 ? prefs.selectedTimeSec * 1000 : -1;
     timerState.accumulatedElapsedMs = 0;
     timerState.phaseStartedMonoMs = 0;
     timerState.meditationStartWallMs = 0;
@@ -920,144 +992,188 @@
     };
 
     historyEntries.unshift(entry);
+    historyEntries.sort((a, b) => b.endEpochSec - a.endEpochSec);
     saveHistory();
     renderHistory();
   }
 
-  function handleSaveEarly() {
-    if (timerState.phase !== "active") {
+  function handleSaveAndReset(includeExtra) {
+    if (timerState.phase === "overtime") {
+      const plannedSec = Math.round(timerState.plannedDurationMs / 1000);
+      const extraSec = includeExtra ? Math.round(getCurrentPhaseElapsedMs() / 1000) : 0;
+      const totalSec = plannedSec + extraSec;
+      const nowWall = Date.now();
+      const startWall = timerState.meditationStartWallMs || (nowWall - totalSec * 1000);
+      recordCompletedSession(totalSec, startWall, nowWall);
       resetToIdle();
-      return;
-    }
-    const elapsedSec = Math.max(60, Math.round(getCurrentPhaseElapsedMs() / 1000));
-    const nowWall = Date.now();
-    const startWall = timerState.meditationStartWallMs || (nowWall - elapsedSec * 1000);
-    recordCompletedSession(elapsedSec, startWall, nowWall);
-    resetToIdle();
-  }
-
-  function handleSaveOvertime(includeExtra) {
-    if (timerState.phase !== "overtime") {
-      resetToIdle();
-      return;
-    }
-    const plannedSec = Math.round(timerState.plannedDurationMs / 1000);
-    const extraSec = includeExtra ? Math.round(getCurrentPhaseElapsedMs() / 1000) : 0;
-    const totalSec = plannedSec + extraSec;
-    const nowWall = Date.now();
-    const startWall = timerState.meditationStartWallMs || (nowWall - totalSec * 1000);
-    recordCompletedSession(totalSec, startWall, nowWall);
-    resetToIdle();
-  }
-
-  // Rendering UI
-  function renderTimerStage() {
-    elTimerDial.classList.toggle("is-essential", prefs.style === "essential");
-    const isIdle = timerState.phase === "idle";
-    elDurationBlock.classList.toggle("is-locked", !isIdle);
-
-    if (isIdle) {
-      elPhaseLabel.textContent = t("phase_ready");
-      elTimerDigits.textContent = formatMmSs(prefs.durationMin * 60);
-      elTimerDigits.classList.remove("is-overtime");
-      elTimerDigits.hidden = false;
-      elHiddenDot.hidden = true;
-      elDialSub.textContent = t("sub_planned").replace("{min}", String(prefs.durationMin));
-      setRingProgress(0, false);
-
-      elPrimaryActions.hidden = false;
-      elOvertimeActions.hidden = true;
-      elStartPauseBtn.textContent = t("btn_start");
-      elStartPauseBtn.classList.remove("is-paused-btn");
-      elSaveEarlyBtn.hidden = true;
-      elResetBtn.hidden = true;
-      return;
-    }
-
-    const elapsedMs = getCurrentPhaseElapsedMs();
-
-    if (timerState.phase === "prep") {
-      const remSec = Math.ceil(Math.max(0, timerState.prepDurationMs - elapsedMs) / 1000);
-      const frac = timerState.prepDurationMs > 0 ? elapsedMs / timerState.prepDurationMs : 1;
-      elPhaseLabel.textContent = timerState.paused ? t("phase_paused") : t("phase_prep");
-      elTimerDigits.textContent = formatMmSs(remSec);
-      elTimerDigits.classList.remove("is-overtime");
-      elTimerDigits.hidden = false;
-      elHiddenDot.hidden = true;
-      elDialSub.textContent = timerState.paused ? t("sub_paused") : t("sub_prep");
-      setRingProgress(frac, true);
-
-      elPrimaryActions.hidden = false;
-      elOvertimeActions.hidden = true;
-      elStartPauseBtn.textContent = timerState.paused ? t("btn_resume") : t("btn_pause");
-      elStartPauseBtn.classList.toggle("is-paused-btn", !timerState.paused);
-      elSaveEarlyBtn.hidden = true;
-      elResetBtn.hidden = false;
-      elResetBtn.textContent = t("btn_reset");
       return;
     }
 
     if (timerState.phase === "active") {
-      const remSec = Math.ceil(Math.max(0, timerState.plannedDurationMs - elapsedMs) / 1000);
-      const frac = timerState.plannedDurationMs > 0 ? elapsedMs / timerState.plannedDurationMs : 1;
-      const hideDigits = timerState.digitsHidden && !timerState.paused;
-
-      elPhaseLabel.textContent = timerState.paused ? t("phase_paused") : t("phase_active");
-      elTimerDigits.textContent = formatMmSs(remSec);
-      elTimerDigits.classList.remove("is-overtime");
-      elTimerDigits.hidden = hideDigits;
-      elHiddenDot.hidden = !hideDigits;
-
-      if (timerState.paused) {
-        elDialSub.textContent = t("sub_paused");
-      } else if (hideDigits) {
-        elDialSub.textContent = t("sub_digits_hidden");
-      } else {
-        elDialSub.textContent = t("sub_tap_hide");
+      const elapsedSec = Math.round(getCurrentPhaseElapsedMs() / 1000);
+      if (elapsedSec >= 10) {
+        const nowWall = Date.now();
+        const startWall = timerState.meditationStartWallMs || (nowWall - elapsedSec * 1000);
+        recordCompletedSession(elapsedSec, startWall, nowWall);
       }
-
-      setRingProgress(frac, true);
-
-      elPrimaryActions.hidden = false;
-      elOvertimeActions.hidden = true;
-      elStartPauseBtn.textContent = timerState.paused ? t("btn_resume") : t("btn_pause");
-      elStartPauseBtn.classList.toggle("is-paused-btn", !timerState.paused);
-      // Allow saving early once at least 60 seconds of active meditation have elapsed
-      elSaveEarlyBtn.hidden = elapsedMs < 60000;
-      elSaveEarlyBtn.textContent = t("btn_finish_save");
-      elResetBtn.hidden = false;
-      elResetBtn.textContent = t("btn_reset");
+      resetToIdle();
       return;
     }
 
-    if (timerState.phase === "overtime") {
-      const extraSec = Math.floor(elapsedMs / 1000);
-      const plannedMin = Math.round(timerState.plannedDurationMs / 60000);
+    resetToIdle();
+  }
 
-      elPhaseLabel.textContent = t("phase_overtime");
+  function getInitialDurationLabel() {
+    if (timerState.phase === "idle" || timerState.phase === "prep" || timerState.initialSelectedSec <= 0) {
+      return "";
+    }
+    const plannedSec = Math.round(timerState.plannedDurationMs / 1000);
+    if (plannedSec > 0 && plannedSec !== timerState.initialSelectedSec) {
+      return t("initial_adjusted_format")
+        .replace("{initial}", formatMmSs(timerState.initialSelectedSec))
+        .replace("{current}", formatMmSs(plannedSec));
+    }
+    return t("initial_format").replace("{initial}", formatMmSs(timerState.initialSelectedSec));
+  }
+
+  // Rendering UI (Aligned with Android Essential Timer + StillBottomControls)
+  function renderTimerStage() {
+    const isIdle = timerState.phase === "idle";
+    const isPrep = timerState.phase === "prep";
+    const isActive = timerState.phase === "active";
+    const isOvertime = timerState.phase === "overtime";
+    const isRunning = !isIdle && !timerState.paused;
+    const isUnlimited = isIdle ? prefs.selectedTimeSec === -1 : timerState.plannedDurationMs <= 0;
+
+    // Header status (matches StillTopBar)
+    elStageStatus.classList.toggle("is-prep", isPrep);
+    elStageStatus.classList.toggle("is-overtime", isOvertime);
+    if (isPrep) {
+      elStageStatus.textContent = t("status_preparing");
+    } else if (isOvertime) {
+      elStageStatus.textContent = t("status_overtime");
+    } else if (isUnlimited) {
+      elStageStatus.textContent = t("status_no_limit");
+    } else {
+      elStageStatus.textContent = t("status_timer");
+    }
+
+    // Dial glow state
+    elDialWrap.classList.toggle("is-running", isRunning && !isPrep);
+    elDialWrap.classList.toggle("is-prep", isPrep);
+    elDialWrap.classList.toggle("is-overtime", isOvertime);
+
+    const elapsedMs = getCurrentPhaseElapsedMs();
+    const remainingSec = isIdle
+      ? (prefs.selectedTimeSec > 0 ? prefs.selectedTimeSec : 0)
+      : (isActive && !isUnlimited ? Math.ceil(Math.max(0, timerState.plannedDurationMs - elapsedMs) / 1000) : 0);
+
+    // Dial readout & Essential ring progress
+    const hideDigits = (isActive && isRunning && timerState.digitsHidden) || (isOvertime && timerState.digitsHidden);
+    elDialReadout.classList.toggle("is-hidden-digits", hideDigits);
+    elDialKicker.classList.toggle("is-overtime", isOvertime);
+    elTimerDigits.classList.remove("is-infinity", "is-prep", "is-overtime");
+
+    if (isPrep) {
+      const prepLeftSec = Math.ceil(Math.max(0, timerState.prepDurationMs - elapsedMs) / 1000);
+      elDialKicker.hidden = false;
+      elDialKicker.textContent = t("text_prepare");
+      elTimerDigits.textContent = `${prepLeftSec}s`;
+      elTimerDigits.classList.add("is-prep");
+      elDialInitial.textContent = "\u00a0";
+      elDialInitial.classList.remove("is-visible");
+      setRingProgress(1, "prep");
+    } else if (isOvertime) {
+      const extraSec = Math.floor(elapsedMs / 1000);
+      const initialLabel = getInitialDurationLabel();
+      elDialKicker.hidden = false;
+      elDialKicker.textContent = t("text_extra");
       elTimerDigits.textContent = `+${formatMmSs(extraSec)}`;
       elTimerDigits.classList.add("is-overtime");
-      elTimerDigits.hidden = timerState.digitsHidden;
-      elHiddenDot.hidden = !timerState.digitsHidden;
-      elDialSub.textContent = t("sub_overtime").replace("{min}", String(plannedMin));
-      setRingProgress(1, true);
+      elDialInitial.textContent = initialLabel || "\u00a0";
+      elDialInitial.classList.toggle("is-visible", Boolean(initialLabel));
+      setRingProgress(1, "overtime");
+    } else {
+      elDialKicker.hidden = true;
+      if (isIdle && isUnlimited) {
+        elTimerDigits.textContent = "∞";
+        elTimerDigits.classList.add("is-infinity");
+        setRingProgress(1, "normal");
+      } else if (isActive && isUnlimited) {
+        const upSec = Math.floor(elapsedMs / 1000);
+        elTimerDigits.textContent = formatMmSs(upSec);
+        setRingProgress(1, "normal");
+      } else if (isIdle) {
+        elTimerDigits.textContent = formatMmSs(prefs.selectedTimeSec);
+        setRingProgress(1, "normal");
+      } else {
+        elTimerDigits.textContent = formatMmSs(remainingSec);
+        const remainingFrac = timerState.plannedDurationMs > 0
+          ? Math.max(0, timerState.plannedDurationMs - elapsedMs) / timerState.plannedDurationMs
+          : 1;
+        setRingProgress(remainingFrac, "normal");
+      }
 
-      elPrimaryActions.hidden = true;
-      elOvertimeActions.hidden = false;
+      const initialLabel = getInitialDurationLabel();
+      elDialInitial.textContent = initialLabel || "\u00a0";
+      elDialInitial.classList.toggle("is-visible", Boolean(initialLabel));
+    }
+
+    // Time step row (-5m | -1m | ∞ | +1m | +5m)
+    const canShowTimeRow = isIdle || (isActive && !isUnlimited);
+    const basisSec = isIdle ? prefs.selectedTimeSec : remainingSec;
+    elTimeStepRow.classList.toggle("is-faded", !canShowTimeRow);
+    elBtnMinus5m.disabled = !canShowTimeRow || basisSec <= 300;
+    elBtnMinus1m.disabled = !canShowTimeRow || basisSec <= 60;
+    elBtnInfinity.disabled = !isIdle;
+    elBtnInfinity.classList.toggle("is-active", isIdle && isUnlimited);
+    elBtnInfinity.setAttribute("aria-pressed", isIdle && isUnlimited ? "true" : "false");
+    elBtnPlus1m.disabled = !canShowTimeRow;
+    elBtnPlus5m.disabled = !canShowTimeRow;
+
+    // Main action button
+    elMainActionBtn.classList.remove("is-running-btn", "is-overtime-btn");
+    if (isOvertime) {
+      const extraMin = Math.floor(elapsedMs / 60000);
+      elMainActionBtn.textContent = t("btn_save_with_extra").replace("{min}", String(extraMin));
+      elMainActionBtn.classList.add("is-overtime-btn");
+    } else if (isRunning) {
+      elMainActionBtn.textContent = t("btn_pause");
+      elMainActionBtn.classList.add("is-running-btn");
+    } else if (!isIdle) {
+      elMainActionBtn.textContent = t("btn_resume");
+    } else {
+      elMainActionBtn.textContent = t("btn_start");
+    }
+
+    // Secondary action row (Reset + Save & Reset / Save Planned Only)
+    const showSecondaryRow = isOvertime || (!isIdle && timerState.paused);
+    elSecondaryActionRow.classList.toggle("is-visible", showSecondaryRow);
+    elResetBtn.disabled = !showSecondaryRow;
+    elSecondarySaveBtn.disabled = !showSecondaryRow;
+    elResetBtn.textContent = t("btn_reset");
+
+    if (isOvertime) {
+      elSecondarySaveBtn.textContent = t("btn_save_planned");
+      elSecondarySaveBtn.classList.remove("btn-primary");
+      elSecondarySaveBtn.classList.add("btn-outlined");
+    } else {
+      elSecondarySaveBtn.textContent = t("btn_save_and_reset");
+      elSecondarySaveBtn.classList.remove("btn-outlined");
+      elSecondarySaveBtn.classList.add("btn-primary");
     }
   }
 
-  function populateBellSelect() {
-    const current = prefs.bellId;
-    elBellSelect.textContent = "";
+  function populateBellSelect(selectEl, selectedId) {
+    selectEl.textContent = "";
     for (const bell of BELLS) {
       const opt = document.createElement("option");
       opt.value = bell.id;
       opt.textContent = prefs.lang === "it" ? bell.it : bell.en;
-      if (bell.id === current) {
+      if (bell.id === selectedId) {
         opt.selected = true;
       }
-      elBellSelect.appendChild(opt);
+      selectEl.appendChild(opt);
     }
   }
 
@@ -1071,12 +1187,67 @@
     return `${yyyy}-${mm}-${dd} ${hh}:${min}`;
   }
 
+  function localDateKeyFromEpoch(epochSec) {
+    const d = new Date(epochSec * 1000);
+    const yyyy = d.getFullYear();
+    const mm = String(d.getMonth() + 1).padStart(2, "0");
+    const dd = String(d.getDate()).padStart(2, "0");
+    return `${yyyy}-${mm}-${dd}`;
+  }
+
+  function computeCurrentStreakDays(entries) {
+    if (!entries || entries.length === 0) {
+      return 0;
+    }
+    const daySet = new Set();
+    for (const item of entries) {
+      daySet.add(localDateKeyFromEpoch(item.endEpochSec));
+    }
+    const cursor = new Date();
+    cursor.setHours(12, 0, 0, 0);
+    const todayKey = localDateKeyFromEpoch(Math.floor(cursor.getTime() / 1000));
+    if (!daySet.has(todayKey)) {
+      cursor.setDate(cursor.getDate() - 1);
+      const yesterdayKey = localDateKeyFromEpoch(Math.floor(cursor.getTime() / 1000));
+      if (!daySet.has(yesterdayKey)) {
+        return 0;
+      }
+    }
+    let streak = 0;
+    while (true) {
+      const key = localDateKeyFromEpoch(Math.floor(cursor.getTime() / 1000));
+      if (!daySet.has(key)) {
+        break;
+      }
+      streak += 1;
+      cursor.setDate(cursor.getDate() - 1);
+    }
+    return streak;
+  }
+
+  function showHistoryFeedback(message) {
+    if (!elHistoryFeedback) {
+      return;
+    }
+    elHistoryFeedback.textContent = message;
+    elHistoryFeedback.hidden = false;
+    if (feedbackTimerId !== null) {
+      window.clearTimeout(feedbackTimerId);
+    }
+    feedbackTimerId = window.setTimeout(() => {
+      elHistoryFeedback.hidden = true;
+      feedbackTimerId = null;
+    }, 5500);
+  }
+
   function renderHistory() {
     const totalSessions = historyEntries.length;
     const totalMinutes = historyEntries.reduce((sum, item) => sum + item.durationMinutes, 0);
+    const streakDays = computeCurrentStreakDays(historyEntries);
 
     elStatSessions.textContent = String(totalSessions);
     elStatMinutes.textContent = String(totalMinutes);
+    elStatStreak.textContent = `${streakDays} ${t("streak_unit")}`;
     elExportCsvBtn.disabled = totalSessions === 0;
     elHistoryEmpty.hidden = totalSessions > 0;
 
@@ -1138,11 +1309,82 @@
 
     const a = document.createElement("a");
     a.href = url;
-    a.download = `still_history_${today}.csv`;
+    a.download = `still-history-${today}.csv`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function importHistoryCsvText(rawText) {
+    const cleanText = String(rawText || "").replace(/^\uFEFF/, "");
+    const lines = cleanText.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    if (lines.length === 0) {
+      showHistoryFeedback(t("import_error"));
+      return;
+    }
+
+    const existingKeys = new Set(
+      historyEntries.map((e) => `${e.startEpochSec}_${e.endEpochSec}_${e.durationMinutes}`)
+    );
+
+    let added = 0;
+    let skipped = 0;
+    let parsedAny = false;
+
+    for (let i = 0; i < lines.length; i += 1) {
+      const line = lines[i];
+      if (i === 0 && /date_time|duration_minutes|start_epoch/i.test(line)) {
+        continue;
+      }
+      const sep = line.includes(";") && !line.includes(",") ? ";" : ",";
+      const cols = line.split(sep).map((c) => c.trim().replace(/^"|"$/g, ""));
+      if (cols.length < 4) {
+        continue;
+      }
+
+      const durationMinutes = Number.parseInt(cols[1], 10);
+      const startEpochSec = Number.parseInt(cols[2], 10);
+      const endEpochSec = Number.parseInt(cols[3], 10);
+      if (
+        !Number.isFinite(durationMinutes) || durationMinutes <= 0 ||
+        !Number.isFinite(startEpochSec) || startEpochSec <= 0 ||
+        !Number.isFinite(endEpochSec) || endEpochSec <= 0
+      ) {
+        continue;
+      }
+
+      parsedAny = true;
+      const key = `${startEpochSec}_${endEpochSec}_${durationMinutes}`;
+      if (existingKeys.has(key)) {
+        skipped += 1;
+        continue;
+      }
+      existingKeys.add(key);
+      historyEntries.push({
+        id: `${endEpochSec}_${Math.random().toString(36).slice(2, 7)}`,
+        durationMinutes,
+        startEpochSec,
+        endEpochSec
+      });
+      added += 1;
+    }
+
+    if (!parsedAny) {
+      showHistoryFeedback(t("import_error"));
+      return;
+    }
+
+    if (added > 0) {
+      historyEntries.sort((a, b) => b.endEpochSec - a.endEpochSec);
+      saveHistory();
+      renderHistory();
+      showHistoryFeedback(
+        t("import_success").replace("{added}", String(added)).replace("{skipped}", String(skipped))
+      );
+    } else {
+      showHistoryFeedback(t("import_none").replace("{skipped}", String(skipped)));
+    }
   }
 
   function updateAmbientTestButtonLabel() {
@@ -1163,24 +1405,6 @@
       const label = t(`theme_${id}`);
       btn.setAttribute("title", label);
       btn.setAttribute("aria-label", label);
-    }
-  }
-
-  function applyStyleButtonsToDom() {
-    const styleBtns = document.querySelectorAll("[data-style-btn]");
-    for (const btn of styleBtns) {
-      const active = btn.getAttribute("data-style-btn") === prefs.style;
-      btn.classList.toggle("is-active", active);
-      btn.setAttribute("aria-pressed", active ? "true" : "false");
-    }
-  }
-
-  function applyDurationControlsToDom() {
-    elCustomMinutes.value = String(prefs.durationMin);
-    const presetChips = document.querySelectorAll("[data-duration-min]");
-    for (const chip of presetChips) {
-      const val = Number(chip.getAttribute("data-duration-min"));
-      chip.classList.toggle("is-active", val === prefs.durationMin);
     }
   }
 
@@ -1222,21 +1446,11 @@
       elAudioBadge.textContent = supportsOgg ? t("offline_local_badge") : t("offline_synth_badge");
     }
 
-    populateBellSelect();
+    populateBellSelect(elBellSelect, prefs.bellId);
+    populateBellSelect(elIntervalBellSelect, prefs.intervalBellId);
     applyThemeToDom();
     updateAmbientTestButtonLabel();
     renderHistory();
-    renderTimerStage();
-  }
-
-  function setDurationMinutes(newMin) {
-    if (timerState.phase !== "idle") {
-      return;
-    }
-    prefs.durationMin = clampInt(newMin, 1, 240, prefs.durationMin);
-    timerState.plannedDurationMs = prefs.durationMin * 60 * 1000;
-    savePrefs();
-    applyDurationControlsToDom();
     renderTimerStage();
   }
 
@@ -1263,49 +1477,40 @@
     });
   });
 
-  document.querySelectorAll("[data-style-btn]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const style = btn.getAttribute("data-style-btn");
-      if (style === "essential" || style === "zen_wheel") {
-        prefs.style = style;
-        savePrefs();
-        applyStyleButtonsToDom();
-        renderTimerStage();
-      }
-    });
-  });
-
   elTimerDial.addEventListener("click", () => {
-    if ((timerState.phase === "active" || timerState.phase === "overtime") && !timerState.paused) {
+    if (timerState.phase === "idle") {
+      startOrTogglePause();
+    } else if ((timerState.phase === "active" && !timerState.paused) || timerState.phase === "overtime") {
       timerState.digitsHidden = !timerState.digitsHidden;
       renderTimerStage();
     }
   });
 
-  document.querySelectorAll("[data-duration-min]").forEach((chip) => {
-    chip.addEventListener("click", () => {
-      setDurationMinutes(chip.getAttribute("data-duration-min"));
-    });
+  elBtnMinus5m.addEventListener("click", () => handleStepDelta(-300));
+  elBtnMinus1m.addEventListener("click", () => handleStepDelta(-60));
+  elBtnPlus1m.addEventListener("click", () => handleStepDelta(60));
+  elBtnPlus5m.addEventListener("click", () => handleStepDelta(300));
+  elBtnInfinity.addEventListener("click", () => {
+    if (timerState.phase !== "idle") {
+      return;
+    }
+    if (prefs.selectedTimeSec === -1) {
+      updateIdleTimeSelection(prefs.lastTimedSec);
+    } else {
+      updateIdleTimeSelection(-1);
+    }
   });
 
-  elMinus1m.addEventListener("click", () => {
-    setDurationMinutes(prefs.durationMin - 1);
+  elMainActionBtn.addEventListener("click", () => {
+    if (timerState.phase === "overtime") {
+      handleSaveAndReset(true);
+    } else {
+      startOrTogglePause();
+    }
   });
 
-  elPlus1m.addEventListener("click", () => {
-    setDurationMinutes(prefs.durationMin + 1);
-  });
-
-  elCustomMinutes.addEventListener("change", () => {
-    setDurationMinutes(elCustomMinutes.value);
-  });
-
-  elStartPauseBtn.addEventListener("click", startOrTogglePause);
   elResetBtn.addEventListener("click", resetToIdle);
-  elSaveEarlyBtn.addEventListener("click", handleSaveEarly);
-  elSaveTotalBtn.addEventListener("click", () => handleSaveOvertime(true));
-  elSavePlannedBtn.addEventListener("click", () => handleSaveOvertime(false));
-  elDiscardOvertimeBtn.addEventListener("click", resetToIdle);
+  elSecondarySaveBtn.addEventListener("click", () => handleSaveAndReset(false));
 
   elBellSelect.addEventListener("change", () => {
     prefs.bellId = elBellSelect.value;
@@ -1315,6 +1520,16 @@
   elPreviewBellBtn.addEventListener("click", () => {
     stopPendingBells();
     playBellSequence(prefs.bellId, 1, prefs.bellVolume);
+  });
+
+  elIntervalBellSelect.addEventListener("change", () => {
+    prefs.intervalBellId = elIntervalBellSelect.value;
+    savePrefs();
+  });
+
+  elPreviewIntervalBellBtn.addEventListener("click", () => {
+    stopPendingBells();
+    playBellSequence(prefs.intervalBellId, 1, prefs.bellVolume);
   });
 
   elBellVolume.addEventListener("input", () => {
@@ -1390,6 +1605,24 @@
   });
 
   elExportCsvBtn.addEventListener("click", exportHistoryCsv);
+  elImportCsvBtn.addEventListener("click", () => {
+    elImportCsvInput.value = "";
+    elImportCsvInput.click();
+  });
+  elImportCsvInput.addEventListener("change", () => {
+    const file = elImportCsvInput.files && elImportCsvInput.files[0];
+    if (!file) {
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      importHistoryCsvText(reader.result);
+    };
+    reader.onerror = () => {
+      showHistoryFeedback(t("import_error"));
+    };
+    reader.readAsText(file, "utf-8");
+  });
 
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") {
@@ -1409,8 +1642,6 @@
   elAmbientVolume.value = String(prefs.ambientVolume);
   elAmbientVolumeVal.textContent = `${prefs.ambientVolume}%`;
 
-  applyStyleButtonsToDom();
-  applyDurationControlsToDom();
   applyStrikeButtonsToDom();
   applyLanguageToDom();
 

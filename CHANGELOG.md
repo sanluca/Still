@@ -6,6 +6,10 @@
 
 ## 🇮🇹 Versione Italiana
 
+### 🌐 Web App (PWA) — Versione 1.1.0
+- **Allineamento al Timer Essenziale Android (Smartphone)**: interfaccia principale allineata al timer **Essenziale** dell'app Android con quadrante circolare satinato e alone ambientale animato, anello di avanzamento che si svuota progressivamente durante la meditazione, tocco sul quadrante per avviare in stato pronto o nascondere/mostrare le cifre in sessione, e controlli rapidi `-5m`, `-1m`, `∞` (senza limiti), `+1m`, `+5m` utilizzabili anche live durante la pratica o in pausa con indicazione del tempo iniziale (`Iniziale 10:00 → 15:00`).
+- **Campana Intermedia Dedicata, Serie Giorni & Importazione CSV**: aggiunto il selettore indipendente del timbro per la campana intermedia (predefinito su *Campanella pura*), gestione completa del tempo extra (**Salva con extra (+Xm)** / **Salva solo pianificato**), contatore della **serie di giorni consecutivi** e **importazione manuale di file CSV UTF-8** (supporto `,` e `;` con deduplicazione automatica) accanto all'esportazione. Cache offline del Service Worker aggiornata a `still-web-v2`.
+
 ### 🌐 Web App (PWA) — Versione 1.0.0
 - **Versione Web / PWA 100% Client-Side ([sanluca.github.io/Still/app](https://sanluca.github.io/Still/app/))**: timer di meditazione leggero e interamente offline nel browser con Service Worker, manifest installabile, zero server, zero cookie e salvataggio preferenze/storico locale in `localStorage` con esportazione **CSV UTF-8** compatibile con l'app Android.
 - **Timer Preciso, Campane Reali & Temi Stagionali OLED**: clock monotonico (`performance.now()`), `Screen Wake Lock API`, preset rapidi (`5`–`60m`) + durata personalizzata (`1`–`240m`), preparazione, intervallo intermedio, rintocchi separati (`1 / 2 / 3`) per inizio, intervalli e fine, 13 campane tibetane reali `.ogg` (Pixabay) con fallback automatico Web Audio API per browser senza supporto `.ogg`, 3 sottofondi ambientali `.ogg` + bordone Om 136.1 Hz, 2 stili visivi (**Essenziale** con tocco sul quadrante per nascondere/mostrare le cifre e **Ruota Zen**), 4 temi stagionali OLED e selettore lingua **EN / IT**.
@@ -87,6 +91,10 @@
 ---
 
 ## 🇬🇧 English Version
+
+### 🌐 Web App (PWA) — Version 1.1.0
+- **Aligned with the Android Essential Timer (Smartphone)**: main interface aligned with the Android app's **Essential** timer, featuring a satin circular dial with subtle breathing ambient glow, a progress ring that smoothly empties during timed meditation, tap-on-dial to start from idle or hide/show digits during an active session, and `-5m`, `-1m`, `∞` (unlimited), `+1m`, `+5m` controls working both before start and live while meditating or paused (with planned initial duration feedback such as `Initial 10:00 → 15:00`).
+- **Dedicated Intermediate Bell, Streak Counter & CSV Import**: added an independent sound selector for intermediate interval chimes (defaulting to *Pure Bell*), full Overtime save actions (**Save with Extra (+Xm)** / **Save Planned Only**), a **consecutive-day streak** tile, and manual **UTF-8 CSV import** (supporting `,` and `;` with automatic deduplication) alongside export. Service Worker offline cache bumped to `still-web-v2`.
 
 ### 🌐 Web App (PWA) — Version 1.0.0
 - **100% Client-Side Offline Web App / PWA ([sanluca.github.io/Still/app](https://sanluca.github.io/Still/app/))**: lightweight browser meditation timer with offline Service Worker caching, installable Web App manifest, zero servers, zero cookies, local `localStorage` preferences and history, and **UTF-8 CSV** export compatible with the Android app.

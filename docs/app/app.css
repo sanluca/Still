@@ -402,276 +402,285 @@ input:focus-visible {
   box-shadow: var(--shadow-card);
 }
 
-/* Timer Stage */
+/* Timer Stage (Aligned with Android Still Essential Timer) */
 .timer-panel {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
   text-align: center;
-  padding: 1.45rem 1.35rem 1.55rem;
-}
-
-.stage-top {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  margin-bottom: 0.75rem;
-}
-
-.style-toggle {
-  display: inline-flex;
-  gap: 0.3rem;
-  padding: 0.22rem;
-  background: var(--bg);
-  border: 1px solid var(--outline-soft);
-  border-radius: var(--radius-pill);
-}
-
-.chip-btn {
-  border: 0;
-  background: transparent;
-  color: var(--text-muted);
-  padding: 0.34rem 0.85rem;
-  border-radius: var(--radius-pill);
-  font-size: 0.84rem;
-  font-weight: 500;
-  transition: background-color 0.16s ease, color 0.16s ease;
-}
-
-.chip-btn.is-active {
-  background: var(--surface-variant);
-  color: var(--title);
-  font-weight: 600;
+  padding: 1.5rem 1.35rem 1.55rem;
+  overflow: hidden;
 }
 
 .wake-badge {
-  font-size: 0.76rem;
+  position: absolute;
+  top: 1rem;
+  right: 1rem;
+  font-size: 0.74rem;
   color: var(--text-muted);
   background: var(--surface-variant);
   border: 1px solid var(--outline);
-  padding: 0.2rem 0.62rem;
+  padding: 0.18rem 0.6rem;
   border-radius: var(--radius-pill);
+  z-index: 3;
 }
 
-/* Dial */
+.stage-header {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.18rem;
+  margin-bottom: 0.35rem;
+}
+
+.stage-title {
+  margin: 0;
+  font-size: 1.75rem;
+  font-weight: 300;
+  letter-spacing: 0.03em;
+  line-height: 1.2;
+  color: var(--title);
+}
+
+.stage-status {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 400;
+  color: var(--text-muted);
+  transition: color 0.2s ease;
+}
+
+.stage-status.is-prep {
+  color: var(--tertiary);
+}
+
+.stage-status.is-overtime {
+  color: var(--overtime);
+}
+
+/* Essential Circular Dial */
 .dial-wrap {
-  margin: 0.65rem 0 1.1rem;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0.9rem 0 1.25rem;
+}
+
+.dial-wrap::before {
+  content: "";
+  position: absolute;
+  width: 310px;
+  height: 310px;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--primary) 0%, transparent 68%);
+  opacity: 0.1;
+  pointer-events: none;
+  transition: opacity 0.35s ease;
+}
+
+.dial-wrap.is-overtime::before {
+  background: radial-gradient(circle, var(--overtime) 0%, transparent 68%);
+}
+
+.dial-wrap.is-prep::before {
+  background: radial-gradient(circle, var(--tertiary) 0%, transparent 68%);
+}
+
+.dial-wrap.is-running::before {
+  animation: essential-glow-breath 7.6s ease-in-out infinite;
+}
+
+@keyframes essential-glow-breath {
+  0%, 100% {
+    opacity: 0.08;
+    transform: scale(0.96);
+  }
+  50% {
+    opacity: 0.19;
+    transform: scale(1.04);
+  }
 }
 
 .timer-dial {
   position: relative;
-  width: 264px;
-  height: 264px;
+  z-index: 1;
+  width: 256px;
+  height: 256px;
   border-radius: 50%;
-  border: 1px solid var(--outline-soft);
-  background: radial-gradient(circle at 50% 38%, var(--surface-variant) 0%, var(--bg) 78%);
+  border: 0;
+  background: transparent;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   padding: 0;
-  box-shadow: inset 0 0 28px rgba(0, 0, 0, 0.45);
-  transition: border-color 0.2s ease, transform 0.15s ease;
+  transition: transform 0.15s ease;
 }
 
-.timer-dial:hover {
-  border-color: var(--outline);
+.timer-dial:active {
+  transform: scale(0.985);
 }
 
-.timer-dial.is-essential {
-  border-color: rgba(255, 255, 255, 0.08);
-  background: radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.03) 0%, transparent 72%);
-  box-shadow: none;
-}
-
-.zen-ring {
+.essential-ring {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   pointer-events: none;
-  transition: opacity 0.22s ease;
 }
 
-.timer-dial.is-essential .zen-ring {
-  opacity: 0;
-}
-
-.zen-ring-track {
+.essential-ring-track {
   fill: none;
-  stroke: var(--outline-soft);
-  stroke-width: 5;
+  stroke: var(--outline);
+  stroke-width: 2.5;
+  opacity: 0.78;
 }
 
-.zen-ring-progress {
+.essential-ring-progress {
   fill: none;
-  stroke: var(--tertiary);
-  stroke-width: 5.5;
+  stroke: var(--primary);
+  stroke-width: 3.8;
   stroke-linecap: round;
   transform: rotate(-90deg);
   transform-origin: 130px 130px;
-  stroke-dasharray: 716.28;
+  stroke-dasharray: 728.85;
   stroke-dashoffset: 0;
-  transition: stroke-dashoffset 0.25s linear, stroke 0.25s ease;
+  filter: drop-shadow(0 0 5px rgba(255, 255, 255, 0.16));
+  transition: stroke-dashoffset 0.3s linear, stroke 0.25s ease;
 }
 
-.zen-ring-droplet {
-  fill: var(--title);
-  filter: drop-shadow(0 0 6px var(--title));
-  transition: opacity 0.2s ease;
+.essential-ring-progress.is-prep {
+  stroke: var(--tertiary);
 }
 
-.dial-content {
+.essential-ring-progress.is-overtime {
+  stroke: var(--overtime);
+}
+
+.dial-readout {
   position: relative;
   z-index: 2;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.28rem;
-  padding: 0 1.2rem;
+  justify-content: center;
+  gap: 0.18rem;
+  padding: 0 1.65rem;
+  transition: opacity 0.28s ease;
 }
 
-.phase-label {
-  font-size: 0.8rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+.dial-readout.is-hidden-digits {
+  opacity: 0;
+}
+
+.dial-kicker {
+  font-size: 0.92rem;
+  font-weight: 500;
+  letter-spacing: 0.02em;
   color: var(--tertiary);
 }
 
+.dial-kicker.is-overtime {
+  color: var(--overtime);
+}
+
 .timer-digits {
-  font-size: 3.45rem;
-  font-weight: 300;
+  font-size: 3.35rem;
+  font-weight: 200;
   line-height: 1.05;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.02em;
   font-variant-numeric: tabular-nums;
   color: var(--digits);
 }
 
+.timer-digits.is-infinity {
+  font-size: 4.35rem;
+  line-height: 0.92;
+}
+
+.timer-digits.is-prep {
+  font-size: 3rem;
+  font-weight: 300;
+  color: var(--tertiary);
+}
+
 .timer-digits.is-overtime {
+  font-size: 3rem;
+  font-weight: 300;
   color: var(--overtime);
 }
 
-.zen-hidden-dot {
-  width: 12px;
-  height: 12px;
-  margin: 1.35rem 0;
-  border-radius: 50%;
-  background: var(--tertiary);
-  box-shadow: 0 0 14px var(--tertiary);
-  animation: calm-pulse 3.6s ease-in-out infinite;
+.dial-initial {
+  min-height: 1.15rem;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  opacity: 0;
+  font-variant-numeric: tabular-nums;
+  transition: opacity 0.2s ease;
 }
 
-@keyframes calm-pulse {
-  0%, 100% { opacity: 0.35; transform: scale(0.9); }
-  50% { opacity: 0.95; transform: scale(1.12); }
+.dial-initial.is-visible {
+  opacity: 0.68;
 }
 
-.dial-sub {
-  font-size: 0.8rem;
-  color: var(--text-dim);
-}
-
-/* Duration selector */
-.duration-block {
+/* Bottom Controls (Matches Android StillBottomControls) */
+.controls-stack {
   width: 100%;
-  margin-bottom: 1.15rem;
+  max-width: 420px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.85rem;
+  margin-bottom: 0.95rem;
 }
 
-.duration-block.is-locked {
-  opacity: 0.48;
+.time-step-row {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.35rem;
+  transition: opacity 0.22s ease;
+}
+
+.time-step-row.is-faded {
+  opacity: 0;
   pointer-events: none;
 }
 
-.preset-row {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 0.42rem;
-  margin-bottom: 0.8rem;
-}
-
-.preset-chip {
-  border: 1px solid var(--outline);
-  background: var(--bg);
-  color: var(--text-muted);
-  padding: 0.36rem 0.72rem;
+.step-pill {
+  min-height: 40px;
+  padding: 0.35rem 0.25rem;
   border-radius: var(--radius-pill);
+  border: 1px solid color-mix(in srgb, var(--tertiary) 45%, transparent);
+  background: transparent;
+  color: var(--tertiary);
   font-size: 0.86rem;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
-  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
 }
 
-.preset-chip:hover {
-  border-color: var(--title);
-  color: var(--text);
-}
-
-.preset-chip.is-active {
-  background: var(--surface-variant);
-  border-color: var(--title);
-  color: var(--title);
-  font-weight: 600;
-}
-
-.custom-duration-row {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 0.6rem;
-  font-size: 0.88rem;
-  color: var(--text-muted);
-}
-
-.stepper-inline {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-}
-
-.step-btn {
-  border: 1px solid var(--outline);
-  background: var(--surface-variant);
-  color: var(--tertiary);
-  padding: 0.3rem 0.62rem;
-  border-radius: var(--radius-sm);
-  font-size: 0.84rem;
-  font-weight: 600;
-}
-
-.step-btn:hover {
-  background: var(--surface-hover);
+.step-pill:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--tertiary) 12%, transparent);
   border-color: var(--tertiary);
 }
 
-#custom-minutes {
-  width: 4.3rem;
-  text-align: center;
-  padding: 0.3rem 0.4rem;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--outline);
-  background: var(--bg);
-  color: var(--text);
+.step-pill:disabled {
+  opacity: 0.34;
+  cursor: not-allowed;
+}
+
+.step-pill--infinity {
+  font-size: 1.15rem;
+  line-height: 1;
+}
+
+.step-pill--infinity.is-active {
+  background: var(--tertiary);
+  border-color: var(--tertiary);
+  color: var(--on-tertiary);
   font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-/* Primary Buttons */
-.action-area {
-  width: 100%;
-  margin-bottom: 1rem;
-}
-
-.primary-actions,
-.overtime-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 0.6rem;
 }
 
 .btn {
@@ -679,20 +688,29 @@ input:focus-visible {
   align-items: center;
   justify-content: center;
   min-height: 44px;
-  padding: 0.65rem 1.3rem;
+  padding: 0.65rem 1.25rem;
   border-radius: var(--radius-pill);
   border: 1px solid transparent;
   font-size: 0.94rem;
   font-weight: 600;
-  transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.14s ease;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.14s ease, opacity 0.16s ease;
 }
 
-.btn:hover {
+.btn:hover:not(:disabled) {
   transform: translateY(-1px);
 }
 
-.btn-large {
-  min-width: 210px;
+.btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.btn-main {
+  width: 84%;
+  max-width: 340px;
+  min-height: 52px;
+  border-radius: 28px;
+  font-size: 0.98rem;
 }
 
 .btn-primary {
@@ -700,41 +718,60 @@ input:focus-visible {
   color: var(--on-primary);
 }
 
-.btn-primary:hover {
+.btn-primary:hover:not(:disabled) {
   background: var(--primary-hover);
 }
 
-.btn-primary.is-paused-btn {
+.btn-primary.is-running-btn {
   background: var(--secondary);
   color: var(--on-secondary);
 }
 
-.btn-secondary {
-  background: var(--surface-variant);
+.btn-primary.is-overtime-btn {
+  background: var(--overtime);
+  color: #10100e;
+  font-weight: 700;
+}
+
+.btn-outlined {
+  background: transparent;
   border-color: var(--outline);
   color: var(--text);
 }
 
-.btn-secondary:hover {
-  background: var(--surface-hover);
+.btn-outlined:hover:not(:disabled) {
+  background: var(--surface-variant);
   border-color: var(--title);
   color: var(--title);
 }
 
-.btn-ghost {
-  background: transparent;
-  border-color: var(--outline-soft);
-  color: var(--text-muted);
+.secondary-action-row {
+  width: 88%;
+  max-width: 356px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.55rem;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.22s ease;
 }
 
-.btn-ghost:hover {
-  border-color: var(--outline);
-  color: var(--text);
+.secondary-action-row.is-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.btn-secondary-half {
+  min-height: 42px;
+  padding: 0.5rem 0.7rem;
+  border-radius: 20px;
+  font-size: 0.85rem;
+  font-weight: 600;
 }
 
 .quote-line {
-  margin: 0.25rem 0 0;
-  font-size: 0.86rem;
+  margin: 0.15rem 0 0;
+  font-size: 0.85rem;
   font-style: italic;
   color: var(--text-dim);
 }
@@ -887,10 +924,22 @@ input:focus-visible {
 }
 
 /* History Panel */
+.history-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.history-feedback {
+  margin: -0.35rem 0 0.75rem;
+  font-size: 0.8rem;
+  color: var(--title);
+}
+
 .stats-row {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.7rem;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.55rem;
   margin-bottom: 0.85rem;
 }
 
@@ -898,14 +947,14 @@ input:focus-visible {
   background: var(--bg);
   border: 1px solid var(--outline-soft);
   border-radius: var(--radius-md);
-  padding: 0.75rem 0.85rem;
+  padding: 0.7rem 0.7rem;
   display: flex;
   flex-direction: column;
   gap: 0.15rem;
 }
 
 .stat-value {
-  font-size: 1.55rem;
+  font-size: 1.42rem;
   font-weight: 600;
   color: var(--digits);
   font-variant-numeric: tabular-nums;
@@ -1035,20 +1084,30 @@ input:focus-visible {
   }
 
   .timer-dial {
-    width: 236px;
-    height: 236px;
+    width: 232px;
+    height: 232px;
   }
 
   .timer-digits {
-    font-size: 3rem;
+    font-size: 2.95rem;
+  }
+
+  .timer-digits.is-infinity {
+    font-size: 3.85rem;
+  }
+
+  .btn-main,
+  .secondary-action-row {
+    width: 100%;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .btn,
   .theme-dot,
-  .zen-ring-progress,
-  .zen-hidden-dot {
+  .essential-ring-progress,
+  .dial-wrap::before,
+  .dial-readout {
     transition: none;
     animation: none;
   }

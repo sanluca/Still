@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Still — Offline Meditation Timer for Android &amp; Wear OS</title>
-  <meta name="description" content="Still is a 100% offline, open-source meditation timer for Android and Wear OS with zero INTERNET permission, 3D PBR visual styles (Google Filament), 13 real Tibetan bells, ambient soundscapes, Google Health Connect write-only logging, and open CSV backup.">
+  <title>Still — Offline Meditation App &amp; Timer for Android and Wear OS</title>
+  <meta name="description" content="Still is a free, 100% offline, open-source meditation app and timer for Android smartphones and Wear OS smartwatches with zero INTERNET permission, 3D PBR visual styles (Google Filament), 13 real Tibetan bells, ambient soundscapes, Google Health Connect write-only logging, and open CSV backup.">
   <meta name="theme-color" content="#0b1711">
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="canonical" href="https://sanluca.github.io/Still/">
@@ -17,16 +17,16 @@
   <meta property="og:locale" content="en_US">
   <meta property="og:locale:alternate" content="it_IT">
   <meta property="og:site_name" content="Still — Offline Meditation Timer">
-  <meta property="og:title" content="Still — Offline Meditation Timer for Android &amp; Wear OS">
-  <meta property="og:description" content="A minimalist, 100% offline meditation timer for Android and Wear OS. No INTERNET permission, no accounts, no subscriptions — real Tibetan bells, 3D PBR timers, Wear OS standalone app, Health Connect, and open CSV backup.">
+  <meta property="og:title" content="Still — Offline Meditation App &amp; Timer for Android and Wear OS">
+  <meta property="og:description" content="Free, minimalist, 100% offline meditation app for Android and Wear OS. No INTERNET permission, no accounts, no subscriptions — real Tibetan bells, 3D PBR timers, standalone Wear OS app, Health Connect, and open CSV backup.">
   <meta property="og:url" content="https://sanluca.github.io/Still/">
   <meta property="og:image" content="https://sanluca.github.io/Still/assets/screenshots/phone_timer.png">
   <meta property="og:image:alt" content="Still meditation timer running on Android smartphone">
 
   <!-- Twitter Card -->
   <meta name="twitter:card" content="summary">
-  <meta name="twitter:title" content="Still — Offline Meditation Timer for Android &amp; Wear OS">
-  <meta name="twitter:description" content="100% offline, open-source meditation timer for Android &amp; Wear OS. Zero network permissions, zero subscriptions, real Tibetan bells, 3D PBR visuals, and open CSV data.">
+  <meta name="twitter:title" content="Still — Offline Meditation App &amp; Timer for Android and Wear OS">
+  <meta name="twitter:description" content="100% offline, open-source meditation app and timer for Android &amp; Wear OS. Zero network permissions, zero subscriptions, real Tibetan bells, 3D PBR visuals, and open CSV data.">
   <meta name="twitter:image" content="https://sanluca.github.io/Still/assets/screenshots/phone_timer.png">
 
   <link rel="stylesheet" href="style.css">
@@ -38,7 +38,7 @@
     "@type": "SoftwareApplication",
     "name": "Still — Offline Meditation Timer",
     "alternateName": "Still Minimal Zen Timer",
-    "description": "100% offline, open-source meditation timer for Android smartphones and Wear OS smartwatches. Features zero INTERNET permission, 4 3D PBR timer styles powered by Google Filament, 13 real Tibetan bell recordings with customizable strike counts, ambient soundscapes with ducking and local audio support, standalone Wear OS app with Ambient OLED mode and optional local heart-rate sampling, write-only Google Health Connect integration, and open UTF-8 CSV backup.",
+    "description": "Free, 100% offline, open-source meditation app and timer for Android smartphones and Wear OS smartwatches. Features zero INTERNET permission, 4 3D PBR timer styles powered by Google Filament, 13 real Tibetan bell recordings with customizable strike counts, ambient soundscapes with ducking and local audio support, standalone Wear OS app with curved scrollbar, Ambient OLED mode, 12h/24h system clock support, and optional local heart-rate sampling, write-only Google Health Connect integration, and open UTF-8 CSV backup.",
     "url": "https://sanluca.github.io/Still/",
     "downloadUrl": "https://play.google.com/store/apps/details?id=com.sanluca.still",
     "installUrl": "https://play.google.com/store/apps/details?id=com.sanluca.still",
@@ -48,7 +48,7 @@
     ],
     "applicationCategory": "HealthAndFitnessApplication",
     "operatingSystem": "Android, Wear OS",
-    "softwareVersion": "3.2.0",
+    "softwareVersion": "4.2.0",
     "inLanguage": ["en", "it", "es", "fr", "de"],
     "isAccessibleForFree": true,
     "license": "https://www.gnu.org/licenses/gpl-3.0.html",
@@ -74,6 +74,54 @@
     }
   }
   </script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    "mainEntity": [
+      {
+        "@type": "Question",
+        "name": "How can I meditate on Android and Wear OS smartwatches without a subscription?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Still is completely free and open source (GPLv3) on Google Play with no accounts or paywalls. It supports Android 8.0+ phones and tablets as well as Wear OS 2.0+ smartwatches (including Google Pixel Watch, Samsung Galaxy Watch, and other Wear OS watches), with all 13 real Tibetan bells, 3D visual styles, and local statistics included forever."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Does the Wear OS meditation app work standalone without a phone?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Yes. The Wear OS watch app runs completely standalone: adjust duration or unlimited mode with the rotary crown, choose bells or Vibration-only mode, set intermediate intervals, use pure-black Ambient OLED mode with burn-in protection, launch from the Quick Tile, and view system 12h/24h time. Completed sessions sync locally to your paired phone when in range."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Why is Still 100% offline and privacy-first?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "None of Still's modules declare INTERNET or ACCESS_NETWORK_STATE permissions. There are no remote servers, accounts, ads, or analytics SDKs: every bell, ambient soundscape, 3D shader, and session log stays strictly on your devices."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "How do Google Health Connect and open CSV backup work?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "On Android phones, Still requests only write-only WRITE_MINDFULNESS permission to log completed sessions as MindfulnessSessionRecord without reading any health data. You can also export and re-import your entire local history anytime as standard UTF-8 CSV."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "What is the difference between the Web App timer and the native Android/Wear OS app?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "The offline Web App (PWA) brings the smartphone's Essential timer style directly to your browser with the 13 real Tibetan bells, unlimited mode, customizable strikes, 4 OLED themes, and local CSV backup. The native Android and Wear OS app adds reliable screen-off background timing, 4 Google Filament 3D PBR styles, automatic Do Not Disturb, Google Health Connect, and the standalone watch experience."
+        }
+      }
+    ]
+  }
+  </script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to main content</a>
@@ -89,6 +137,7 @@
           <li><a href="#features">Features</a></li>
           <li><a href="#screenshots">Screenshots</a></li>
           <li><a href="#compare">Compare</a></li>
+          <li><a href="#faq">FAQ</a></li>
           <li><a href="app/index.html">Web App</a></li>
           <li><a href="https://github.com/sanluca/Still/blob/HEAD/PRIVACY.md" rel="noopener noreferrer">Privacy</a></li>
           <li><a href="https://github.com/sanluca/Still/blob/HEAD/CHANGELOG.md" rel="noopener noreferrer">Changelog</a></li>
@@ -107,15 +156,16 @@
       <div class="container">
         <div class="eyebrow">
           <span class="eyebrow-dot" aria-hidden="true"></span>
-          <span>Google Play: v3.2.0 · Open Testing (Beta): v4.1.0 · Free &amp; Open Source (GPLv3)</span>
+          <span>Google Play: v4.2.0 · Free &amp; Open Source (GPLv3)</span>
         </div>
 
         <h1>
           Quiet practice, <span class="accent">100% offline.</span>
         </h1>
+        <p class="hero-subtitle">Free Android &amp; Wear OS app for mindful meditation</p>
 
         <p class="hero-lead">
-          <strong>Still</strong> is a minimalist meditation timer for Android smartphones and Wear OS smartwatches — built with zero network permissions, zero accounts, and zero subscriptions. Just real Tibetan bells, 3D physical timers, gentle soundscapes, and data that stays strictly on your devices.
+          <strong>Still</strong> is a minimalist meditation app and timer for Android smartphones and Wear OS smartwatches — built with zero network permissions, zero accounts, and zero subscriptions. Just real Tibetan bells, 3D physical timers, gentle soundscapes, and data that stays strictly on your devices.
         </p>
 
         <div class="hero-actions">
@@ -129,10 +179,6 @@
             Try Online (Web App)
           </a>
         </div>
-
-        <p style="margin: -1.15rem auto 1.65rem; font-size: 0.92rem;">
-          <a href="https://play.google.com/apps/testing/com.sanluca.still" rel="noopener noreferrer">Join Open Testing (v4.1.0 Beta) →</a>
-        </p>
 
         <ul class="hero-meta" aria-label="Core technical highlights">
           <li>No <code>INTERNET</code> permission</li>
@@ -172,7 +218,7 @@
           <article class="feature-card">
             <span class="feature-badge">Wear OS</span>
             <h3>Standalone Smartwatch App</h3>
-            <p>Full circular Wear OS interface with rotary crown/bezel control, pure-black OLED Ambient Mode with burn-in protection, persisted pause, Quick Tile, Watch Face Complication, and optional local-only heart-rate sampling (<code>BODY_SENSORS</code>, never written to Health Connect).</p>
+            <p>Full circular Wear OS interface with rotary crown/bezel control, curved settings scrollbar, system <code>12h/24h</code> clock support, pure-black OLED Ambient Mode with burn-in protection, persisted pause, Quick Tile, Watch Face Complication, and optional local-only heart-rate sampling (<code>BODY_SENSORS</code>, never written to Health Connect).</p>
           </article>
 
           <article class="feature-card">
@@ -376,7 +422,7 @@
           </a>
           <a class="resource-card" href="https://github.com/sanluca/Still/blob/HEAD/CHANGELOG.md" rel="noopener noreferrer">
             <strong>Release Changelog →</strong>
-            <span>Complete history of releases from v1.0.0 through v4.1.0 across smartphone, Wear OS, and shared core.</span>
+            <span>Complete history of releases from v1.0.0 through v4.2.0 across smartphone, Wear OS, shared core, and Web App.</span>
           </a>
           <a class="resource-card" href="https://github.com/sanluca/Still" rel="noopener noreferrer">
             <strong>Source Code &amp; Issues →</strong>
@@ -386,6 +432,44 @@
             <strong>Ideas &amp; Feature Requests</strong>
             <span>Have an idea or a feature request for Still? Leave a comment on <a href="https://play.google.com/store/apps/details?id=com.sanluca.still" rel="noopener noreferrer">Google Play Store</a> (no extra account needed) or open an issue on <a href="https://github.com/sanluca/Still/issues" rel="noopener noreferrer">GitHub</a>.</span>
           </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- FAQ -->
+    <section id="faq" class="section">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-kicker">FAQ</span>
+          <h2>Meditating on Android and Wear OS with Still</h2>
+          <p>Quick answers about smartwatch support, offline privacy, Health Connect, and the Web App.</p>
+        </div>
+
+        <div class="faq-list">
+          <details class="faq-item" open>
+            <summary>How can I meditate on Android and Wear OS smartwatches without a subscription?</summary>
+            <p>Still is completely free and open source (GPLv3) on <a href="https://play.google.com/store/apps/details?id=com.sanluca.still" rel="noopener noreferrer">Google Play Store</a> with no accounts or locked features. It works on Android 8.0+ smartphones and tablets as well as Wear OS 2.0+ smartwatches (including Google Pixel Watch, Samsung Galaxy Watch, and other Wear OS watches), with all 13 real Tibetan bells and 4 3D styles included forever.</p>
+          </details>
+
+          <details class="faq-item">
+            <summary>Does the Wear OS meditation app work standalone without a phone?</summary>
+            <p>Yes. You can practice directly from your wrist without carrying your phone: set timed or unlimited sessions with the rotary crown, use real bells or Vibration-only mode, configure intermediate intervals, rely on pure-black Ambient OLED mode with burn-in protection, and launch directly from the Quick Tile. Completed sessions sync locally to your phone history when back in range.</p>
+          </details>
+
+          <details class="faq-item">
+            <summary>Why is Still 100% offline and privacy-first?</summary>
+            <p>None of Still’s modules declare <code>INTERNET</code> or <code>ACCESS_NETWORK_STATE</code> permissions. There are no proprietary servers, accounts, ads, or analytics SDKs — bells, soundscapes, 3D visuals, and session history stay strictly on your own devices.</p>
+          </details>
+
+          <details class="faq-item">
+            <summary>How do Google Health Connect and open CSV backup work?</summary>
+            <p>On Android smartphones, Still requests only write-only <code>WRITE_MINDFULNESS</code> permission to log completed sessions as <code>MindfulnessSessionRecord</code> without reading any health records. You can also export and re-import your entire local history anytime in standard UTF-8 CSV format.</p>
+          </details>
+
+          <details class="faq-item">
+            <summary>What is the difference between the Web App timer and the native Android/Wear OS app?</summary>
+            <p>The <a href="app/index.html">offline Web App (PWA)</a> mirrors the smartphone’s Essential timer style right in your browser (progress ring, live <code>-5m / -1m / ∞ / +1m / +5m</code> controls, 13 real Tibetan bells, customizable strikes, 4 OLED themes, and local CSV backup). The native Android and Wear OS app adds reliable screen-off background timing, 4 Google Filament 3D PBR styles, automatic Do Not Disturb, Google Health Connect, and the standalone smartwatch app.</p>
+          </details>
         </div>
       </div>
     </section>
