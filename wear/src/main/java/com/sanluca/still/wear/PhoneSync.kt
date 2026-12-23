@@ -4,10 +4,12 @@ import android.content.Context
 import com.google.android.gms.wearable.DataClient
 import com.google.android.gms.wearable.PutDataMapRequest
 import com.google.android.gms.wearable.Wearable
+import com.sanluca.still.core.PracticeMode
 import com.sanluca.still.core.WEAR_KEY_AVG_BPM
 import com.sanluca.still.core.WEAR_KEY_DURATION_SEC
 import com.sanluca.still.core.WEAR_KEY_END_BPM
 import com.sanluca.still.core.WEAR_KEY_END_EPOCH_SEC
+import com.sanluca.still.core.WEAR_KEY_PRACTICE_TYPE
 import com.sanluca.still.core.WEAR_KEY_RAW
 import com.sanluca.still.core.WEAR_KEY_START_BPM
 import com.sanluca.still.core.WEAR_KEY_START_EPOCH_SEC
@@ -19,6 +21,63 @@ import java.time.Instant
 
 private const val KEY_PENDING_SESSIONS = "pending_watch_sessions"
 private val watchSyncLock = Any()
+
+internal data class ParsedWatchSession(
+    val durationSec: Int,
+    val startEpochSec: Long,
+    val endEpochSec: Long,
+    val startBpm: Int?,
+    val endBpm: Int?,
+    val avgBpm: Int?,
+    val practiceMode: PracticeMode
+)
+
+internal fun formatWatchSessionRaw(
+    durationSec: Int,
+    startEpochSec: Long,
+    endEpochSec: Long,
+    startBpm: Int? = null,
+    endBpm: Int? = null,
+    avgBpm: Int? = null,
+    practiceMode: PracticeMode = PracticeMode.MEDITATION
+): String {
+    val validBpmRange = WEAR_VALID_BPM_MIN..WEAR_VALID_BPM_MAX
+    val validStartBpm = startBpm?.takeIf { it in validBpmRange }
+    val validEndBpm = endBpm?.takeIf { it in validBpmRange }
+    val validAvgBpm = avgBpm?.takeIf { it in validBpmRange }
+    val hasHr = validStartBpm != null || validEndBpm != null || validAvgBpm != null
+    return when {
+        practiceMode != PracticeMode.MEDITATION ->
+            "$durationSec|$startEpochSec|$endEpochSec|${validStartBpm ?: 0}|${validEndBpm ?: 0}|${validAvgBpm ?: 0}|${practiceMode.id}"
+        hasHr ->
+            "$durationSec|$startEpochSec|$endEpochSec|${validStartBpm ?: 0}|${validEndBpm ?: 0}|${validAvgBpm ?: 0}"
+        else ->
+            "$durationSec|$startEpochSec|$endEpochSec"
+    }
+}
+
+internal fun parseWatchSessionRaw(raw: String): ParsedWatchSession? {
+    val validBpmRange = WEAR_VALID_BPM_MIN..WEAR_VALID_BPM_MAX
+    val parts = raw.split("|")
+    if (parts.size < 3) return null
+    val durationSec = parts.getOrNull(0)?.toIntOrNull() ?: 0
+    val startEpochSec = parts.getOrNull(1)?.toLongOrNull() ?: 0L
+    val endEpochSec = parts.getOrNull(2)?.toLongOrNull() ?: 0L
+    if (durationSec <= 0 || startEpochSec <= 0L || endEpochSec < startEpochSec) return null
+    val startBpm = parts.getOrNull(3)?.toIntOrNull()?.takeIf { it in validBpmRange }
+    val endBpm = parts.getOrNull(4)?.toIntOrNull()?.takeIf { it in validBpmRange }
+    val avgBpm = parts.getOrNull(5)?.toIntOrNull()?.takeIf { it in validBpmRange }
+    val practiceMode = PracticeMode.fromId(parts.getOrNull(6))
+    return ParsedWatchSession(
+        durationSec = durationSec,
+        startEpochSec = startEpochSec,
+        endEpochSec = endEpochSec,
+        startBpm = startBpm,
+        endBpm = endBpm,
+        avgBpm = avgBpm,
+        practiceMode = practiceMode
+    )
+}
 
 private fun savePendingSessionOnWatch(context: Context, raw: String) {
     val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -64,7 +123,8 @@ private fun enqueueSessionDataItem(
     endEpochSec: Long,
     startBpm: Int?,
     endBpm: Int?,
-    avgBpm: Int?
+    avgBpm: Int?,
+    practiceMode: PracticeMode = PracticeMode.MEDITATION
 ) {
     val putDataMapReq = PutDataMapRequest.create("$WEAR_MEDITATION_COMPLETED_PATH/$startEpochSec").apply {
         dataMap.putInt(WEAR_KEY_DURATION_SEC, durationSec)
@@ -73,6 +133,7 @@ private fun enqueueSessionDataItem(
         if (startBpm != null) dataMap.putInt(WEAR_KEY_START_BPM, startBpm)
         if (endBpm != null) dataMap.putInt(WEAR_KEY_END_BPM, endBpm)
         if (avgBpm != null) dataMap.putInt(WEAR_KEY_AVG_BPM, avgBpm)
+        dataMap.putString(WEAR_KEY_PRACTICE_TYPE, practiceMode.id)
         dataMap.putString(WEAR_KEY_RAW, raw)
         dataMap.putLong(WEAR_KEY_TIMESTAMP, System.currentTimeMillis())
     }
@@ -90,27 +151,21 @@ internal fun flushPendingSessionsToPhone(context: Context) {
             (prefs.getStringSet(KEY_PENDING_SESSIONS, emptySet()) ?: emptySet()).toList()
         }
         if (pendingSnapshot.isNotEmpty()) {
-            val validBpmRange = WEAR_VALID_BPM_MIN..WEAR_VALID_BPM_MAX
             val dataClient = Wearable.getDataClient(appContext)
             for (raw in pendingSnapshot) {
-                val parts = raw.split("|")
-                val durationSec = parts.getOrNull(0)?.toIntOrNull() ?: 0
-                val startEpochSec = parts.getOrNull(1)?.toLongOrNull() ?: 0L
-                val endEpochSec = parts.getOrNull(2)?.toLongOrNull() ?: 0L
-                val startBpm = parts.getOrNull(3)?.toIntOrNull()?.takeIf { it in validBpmRange }
-                val endBpm = parts.getOrNull(4)?.toIntOrNull()?.takeIf { it in validBpmRange }
-                val avgBpm = parts.getOrNull(5)?.toIntOrNull()?.takeIf { it in validBpmRange }
-                if (parts.size >= 3 && durationSec > 0 && startEpochSec > 0 && endEpochSec > 0) {
+                val parsed = parseWatchSessionRaw(raw)
+                if (parsed != null) {
                     enqueueSessionDataItem(
                         dataClient = dataClient,
                         appContext = appContext,
                         raw = raw,
-                        durationSec = durationSec,
-                        startEpochSec = startEpochSec,
-                        endEpochSec = endEpochSec,
-                        startBpm = startBpm,
-                        endBpm = endBpm,
-                        avgBpm = avgBpm
+                        durationSec = parsed.durationSec,
+                        startEpochSec = parsed.startEpochSec,
+                        endEpochSec = parsed.endEpochSec,
+                        startBpm = parsed.startBpm,
+                        endBpm = parsed.endBpm,
+                        avgBpm = parsed.avgBpm,
+                        practiceMode = parsed.practiceMode
                     )
                 } else {
                     removePendingSessionOnWatch(appContext, raw)
@@ -128,7 +183,8 @@ internal fun sendSessionToPhone(
     endInstant: Instant,
     startBpm: Int? = null,
     endBpm: Int? = null,
-    avgBpm: Int? = null
+    avgBpm: Int? = null,
+    practiceMode: PracticeMode = PracticeMode.MEDITATION
 ) {
     val appContext = context.applicationContext ?: context
     val validBpmRange = WEAR_VALID_BPM_MIN..WEAR_VALID_BPM_MAX
@@ -137,12 +193,15 @@ internal fun sendSessionToPhone(
     val validStartBpm = startBpm?.takeIf { it in validBpmRange }
     val validEndBpm = endBpm?.takeIf { it in validBpmRange }
     val validAvgBpm = avgBpm?.takeIf { it in validBpmRange }
-    val hasHr = validStartBpm != null || validEndBpm != null || validAvgBpm != null
-    val raw = if (hasHr) {
-        "$durationSec|$startEpochSec|$endEpochSec|${validStartBpm ?: 0}|${validEndBpm ?: 0}|${validAvgBpm ?: 0}"
-    } else {
-        "$durationSec|$startEpochSec|$endEpochSec"
-    }
+    val raw = formatWatchSessionRaw(
+        durationSec = durationSec,
+        startEpochSec = startEpochSec,
+        endEpochSec = endEpochSec,
+        startBpm = validStartBpm,
+        endBpm = validEndBpm,
+        avgBpm = validAvgBpm,
+        practiceMode = practiceMode
+    )
 
     savePendingSessionOnWatch(appContext, raw)
 
@@ -158,7 +217,8 @@ internal fun sendSessionToPhone(
             endEpochSec = endEpochSec,
             startBpm = validStartBpm,
             endBpm = validEndBpm,
-            avgBpm = validAvgBpm
+            avgBpm = validAvgBpm,
+            practiceMode = practiceMode
         )
     } catch (_: Exception) {
     }

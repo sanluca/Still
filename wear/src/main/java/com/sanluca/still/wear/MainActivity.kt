@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -218,8 +219,27 @@ private fun WearMeditationApp(
             pagerState.scrollToPage(0)
         }
     }
+    val shouldKeepGuidedScreenOn = !isAmbient &&
+        stateHolder.isTimerRunning &&
+        stateHolder.practiceMode.isGuided &&
+        !stateHolder.isChainedMeditation &&
+        stateHolder.guidedKeepScreenOn
+
+    DisposableEffect(context, shouldKeepGuidedScreenOn) {
+        val window = (context as? FragmentActivity)?.window
+        if (shouldKeepGuidedScreenOn) {
+            window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+        onDispose {
+            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
+
     LaunchedEffect(navigateToTimerTick) {
         if (navigateToTimerTick > 0L) {
+            stateHolder.onResume()
             pagerState.scrollToPage(0)
         }
     }
@@ -227,6 +247,12 @@ private fun WearMeditationApp(
     val timerActions = remember(stateHolder, notificationPermissionLauncher) {
         WearTimerPageActions(
             onUpdateTimeSelection = stateHolder::updateTimeSelection,
+            onStepBreathingDuration = stateHolder::stepBreathingDuration,
+            onUpdateFiveRitesReps = { newReps ->
+                stateHolder.updateFiveRitesConfig(stateHolder.fiveRitesConfig.copy(targetReps = newReps))
+            },
+            onCyclePreviewRite = stateHolder::cycleIdlePreviewRite,
+            onSkipGuidedStage = stateHolder::skipCurrentGuidedStage,
             onResetTimer = stateHolder::resetTimerState,
             onSaveAndFinish = stateHolder::saveAndFinishSession,
             onToggleTimer = {
@@ -257,7 +283,15 @@ private fun WearMeditationApp(
                         isPreparing = stateHolder.isPreparing,
                         isOvertime = stateHolder.isOvertime,
                         isInitialState = stateHolder.isInitialState,
-                        selectedTimeInSeconds = stateHolder.selectedTimeInSeconds,
+                        practiceMode = stateHolder.practiceMode,
+                        fiveRitesFollowUpMeditation = stateHolder.fiveRitesFollowUpMeditation,
+                        isChainedMeditation = stateHolder.isChainedMeditation,
+                        breathingConfig = stateHolder.breathingConfig,
+                        breathingSnapshot = stateHolder.breathingSnapshot,
+                        fiveRitesConfig = stateHolder.fiveRitesConfig,
+                        fiveRitesSnapshot = stateHolder.fiveRitesSnapshot,
+                        previewRite = stateHolder.activePreviewRite,
+                        selectedTimeInSeconds = stateHolder.effectiveSelectedTimeForDisplay,
                         timeLeftInSeconds = stateHolder.timeLeftInSeconds,
                         prepTimeSeconds = stateHolder.prepTimeSeconds,
                         prepTimeLeftSeconds = stateHolder.prepTimeLeftSeconds,
@@ -274,6 +308,14 @@ private fun WearMeditationApp(
             } else {
                 WearSettingsPage(
                     isParentSettingsPageVisible = pagerState.currentPage == 1,
+                    practiceChoice = stateHolder.practiceChoice,
+                    onPracticeChoiceSelected = stateHolder::selectPracticeChoice,
+                    breathingConfig = stateHolder.breathingConfig,
+                    onBreathingPatternSelected = stateHolder::updateBreathingPattern,
+                    fiveRitesConfig = stateHolder.fiveRitesConfig,
+                    onFiveRitesConfigChange = stateHolder::updateFiveRitesConfig,
+                    guidedKeepScreenOn = stateHolder.guidedKeepScreenOn,
+                    onGuidedKeepScreenOnChange = stateHolder::updateGuidedKeepScreenOn,
                     alertMode = stateHolder.alertMode,
                     onAlertModeChange = stateHolder::updateAlertMode,
                     gongFreqHz = stateHolder.gongFreqHz,

@@ -75,7 +75,22 @@ import com.sanluca.still.core.ALERT_MODE_BOTH
 import com.sanluca.still.core.ALERT_MODE_SOUND
 import com.sanluca.still.core.ALERT_MODE_VIBRATION
 import com.sanluca.still.core.BellSound
+import com.sanluca.still.core.BreathingConfig
+import com.sanluca.still.core.BreathingPattern
+import com.sanluca.still.core.FIVE_RITES_MAX_CADENCE_SEC
+import com.sanluca.still.core.FIVE_RITES_MAX_REPS
+import com.sanluca.still.core.FIVE_RITES_MAX_REST_SEC
+import com.sanluca.still.core.FIVE_RITES_MIN_CADENCE_SEC
+import com.sanluca.still.core.FIVE_RITES_MIN_REPS
+import com.sanluca.still.core.FIVE_RITES_MIN_REST_SEC
+import com.sanluca.still.core.FIVE_RITES_RITE1_MAX_TIMED_SEC
+import com.sanluca.still.core.FIVE_RITES_RITE1_MIN_TIMED_SEC
+import com.sanluca.still.core.FiveRitesConfig
+import com.sanluca.still.core.PracticeMode
+import com.sanluca.still.core.RiteOneMode
+import com.sanluca.still.core.nextRiteReps
 import com.sanluca.still.core.playGongSound
+import com.sanluca.still.core.previousRiteReps
 import com.sanluca.still.core.triggerHapticGong
 import com.sanluca.still.wear.ui.theme.StillColorPalette
 import kotlin.time.Duration.Companion.seconds
@@ -88,6 +103,14 @@ import kotlinx.coroutines.launch
 @Composable
 internal fun WearSettingsPage(
     isParentSettingsPageVisible: Boolean,
+    practiceChoice: WearPracticeChoice,
+    onPracticeChoiceSelected: (WearPracticeChoice) -> Unit,
+    breathingConfig: BreathingConfig,
+    onBreathingPatternSelected: (BreathingPattern) -> Unit,
+    fiveRitesConfig: FiveRitesConfig,
+    onFiveRitesConfigChange: (FiveRitesConfig) -> Unit,
+    guidedKeepScreenOn: Boolean,
+    onGuidedKeepScreenOnChange: (Boolean) -> Unit,
     alertMode: Int,
     onAlertModeChange: (Int) -> Unit,
     gongFreqHz: Double,
@@ -118,13 +141,14 @@ internal fun WearSettingsPage(
     val isSoundEnabled = alertMode != ALERT_MODE_VIBRATION
     val activePageCount = wearSettingsPageCount(isSoundEnabled)
     val settingsPagerState = rememberPagerState(pageCount = { activePageCount })
+    val practiceScrollState = rememberScrollState()
     val audioScrollState = rememberScrollState()
     val bellScrollState = rememberScrollState()
     val appearanceScrollState = rememberScrollState()
     val activePageScrollStates = if (isSoundEnabled) {
-        listOf(audioScrollState, bellScrollState, appearanceScrollState)
+        listOf(practiceScrollState, audioScrollState, bellScrollState, appearanceScrollState)
     } else {
-        listOf(audioScrollState, appearanceScrollState)
+        listOf(practiceScrollState, audioScrollState, appearanceScrollState)
     }
     val settingsFocusRequester = remember { FocusRequester() }
     var rotaryInteractionTick by remember { mutableLongStateOf(0L) }
@@ -264,7 +288,35 @@ internal fun WearSettingsPage(
             modifier = Modifier.fillMaxSize()
         ) { settingsPage ->
             when {
-                settingsPage == 0 -> WearAudioSettingsSubpage(
+                settingsPage == 0 -> WearPracticeSettingsSubpage(
+                    scrollState = practiceScrollState,
+                    sideStartPadding = sideStartPadding,
+                    sideEndPadding = sideEndPadding,
+                    topBottomSafePadding = topBottomSafePadding,
+                    practiceChoice = practiceChoice,
+                    breathingConfig = breathingConfig,
+                    fiveRitesConfig = fiveRitesConfig,
+                    guidedKeepScreenOn = guidedKeepScreenOn,
+                    onBackToTimer = onBackToTimer,
+                    onPracticeChoiceSelected = { choice ->
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onPracticeChoiceSelected(choice)
+                    },
+                    onBreathingPatternSelected = { pattern ->
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onBreathingPatternSelected(pattern)
+                    },
+                    onFiveRitesConfigChange = { updated ->
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onFiveRitesConfigChange(updated)
+                    },
+                    onGuidedKeepScreenOnChange = { enabled ->
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onGuidedKeepScreenOnChange(enabled)
+                    }
+                )
+
+                settingsPage == 1 -> WearAudioSettingsSubpage(
                     scrollState = audioScrollState,
                     sideStartPadding = sideStartPadding,
                     sideEndPadding = sideEndPadding,
@@ -274,7 +326,9 @@ internal fun WearSettingsPage(
                     gongVolumePercent = gongVolumePercent,
                     isHeartRateActive = isHeartRateActive,
                     heartRateGranted = heartRateGranted,
-                    onBackToTimer = onBackToTimer,
+                    onBackToTimer = {
+                        coroutineScope.launch { settingsPagerState.animateScrollToPage(0) }
+                    },
                     onAlertModeSelected = { modeValue ->
                         onAlertModeChange(modeValue)
                         if (modeValue == ALERT_MODE_BOTH || modeValue == ALERT_MODE_VIBRATION) {
@@ -326,7 +380,7 @@ internal fun WearSettingsPage(
                     }
                 )
 
-                settingsPage == 1 && isSoundEnabled -> WearBellSoundSubpage(
+                settingsPage == 2 && isSoundEnabled -> WearBellSoundSubpage(
                     scrollState = bellScrollState,
                     sideStartPadding = sideStartPadding,
                     sideEndPadding = sideEndPadding,
@@ -334,7 +388,7 @@ internal fun WearSettingsPage(
                     gongFreqHz = gongFreqHz,
                     isSoundEnabled = isSoundEnabled,
                     onBackToPreviousSubpage = {
-                        coroutineScope.launch { settingsPagerState.animateScrollToPage(0) }
+                        coroutineScope.launch { settingsPagerState.animateScrollToPage(1) }
                     },
                     onBellSelected = { bell ->
                         onGongFreqChange(bell.code)
@@ -351,7 +405,7 @@ internal fun WearSettingsPage(
                     prepTimeSeconds = prepTimeSeconds,
                     prepColor = prepColor,
                     onBackToPreviousSubpage = {
-                        val previousPage = if (isSoundEnabled) 1 else 0
+                        val previousPage = if (isSoundEnabled) 2 else 1
                         coroutineScope.launch { settingsPagerState.animateScrollToPage(previousPage) }
                     },
                     onPaletteSelected = { palette ->
@@ -380,6 +434,344 @@ internal fun WearSettingsPage(
             isScreenVisible = isParentSettingsPageVisible,
             interactionTick = rotaryInteractionTick
         )
+    }
+}
+
+@Composable
+private fun WearPracticeSettingsSubpage(
+    scrollState: ScrollState,
+    sideStartPadding: Dp,
+    sideEndPadding: Dp,
+    topBottomSafePadding: Dp,
+    practiceChoice: WearPracticeChoice,
+    breathingConfig: BreathingConfig,
+    fiveRitesConfig: FiveRitesConfig,
+    guidedKeepScreenOn: Boolean,
+    onBackToTimer: () -> Unit,
+    onPracticeChoiceSelected: (WearPracticeChoice) -> Unit,
+    onBreathingPatternSelected: (BreathingPattern) -> Unit,
+    onFiveRitesConfigChange: (FiveRitesConfig) -> Unit,
+    onGuidedKeepScreenOnChange: (Boolean) -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(scrollState)
+            .padding(
+                start = sideStartPadding,
+                end = sideEndPadding,
+                top = topBottomSafePadding,
+                bottom = topBottomSafePadding
+            ),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        SettingsHeaderButton(
+            text = "‹ " + stringResource(R.string.settings_practice_title),
+            onClick = onBackToTimer
+        )
+
+        val practiceOptions = listOf(
+            WearPracticeChoice.MEDITATION to stringResource(R.string.practice_meditation),
+            WearPracticeChoice.BREATHING to stringResource(R.string.practice_breathing),
+            WearPracticeChoice.FIVE_RITES to stringResource(R.string.practice_five_rites),
+            WearPracticeChoice.FIVE_RITES_MEDITATION to stringResource(R.string.practice_five_rites_meditation)
+        )
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(5.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            practiceOptions.forEach { (choice, label) ->
+                SettingsPillChip(
+                    text = label,
+                    selected = practiceChoice == choice,
+                    onClick = { onPracticeChoiceSelected(choice) },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+
+        if (practiceChoice.practiceMode == PracticeMode.BREATHING) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.settings_breathing_pattern),
+                    fontSize = 11.sp,
+                    lineHeight = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    val patterns = listOf(
+                        BreathingPattern.COHERENT to "${stringResource(R.string.breath_pattern_coherent)} 5-5",
+                        BreathingPattern.BOX to "${stringResource(R.string.breath_pattern_box)} 4-4-4-4",
+                        BreathingPattern.RELAX_4_7_8 to "${stringResource(R.string.breath_pattern_4_7_8)} 4-7-8"
+                    )
+                    patterns.forEach { (pattern, label) ->
+                        SettingsPillChip(
+                            text = label,
+                            selected = breathingConfig.pattern == pattern,
+                            onClick = { onBreathingPatternSelected(pattern) }
+                        )
+                    }
+                }
+            }
+        }
+
+        if (practiceChoice.practiceMode == PracticeMode.FIVE_RITES) {
+            // Ripetizioni (3..21 dispari)
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.settings_five_rites_reps),
+                    fontSize = 11.sp,
+                    lineHeight = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    SettingsStepChip(
+                        text = "-2",
+                        enabled = fiveRitesConfig.targetReps > FIVE_RITES_MIN_REPS,
+                        fontSizeSp = 11f,
+                        onClick = {
+                            onFiveRitesConfigChange(
+                                fiveRitesConfig.copy(targetReps = previousRiteReps(fiveRitesConfig.targetReps))
+                            )
+                        }
+                    )
+                    Text(
+                        text = "${fiveRitesConfig.targetReps}",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        style = TextStyle(fontFeatureSettings = "tnum"),
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    SettingsStepChip(
+                        text = "+2",
+                        enabled = fiveRitesConfig.targetReps < FIVE_RITES_MAX_REPS,
+                        fontSizeSp = 11f,
+                        onClick = {
+                            onFiveRitesConfigChange(
+                                fiveRitesConfig.copy(targetReps = nextRiteReps(fiveRitesConfig.targetReps))
+                            )
+                        }
+                    )
+                }
+            }
+
+            // Rito 1: Ripetizioni / Tempo / Salta
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.settings_five_rites_rite1),
+                    fontSize = 11.sp,
+                    lineHeight = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    val rite1Modes = listOf(
+                        RiteOneMode.REPS to stringResource(R.string.settings_rite1_reps),
+                        RiteOneMode.TIMED to stringResource(R.string.settings_rite1_timed),
+                        RiteOneMode.SKIP to stringResource(R.string.settings_rite1_skip)
+                    )
+                    rite1Modes.forEach { (mode, label) ->
+                        SettingsPillChip(
+                            text = label,
+                            selected = fiveRitesConfig.riteOneMode == mode,
+                            onClick = { onFiveRitesConfigChange(fiveRitesConfig.copy(riteOneMode = mode)) }
+                        )
+                    }
+                }
+                if (fiveRitesConfig.riteOneMode == RiteOneMode.TIMED) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        SettingsStepChip(
+                            text = "-5s",
+                            enabled = fiveRitesConfig.riteOneDurationSec > FIVE_RITES_RITE1_MIN_TIMED_SEC,
+                            fontSizeSp = 11f,
+                            onClick = {
+                                onFiveRitesConfigChange(
+                                    fiveRitesConfig.copy(riteOneDurationSec = fiveRitesConfig.riteOneDurationSec - 5)
+                                )
+                            }
+                        )
+                        Text(
+                            text = "${fiveRitesConfig.riteOneDurationSec}s",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            style = TextStyle(fontFeatureSettings = "tnum"),
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        SettingsStepChip(
+                            text = "+5s",
+                            enabled = fiveRitesConfig.riteOneDurationSec < FIVE_RITES_RITE1_MAX_TIMED_SEC,
+                            fontSizeSp = 11f,
+                            onClick = {
+                                onFiveRitesConfigChange(
+                                    fiveRitesConfig.copy(riteOneDurationSec = fiveRitesConfig.riteOneDurationSec + 5)
+                                )
+                            }
+                        )
+                    }
+                }
+            }
+
+            // Cadenza
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.settings_five_rites_cadence),
+                    fontSize = 11.sp,
+                    lineHeight = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    SettingsStepChip(
+                        text = "-1s",
+                        enabled = fiveRitesConfig.repCadenceSec > FIVE_RITES_MIN_CADENCE_SEC,
+                        fontSizeSp = 11f,
+                        onClick = {
+                            onFiveRitesConfigChange(
+                                fiveRitesConfig.copy(repCadenceSec = fiveRitesConfig.repCadenceSec - 1)
+                            )
+                        }
+                    )
+                    Text(
+                        text = "${fiveRitesConfig.repCadenceSec}s",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        style = TextStyle(fontFeatureSettings = "tnum"),
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    SettingsStepChip(
+                        text = "+1s",
+                        enabled = fiveRitesConfig.repCadenceSec < FIVE_RITES_MAX_CADENCE_SEC,
+                        fontSizeSp = 11f,
+                        onClick = {
+                            onFiveRitesConfigChange(
+                                fiveRitesConfig.copy(repCadenceSec = fiveRitesConfig.repCadenceSec + 1)
+                            )
+                        }
+                    )
+                }
+            }
+
+            // Pausa tra i Riti
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.settings_five_rites_rest),
+                    fontSize = 11.sp,
+                    lineHeight = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    SettingsStepChip(
+                        text = "-5s",
+                        enabled = fiveRitesConfig.restBetweenRitesSec > FIVE_RITES_MIN_REST_SEC,
+                        fontSizeSp = 11f,
+                        onClick = {
+                            onFiveRitesConfigChange(
+                                fiveRitesConfig.copy(restBetweenRitesSec = fiveRitesConfig.restBetweenRitesSec - 5)
+                            )
+                        }
+                    )
+                    Text(
+                        text = "${fiveRitesConfig.restBetweenRitesSec}s",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        style = TextStyle(fontFeatureSettings = "tnum"),
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    SettingsStepChip(
+                        text = "+5s",
+                        enabled = fiveRitesConfig.restBetweenRitesSec < FIVE_RITES_MAX_REST_SEC,
+                        fontSizeSp = 11f,
+                        onClick = {
+                            onFiveRitesConfigChange(
+                                fiveRitesConfig.copy(restBetweenRitesSec = fiveRitesConfig.restBetweenRitesSec + 5)
+                            )
+                        }
+                    )
+                }
+            }
+        }
+
+        // Schermo attivo (solo per pratiche guidate: Respiro / 5 Riti)
+        if (practiceChoice.practiceMode.isGuided) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.settings_keep_screen_on),
+                    fontSize = 11.sp,
+                    lineHeight = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    textAlign = TextAlign.Center,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    SettingsPillChip(
+                        text = stringResource(R.string.settings_hr_off),
+                        selected = !guidedKeepScreenOn,
+                        onClick = { onGuidedKeepScreenOnChange(false) }
+                    )
+                    SettingsPillChip(
+                        text = stringResource(R.string.settings_hr_on),
+                        selected = guidedKeepScreenOn,
+                        onClick = { onGuidedKeepScreenOnChange(true) }
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -893,7 +1285,7 @@ private fun WearAppearanceSettingsSubpage(
 }
 
 internal fun wearSettingsPageCount(isSoundEnabled: Boolean): Int =
-    if (isSoundEnabled) SETTINGS_PAGE_COUNT else 2
+    if (isSoundEnabled) SETTINGS_PAGE_COUNT else SETTINGS_PAGE_COUNT - 1
 
 internal data class WearScrollIndicatorMetrics(
     val isScrollable: Boolean,

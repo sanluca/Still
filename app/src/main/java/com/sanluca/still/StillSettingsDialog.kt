@@ -5,6 +5,7 @@ import com.sanluca.still.core.ALERT_MODE_BOTH
 import com.sanluca.still.core.ALERT_MODE_SOUND
 import com.sanluca.still.core.ALERT_MODE_VIBRATION
 import com.sanluca.still.core.BellSound
+import com.sanluca.still.core.PracticeMode
 import com.sanluca.still.core.triggerHapticGong
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -102,7 +103,10 @@ internal data class StillSettingsUiState(
     val reminderSummary: String = "",
     val startGongCount: Int = 1,
     val intervalGongCount: Int = 1,
-    val endGongCount: Int = 3
+    val endGongCount: Int = 3,
+    val practiceMode: PracticeMode = PracticeMode.MEDITATION,
+    val guidedFollowUpMeditationSec: Int = 0,
+    val canChangePracticeMode: Boolean = true
 )
 
 @Immutable
@@ -126,7 +130,10 @@ internal data class StillSettingsActions(
     val onOpenReminderSettings: () -> Unit = {},
     val onStartGongCountChange: (Int) -> Unit = {},
     val onIntervalGongCountChange: (Int) -> Unit = {},
-    val onEndGongCountChange: (Int) -> Unit = {}
+    val onEndGongCountChange: (Int) -> Unit = {},
+    val onOpenGuidedOptions: () -> Unit = {},
+    val onSelectPracticeChoice: (PracticeMode, Boolean) -> Unit = { _, _ -> },
+    val onGuidedFollowUpMeditationSecChange: (Int) -> Unit = {}
 )
 
 private enum class SettingsTab(val labelRes: Int) {
@@ -391,10 +398,19 @@ internal fun StillSettingsDialog(
 
                             SettingsTab.STYLE -> {
                                 SettingsStyleTabContent(
+                                    practiceMode = uiState.practiceMode,
+                                    guidedFollowUpMeditationSec = uiState.guidedFollowUpMeditationSec,
+                                    canChangePracticeMode = uiState.canChangePracticeMode,
+                                    onSelectPracticeChoice = actions.onSelectPracticeChoice,
+                                    onGuidedFollowUpMeditationSecChange = actions.onGuidedFollowUpMeditationSecChange,
                                     timerStyle = uiState.timerStyle,
                                     onTimerStyleChange = actions.onTimerStyleChange,
                                     selectedPalette = uiState.selectedPalette,
-                                    onPaletteSelected = actions.onPaletteSelected
+                                    onPaletteSelected = actions.onPaletteSelected,
+                                    onOpenGuidedOptions = {
+                                        audioPreview.stopAll()
+                                        actions.onOpenGuidedOptions()
+                                    }
                                 )
                             }
 
@@ -1016,11 +1032,25 @@ private fun SettingsAmbientTabContent(
 
 @Composable
 private fun SettingsStyleTabContent(
+    practiceMode: PracticeMode,
+    guidedFollowUpMeditationSec: Int,
+    canChangePracticeMode: Boolean,
+    onSelectPracticeChoice: (PracticeMode, Boolean) -> Unit,
+    onGuidedFollowUpMeditationSecChange: (Int) -> Unit,
     timerStyle: Int,
     onTimerStyleChange: (Int) -> Unit,
     selectedPalette: StillColorPalette,
-    onPaletteSelected: (StillColorPalette) -> Unit
+    onPaletteSelected: (StillColorPalette) -> Unit,
+    onOpenGuidedOptions: () -> Unit
 ) {
+    val isFiveRitesWithMeditation =
+        practiceMode == PracticeMode.FIVE_RITES && guidedFollowUpMeditationSec > 0
+    val isFiveRitesOnly =
+        practiceMode == PracticeMode.FIVE_RITES && guidedFollowUpMeditationSec == 0
+    val showTimerStyleSection =
+        practiceMode == PracticeMode.MEDITATION || guidedFollowUpMeditationSec > 0
+
+    // 1. Scelta Pratica (4 opzioni dirette dentro Impostazioni -> Stile)
     Card(
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
@@ -1031,7 +1061,7 @@ private fun SettingsStyleTabContent(
                 .padding(12.dp)
         ) {
             Text(
-                text = stringResource(R.string.settings_timer_style),
+                text = stringResource(R.string.settings_practice_mode_title),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurface
             )
@@ -1042,30 +1072,132 @@ private fun SettingsStyleTabContent(
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 FilterChip(
-                    selected = timerStyle == TIMER_STYLE_ESSENTIAL,
-                    onClick = { onTimerStyleChange(TIMER_STYLE_ESSENTIAL) },
-                    label = { Text(stringResource(R.string.settings_timer_style_essential)) }
+                    selected = practiceMode == PracticeMode.MEDITATION,
+                    enabled = canChangePracticeMode,
+                    onClick = { onSelectPracticeChoice(PracticeMode.MEDITATION, false) },
+                    label = { Text(stringResource(R.string.practice_mode_meditation)) }
                 )
                 FilterChip(
-                    selected = timerStyle == 0,
-                    onClick = { onTimerStyleChange(0) },
-                    label = { Text(stringResource(R.string.settings_timer_style_circle)) }
+                    selected = practiceMode == PracticeMode.BREATHING,
+                    enabled = canChangePracticeMode,
+                    onClick = { onSelectPracticeChoice(PracticeMode.BREATHING, false) },
+                    label = { Text(stringResource(R.string.practice_mode_breathing)) }
                 )
                 FilterChip(
-                    selected = timerStyle == 1,
-                    onClick = { onTimerStyleChange(1) },
-                    label = { Text(stringResource(R.string.settings_timer_style_hourglass)) }
+                    selected = isFiveRitesOnly,
+                    enabled = canChangePracticeMode,
+                    onClick = { onSelectPracticeChoice(PracticeMode.FIVE_RITES, false) },
+                    label = { Text(stringResource(R.string.practice_mode_five_rites)) }
                 )
                 FilterChip(
-                    selected = timerStyle == 2,
-                    onClick = { onTimerStyleChange(2) },
-                    label = { Text(stringResource(R.string.settings_timer_style_candle)) }
+                    selected = isFiveRitesWithMeditation,
+                    enabled = canChangePracticeMode,
+                    onClick = { onSelectPracticeChoice(PracticeMode.FIVE_RITES, true) },
+                    label = { Text(stringResource(R.string.practice_mode_five_rites_meditation)) }
                 )
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-            Spacer(modifier = Modifier.height(10.dp))
+            if (isFiveRitesWithMeditation) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = stringResource(R.string.guided_followup_title),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                val durationChoices = remember(guidedFollowUpMeditationSec) {
+                    val base = listOf(180, 300, 600, 900, 1200, 1800)
+                    if (guidedFollowUpMeditationSec > 0 && guidedFollowUpMeditationSec !in base) {
+                        (base + guidedFollowUpMeditationSec).sorted()
+                    } else {
+                        base
+                    }
+                }
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    durationChoices.forEach { sec ->
+                        val label = if (sec % 60 == 0) {
+                            stringResource(R.string.guided_followup_min, sec / 60)
+                        } else {
+                            stringResource(R.string.guided_sec_format, sec)
+                        }
+                        FilterChip(
+                            selected = guidedFollowUpMeditationSec == sec,
+                            enabled = canChangePracticeMode,
+                            onClick = { onGuidedFollowUpMeditationSecChange(sec) },
+                            label = { Text(label, fontSize = 12.sp) }
+                        )
+                    }
+                }
+            }
+
+            if (practiceMode.isGuided) {
+                Spacer(modifier = Modifier.height(10.dp))
+                OutlinedButton(
+                    onClick = onOpenGuidedOptions,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = stringResource(R.string.settings_guided_configure),
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                }
+            }
+        }
+    }
+
+    // 2. Stile del Timer & Tema colori
+    Card(
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp)
+        ) {
+            if (showTimerStyleSection) {
+                Text(
+                    text = stringResource(R.string.settings_timer_style),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    FilterChip(
+                        selected = timerStyle == TIMER_STYLE_ESSENTIAL,
+                        onClick = { onTimerStyleChange(TIMER_STYLE_ESSENTIAL) },
+                        label = { Text(stringResource(R.string.settings_timer_style_essential)) }
+                    )
+                    FilterChip(
+                        selected = timerStyle == 0,
+                        onClick = { onTimerStyleChange(0) },
+                        label = { Text(stringResource(R.string.settings_timer_style_circle)) }
+                    )
+                    FilterChip(
+                        selected = timerStyle == 1,
+                        onClick = { onTimerStyleChange(1) },
+                        label = { Text(stringResource(R.string.settings_timer_style_hourglass)) }
+                    )
+                    FilterChip(
+                        selected = timerStyle == 2,
+                        onClick = { onTimerStyleChange(2) },
+                        label = { Text(stringResource(R.string.settings_timer_style_candle)) }
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                Spacer(modifier = Modifier.height(10.dp))
+            }
 
             Text(
                 text = stringResource(R.string.settings_color_theme),
@@ -1077,6 +1209,29 @@ private fun SettingsStyleTabContent(
                 selectedPalette = selectedPalette,
                 onPaletteSelected = onPaletteSelected
             )
+
+            if (!practiceMode.isGuided) {
+                Spacer(modifier = Modifier.height(10.dp))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Text(
+                    text = stringResource(R.string.settings_guided_section_title),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                OutlinedButton(
+                    onClick = onOpenGuidedOptions,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = stringResource(R.string.settings_guided_configure),
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                }
+            }
         }
     }
 }

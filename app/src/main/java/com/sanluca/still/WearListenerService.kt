@@ -7,10 +7,12 @@ import com.google.android.gms.wearable.DataEventBuffer
 import com.google.android.gms.wearable.DataMapItem
 import com.google.android.gms.wearable.Wearable
 import com.google.android.gms.wearable.WearableListenerService
+import com.sanluca.still.core.PracticeMode
 import com.sanluca.still.core.WEAR_KEY_AVG_BPM
 import com.sanluca.still.core.WEAR_KEY_DURATION_SEC
 import com.sanluca.still.core.WEAR_KEY_END_BPM
 import com.sanluca.still.core.WEAR_KEY_END_EPOCH_SEC
+import com.sanluca.still.core.WEAR_KEY_PRACTICE_TYPE
 import com.sanluca.still.core.WEAR_KEY_RAW
 import com.sanluca.still.core.WEAR_KEY_START_BPM
 import com.sanluca.still.core.WEAR_KEY_START_EPOCH_SEC
@@ -54,15 +56,27 @@ class WearListenerService : WearableListenerService() {
                     val startBpm = mapStartBpm ?: rawParts.getOrNull(3)?.toIntOrNull()?.takeIf { it in validBpmRange }
                     val endBpm = mapEndBpm ?: rawParts.getOrNull(4)?.toIntOrNull()?.takeIf { it in validBpmRange }
                     val avgBpm = mapAvgBpm ?: rawParts.getOrNull(5)?.toIntOrNull()?.takeIf { it in validBpmRange }
+                    val practiceMode = PracticeMode.fromId(
+                        dataMap.getString(WEAR_KEY_PRACTICE_TYPE) ?: rawParts.getOrNull(6)
+                    )
 
-                    if (durationSec > 0 && startEpochSec > 0 && endEpochSec >= startEpochSec) {
-                        processCompletedSession(durationSec, startEpochSec, endEpochSec, uri, startBpm, endBpm, avgBpm)
+                    if (isValidCompletedSessionPayload(durationSec, startEpochSec, endEpochSec)) {
+                        processCompletedSession(
+                            durationSec,
+                            startEpochSec,
+                            endEpochSec,
+                            uri,
+                            startBpm,
+                            endBpm,
+                            avgBpm,
+                            practiceMode
+                        )
                     } else if (rawParts.size >= 3) {
                         val d = rawParts[0].toIntOrNull() ?: 0
                         val s = rawParts[1].toLongOrNull() ?: 0L
                         val e = rawParts[2].toLongOrNull() ?: 0L
-                        if (d > 0 && s > 0 && e >= s) {
-                            processCompletedSession(d, s, e, uri, startBpm, endBpm, avgBpm)
+                        if (isValidCompletedSessionPayload(d, s, e)) {
+                            processCompletedSession(d, s, e, uri, startBpm, endBpm, avgBpm, practiceMode)
                         }
                     }
                 }
@@ -77,7 +91,8 @@ class WearListenerService : WearableListenerService() {
         dataItemUri: Uri? = null,
         startBpm: Int? = null,
         endBpm: Int? = null,
-        avgBpm: Int? = null
+        avgBpm: Int? = null,
+        practiceMode: PracticeMode = PracticeMode.MEDITATION
     ) {
         val startInstant = Instant.ofEpochSecond(startEpochSec)
         val endInstant = Instant.ofEpochSecond(endEpochSec)
@@ -102,11 +117,18 @@ class WearListenerService : WearableListenerService() {
                             endInstant,
                             startBpm = startBpm,
                             endBpm = endBpm,
-                            avgBpm = avgBpm
+                            avgBpm = avgBpm,
+                            practiceMode = practiceMode
                         )
 
                         // 2. Accodiamo sempre per Health Connect: si sincronizzerà appena Google Salute viene collegato
-                        savePendingWatchSession(applicationContext, durationSec, startInstant, endInstant)
+                        savePendingWatchSession(
+                            applicationContext,
+                            durationSec,
+                            startInstant,
+                            endInstant,
+                            practiceMode = practiceMode
+                        )
                     }
                 }
 

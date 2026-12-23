@@ -3,6 +3,7 @@ package com.sanluca.still
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -45,6 +46,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.sanluca.still.core.PracticeMode
 import com.sanluca.still.ui.theme.LocalStillColors
 
 @Composable
@@ -52,12 +54,14 @@ internal fun StillAtmosphericBackground(
     isTimerRunning: Boolean,
     isPreparing: Boolean,
     isOvertime: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    breathModulation: Float? = null
 ) {
     val stillColors = LocalStillColors.current
     val bgColor = MaterialTheme.colorScheme.background
     val overtimeColor = stillColors.overtime
-    val breathPhase = if (isTimerRunning) {
+
+    val idleOrLoopPhase = if (isTimerRunning && breathModulation == null) {
         val atmosphereTransition = rememberInfiniteTransition(label = "natural_atmosphere")
         val animatedPhase by atmosphereTransition.animateFloat(
             initialValue = 0f,
@@ -72,6 +76,13 @@ internal fun StillAtmosphericBackground(
     } else {
         0.5f
     }
+
+    val modulatedPhase by animateFloatAsState(
+        targetValue = (breathModulation ?: idleOrLoopPhase).coerceIn(0f, 1f),
+        animationSpec = tween(durationMillis = 160, easing = LinearEasing),
+        label = "modulated_atmosphere_phase"
+    )
+    val breathPhase = if (breathModulation != null) modulatedPhase else idleOrLoopPhase
 
     Canvas(modifier = modifier.fillMaxSize()) {
         drawRect(
@@ -116,7 +127,10 @@ internal fun StillTopBar(
     onOpenPresets: () -> Unit = {},
     activePresetName: String? = null,
     canSelectPreset: Boolean = true,
-    onOpenGuide: () -> Unit = {}
+    onOpenGuide: () -> Unit = {},
+    practiceMode: PracticeMode = PracticeMode.MEDITATION,
+    guidedFollowUpMeditationSec: Int = 0,
+    isChainedMeditation: Boolean = false
 ) {
     val stillColors = LocalStillColors.current
     val overtimeColor = stillColors.overtime
@@ -136,6 +150,11 @@ internal fun StillTopBar(
             text = when {
                 isPreparing -> stringResource(R.string.status_preparing)
                 isOvertime -> stringResource(R.string.status_overtime)
+                isChainedMeditation -> stringResource(R.string.status_chained_meditation)
+                practiceMode == PracticeMode.BREATHING -> stringResource(R.string.status_breathing)
+                practiceMode == PracticeMode.FIVE_RITES && guidedFollowUpMeditationSec > 0 ->
+                    stringResource(R.string.status_five_rites_meditation)
+                practiceMode == PracticeMode.FIVE_RITES -> stringResource(R.string.status_five_rites)
                 activePresetName != null -> activePresetName
                 selectedTimeInSeconds == -1 -> stringResource(R.string.status_no_limit)
                 else -> stringResource(R.string.status_timer)
@@ -144,6 +163,8 @@ internal fun StillTopBar(
             color = when {
                 isPreparing -> MaterialTheme.colorScheme.tertiary
                 isOvertime -> overtimeColor
+                isChainedMeditation -> MaterialTheme.colorScheme.primary
+                practiceMode.isGuided -> MaterialTheme.colorScheme.primary
                 activePresetName != null -> MaterialTheme.colorScheme.primary
                 else -> MaterialTheme.colorScheme.onSurfaceVariant
             },
@@ -159,7 +180,7 @@ internal fun StillTopBar(
         val guideContentDesc = stringResource(R.string.cd_guide_button)
         val infoContentDesc = stringResource(R.string.cd_info_button)
         val pillShape = RoundedCornerShape(24.dp)
-        // Capsula unificata per i 5 pulsanti (Preset, Impostazioni, Statistiche, Guida, Info)
+        // Capsula unificata originale per i 5 pulsanti (Preset, Impostazioni, Statistiche, Guida, Info)
         Row(
             modifier = Modifier
                 .clip(pillShape)

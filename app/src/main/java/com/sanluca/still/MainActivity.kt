@@ -101,6 +101,10 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        )
         super.onCreate(savedInstanceState)
         volumeControlStream = AudioManager.STREAM_MUSIC
         applyAdaptiveOrientationPolicy(resources.configuration)
@@ -124,10 +128,6 @@ class MainActivity : ComponentActivity() {
         }
         appUpdateManager = AppUpdateManagerFactory.create(this)
         appUpdateManager.registerListener(installStateUpdatedListener)
-        enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
-        )
         setContent {
             var selectedPalette by remember { mutableStateOf(getSavedColorPalette(this)) }
             var presetPaletteOverride by remember {
@@ -369,8 +369,8 @@ private fun MeditationTimerScreen(
         }
     }
 
-    LaunchedEffect(stateHolder.activePreset) {
-        onPresetPaletteOverrideChange(stateHolder.activePreset?.effectiveColorPalette())
+    LaunchedEffect(stateHolder.effectiveActivePreset) {
+        onPresetPaletteOverrideChange(stateHolder.effectiveActivePreset?.effectiveColorPalette())
     }
 
     LaunchedEffect(serviceState) {
@@ -506,7 +506,11 @@ private fun MeditationTimerScreen(
                 }
             },
             onResetTimer = stateHolder::resetTimerState,
-            onSaveAndFinish = stateHolder::saveAndFinishSession
+            onSaveAndFinish = stateHolder::saveAndFinishSession,
+            onUpdateBreathingConfig = stateHolder::updateBreathingConfig,
+            onUpdateFiveRitesConfig = stateHolder::updateFiveRitesConfig,
+            onOpenGuidedOptions = { stateHolder.showGuidedOptionsDialog = true },
+            onSkipGuidedStage = stateHolder::skipGuidedStage
         )
     }
 
@@ -542,7 +546,10 @@ private fun MeditationTimerScreen(
             onOpenReminderSettings = { stateHolder.showReminderDialog = true },
             onStartGongCountChange = stateHolder::updateStartGongCount,
             onIntervalGongCountChange = stateHolder::updateIntervalGongCount,
-            onEndGongCountChange = stateHolder::updateEndGongCount
+            onEndGongCountChange = stateHolder::updateEndGongCount,
+            onOpenGuidedOptions = { stateHolder.showGuidedOptionsDialog = true },
+            onSelectPracticeChoice = stateHolder::selectPracticeChoice,
+            onGuidedFollowUpMeditationSecChange = stateHolder::updateGuidedFollowUpMeditationSec
         )
     }
 
@@ -554,7 +561,18 @@ private fun MeditationTimerScreen(
         StillAtmosphericBackground(
             isTimerRunning = stateHolder.isTimerRunning,
             isPreparing = stateHolder.isPreparing,
-            isOvertime = stateHolder.isOvertime
+            isOvertime = stateHolder.isOvertime,
+            breathModulation = if (
+                stateHolder.practiceMode == com.sanluca.still.core.PracticeMode.BREATHING &&
+                !stateHolder.isChainedMeditation &&
+                stateHolder.isTimerRunning &&
+                !stateHolder.isPreparing &&
+                !stateHolder.isOvertime
+            ) {
+                stateHolder.breathingSnapshot?.smoothExpansion
+            } else {
+                null
+            }
         )
         Column(
             modifier = modifier
@@ -575,12 +593,21 @@ private fun MeditationTimerScreen(
                 onOpenPrivacy = { stateHolder.showPrivacyDialog = true },
                 onOpenGuide = { stateHolder.showGuideDialog = true },
                 onOpenPresets = { stateHolder.showPresetPickerDialog = true },
-                activePresetName = stateHolder.activePreset?.name,
-                canSelectPreset = stateHolder.isInitialState
+                activePresetName = if (stateHolder.practiceMode == com.sanluca.still.core.PracticeMode.MEDITATION) {
+                    stateHolder.activePreset?.name
+                } else {
+                    null
+                },
+                canSelectPreset = stateHolder.isInitialState &&
+                    stateHolder.practiceMode == com.sanluca.still.core.PracticeMode.MEDITATION,
+                practiceMode = stateHolder.practiceMode,
+                guidedFollowUpMeditationSec = stateHolder.guidedFollowUpMeditationSec,
+                isChainedMeditation = stateHolder.isChainedMeditation
             )
 
             val isCoveredByOverlay = showOpeningQuote ||
                 stateHolder.showSettingsDialog ||
+                stateHolder.showGuidedOptionsDialog ||
                 stateHolder.showReminderDialog ||
                 stateHolder.showPresetPickerDialog ||
                 stateHolder.showPresetManagerDialog ||
@@ -598,15 +625,21 @@ private fun MeditationTimerScreen(
                     isOvertime = stateHolder.isOvertime,
                     isInitialState = stateHolder.isInitialState,
                     timerStyle = stateHolder.effectiveTimerStyle,
-                    selectedTimeInSeconds = stateHolder.selectedTimeInSeconds,
-                    activeSessionPlannedSeconds = stateHolder.activeSessionPlannedSeconds,
+                    selectedTimeInSeconds = stateHolder.centerStageSelectedTimeSeconds,
+                    activeSessionPlannedSeconds = stateHolder.centerStagePlannedSeconds,
                     timeLeftInSeconds = stateHolder.timeLeftInSeconds,
                     prepTimeLeftSeconds = stateHolder.prepTimeLeftSeconds,
                     overtimeSeconds = stateHolder.overtimeSeconds,
                     progress = stateHolder.progress,
                     hideTimerNumbers = stateHolder.hideTimerNumbers,
                     isCompactHeight = isCompactHeight,
-                    isRenderingPaused = isCoveredByOverlay
+                    isRenderingPaused = isCoveredByOverlay,
+                    practiceMode = stateHolder.practiceMode,
+                    breathingConfig = stateHolder.breathingConfig,
+                    fiveRitesConfig = stateHolder.fiveRitesConfig,
+                    breathingSnapshot = stateHolder.breathingSnapshot,
+                    fiveRitesSnapshot = stateHolder.fiveRitesSnapshot,
+                    isChainedMeditation = stateHolder.isChainedMeditation
                 ),
                 actions = centerStageActions,
                 modifier = Modifier
@@ -625,7 +658,14 @@ private fun MeditationTimerScreen(
                     lastTimedSeconds = stateHolder.lastTimedSeconds,
                     timeLeftInSeconds = stateHolder.timeLeftInSeconds,
                     overtimeSeconds = stateHolder.overtimeSeconds,
-                    isCompactHeight = isCompactHeight
+                    isCompactHeight = isCompactHeight,
+                    practiceMode = stateHolder.practiceMode,
+                    breathingConfig = stateHolder.breathingConfig,
+                    fiveRitesConfig = stateHolder.fiveRitesConfig,
+                    lastTimedBreathingSeconds = stateHolder.lastTimedBreathingSeconds,
+                    guidedFollowUpMeditationSec = stateHolder.guidedFollowUpMeditationSec,
+                    isChainedMeditation = stateHolder.isChainedMeditation,
+                    fiveRitesSnapshot = stateHolder.fiveRitesSnapshot
                 ),
                 actions = bottomControlsActions
             )
@@ -655,9 +695,29 @@ private fun MeditationTimerScreen(
                     reminderSummary = formatReminderSummary(context, stateHolder.reminderSettings),
                     startGongCount = stateHolder.startGongCount,
                     intervalGongCount = stateHolder.intervalGongCount,
-                    endGongCount = stateHolder.endGongCount
+                    endGongCount = stateHolder.endGongCount,
+                    practiceMode = stateHolder.practiceMode,
+                    guidedFollowUpMeditationSec = stateHolder.guidedFollowUpMeditationSec,
+                    canChangePracticeMode = stateHolder.isInitialState
                 ),
                 actions = settingsActions
+            )
+        }
+
+        // --- DIALOG OPZIONI PRATICHE GUIDATE (RESPIRAZIONE & 5 RITI) ---
+        if (stateHolder.showGuidedOptionsDialog) {
+            GuidedPracticeOptionsDialog(
+                activeMode = stateHolder.practiceMode,
+                breathingConfig = stateHolder.breathingConfig,
+                fiveRitesConfig = stateHolder.fiveRitesConfig,
+                ttsEnabled = stateHolder.guidedTtsEnabled,
+                followUpMeditationSec = stateHolder.guidedFollowUpMeditationSec,
+                canEditStructuralOptions = stateHolder.isInitialState,
+                onBreathingConfigChange = stateHolder::updateBreathingConfig,
+                onFiveRitesConfigChange = stateHolder::updateFiveRitesConfig,
+                onTtsEnabledChange = stateHolder::updateGuidedTtsEnabled,
+                onFollowUpMeditationSecChange = stateHolder::updateGuidedFollowUpMeditationSec,
+                onDismiss = { stateHolder.showGuidedOptionsDialog = false }
             )
         }
 

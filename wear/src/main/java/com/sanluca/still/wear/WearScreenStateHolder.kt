@@ -12,25 +12,66 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.wear.tiles.TileService
+import com.sanluca.still.core.BREATHING_UNLIMITED_DURATION_SEC
+import com.sanluca.still.core.BreathingPattern
+import com.sanluca.still.core.BreathingSnapshot
+import com.sanluca.still.core.FiveRitesConfig
+import com.sanluca.still.core.FiveRitesSnapshot
+import com.sanluca.still.core.PracticeMode
+import com.sanluca.still.core.RiteOneMode
+import com.sanluca.still.core.TibetanRite
 import com.sanluca.still.core.cancelGongVibration
 import java.text.SimpleDateFormat
 import java.time.Instant
 import java.util.Date
 import java.util.Locale
 
+internal fun computeWearSessionDurationSeconds(
+    practiceMode: PracticeMode,
+    isChainedMeditation: Boolean,
+    chainedMeditationPlannedSeconds: Int,
+    selectedTimeInSeconds: Int,
+    timeLeftInSeconds: Int,
+    isOvertime: Boolean,
+    overtimeSeconds: Int,
+    guidedActualElapsedMs: Long,
+    includeExtra: Boolean
+): Int {
+    val extraSec = if (includeExtra && isOvertime) overtimeSeconds.coerceAtLeast(0) else 0
+    return when {
+        practiceMode == PracticeMode.MEDITATION -> {
+            val plannedSec = if (selectedTimeInSeconds > 0) {
+                if (isOvertime) selectedTimeInSeconds else (selectedTimeInSeconds - timeLeftInSeconds).coerceAtLeast(0)
+            } else {
+                timeLeftInSeconds.coerceAtLeast(0)
+            }
+            plannedSec + extraSec
+        }
+        practiceMode == PracticeMode.FIVE_RITES && isChainedMeditation -> {
+            val ritesRealSec = (guidedActualElapsedMs / 1000L).toInt().coerceAtLeast(0)
+            val meditationSec = if (chainedMeditationPlannedSeconds > 0) {
+                if (isOvertime) chainedMeditationPlannedSeconds else (chainedMeditationPlannedSeconds - timeLeftInSeconds).coerceAtLeast(0)
+            } else {
+                timeLeftInSeconds.coerceAtLeast(0)
+            }
+            ritesRealSec + meditationSec + extraSec
+        }
+        else -> {
+            val guidedRealSec = (guidedActualElapsedMs / 1000L).toInt().coerceAtLeast(0)
+            guidedRealSec + extraSec
+        }
+    }
+}
+
 private class PendingAmbientTick {
     var hasPending: Boolean = false
-    var isPreparing: Boolean = false
-    var prepLeft: Int = 0
-    var timeLeft: Int = 0
-    var isOvertime: Boolean = false
-    var overtimeSeconds: Int = 0
-    var initialTime: Int = 300
+    var snapshot: WearTimerSnapshot = WearTimerSnapshot()
 }
 
 @Stable
@@ -46,8 +87,21 @@ internal class WearScreenStateHolder(
     private var clockFormatter: SimpleDateFormat = createClockFormatter(lastClockIs24Hour, lastClockLocale)
     private val pendingAmbientTick = PendingAmbientTick()
 
+    var practiceMode by mutableStateOf(
+        if (initialRunning || initialPaused) initialSnapshot.practiceMode else getSavedPracticeMode(context)
+    )
+    var fiveRitesFollowUpMeditation by mutableStateOf(isFiveRitesFollowUpMeditationEnabled(context))
+    var breathingConfig by mutableStateOf(getSavedBreathingConfig(context))
+    var fiveRitesConfig by mutableStateOf(getSavedFiveRitesConfig(context))
+    var guidedKeepScreenOn by mutableStateOf(isGuidedKeepScreenOnEnabled(context))
+    var previewRiteIndex by mutableIntStateOf(0)
+
     var selectedTimeInSeconds by mutableIntStateOf(
-        if (initialRunning || initialPaused) initialSnapshot.initialTime else getSavedSelectedTime(context)
+        if ((initialRunning || initialPaused) && initialSnapshot.practiceMode == PracticeMode.MEDITATION) {
+            initialSnapshot.initialTime
+        } else {
+            getSavedSelectedTime(context)
+        }
     )
     var prepTimeSeconds by mutableIntStateOf(getSavedPrepTime(context))
     var gongFreqHz by mutableDoubleStateOf(getSavedGongFrequency(context))
@@ -64,14 +118,34 @@ internal class WearScreenStateHolder(
     var timeLeftInSeconds by mutableIntStateOf(
         if (initialRunning || initialPaused) {
             initialSnapshot.timeLeft
-        } else if (selectedTimeInSeconds == -1) {
-            0
         } else {
-            selectedTimeInSeconds
+            idleDisplayTimeSeconds()
         }
     )
     var isOvertime by mutableStateOf(if (initialRunning || initialPaused) initialSnapshot.isOvertime else false)
     var overtimeSeconds by mutableIntStateOf(if (initialRunning || initialPaused) initialSnapshot.overtimeSeconds else 0)
+
+    var isChainedMeditation by mutableStateOf(
+        if (initialRunning || initialPaused) initialSnapshot.isChainedMeditation else false
+    )
+    var chainedMeditationPlannedSeconds by mutableIntStateOf(
+        if (initialRunning || initialPaused) initialSnapshot.chainedMeditationPlannedSeconds else 0
+    )
+    var breathingSnapshot by mutableStateOf(
+        if (initialRunning || initialPaused) initialSnapshot.breathingSnapshot else null
+    )
+    var fiveRitesSnapshot by mutableStateOf(
+        if (initialRunning || initialPaused) initialSnapshot.fiveRitesSnapshot else null
+    )
+    var guidedElapsedMs by mutableLongStateOf(
+        if (initialRunning || initialPaused) initialSnapshot.guidedElapsedMs else 0L
+    )
+    var guidedActualElapsedMs by mutableLongStateOf(
+        if (initialRunning || initialPaused) initialSnapshot.guidedActualElapsedMs else 0L
+    )
+    var isGuidedCompleted by mutableStateOf(
+        if (initialRunning || initialPaused) initialSnapshot.isGuidedCompleted else false
+    )
 
     var isTimerRunning by mutableStateOf(initialRunning)
     var hasObservedRunningService by mutableStateOf(initialRunning)
@@ -84,21 +158,72 @@ internal class WearScreenStateHolder(
         }
     )
 
+    val practiceChoice: WearPracticeChoice
+        get() = WearPracticeChoice.from(practiceMode, fiveRitesFollowUpMeditation)
+
+    val activePreviewRite: TibetanRite
+        get() {
+            val activeRites = fiveRitesConfig.normalized().activeRites()
+            return activeRites.getOrElse(previewRiteIndex.mod(activeRites.size.coerceAtLeast(1))) {
+                activeRites.firstOrNull() ?: TibetanRite.RITE_1
+            }
+        }
+
+    val effectiveSelectedTimeForDisplay: Int
+        get() = when {
+            isChainedMeditation -> chainedMeditationPlannedSeconds
+            practiceMode == PracticeMode.BREATHING -> breathingConfig.totalDurationSec
+            practiceMode == PracticeMode.FIVE_RITES ->
+                ((fiveRitesConfig.totalDurationMs() + 999L) / 1000L).toInt().coerceAtLeast(1)
+            else -> selectedTimeInSeconds
+        }
+
     val progress: Float
-        get() = if (selectedTimeInSeconds > 0) {
-            timeLeftInSeconds.toFloat() / selectedTimeInSeconds.toFloat()
-        } else {
-            1f
+        get() = when {
+            isChainedMeditation -> if (chainedMeditationPlannedSeconds > 0) {
+                (timeLeftInSeconds.toFloat() / chainedMeditationPlannedSeconds.toFloat()).coerceIn(0f, 1f)
+            } else {
+                1f
+            }
+            practiceMode == PracticeMode.BREATHING -> breathingSnapshot?.let { snap ->
+                if (snap.isUnlimited) 1f else (1f - snap.sessionProgress).coerceIn(0f, 1f)
+            } ?: 1f
+            practiceMode == PracticeMode.FIVE_RITES -> fiveRitesSnapshot?.let { snap ->
+                (1f - snap.sessionProgress).coerceIn(0f, 1f)
+            } ?: 1f
+            else -> if (selectedTimeInSeconds > 0) {
+                (timeLeftInSeconds.toFloat() / selectedTimeInSeconds.toFloat()).coerceIn(0f, 1f)
+            } else {
+                1f
+            }
         }
 
     val isInitialState: Boolean
         get() = !isTimerRunning &&
             !isOvertime &&
             sessionStartTime == null &&
-            (timeLeftInSeconds == selectedTimeInSeconds || (selectedTimeInSeconds == -1 && timeLeftInSeconds == 0))
+            !isChainedMeditation &&
+            !isGuidedCompleted &&
+            guidedActualElapsedMs == 0L &&
+            (practiceMode != PracticeMode.MEDITATION ||
+                timeLeftInSeconds == selectedTimeInSeconds ||
+                (selectedTimeInSeconds == -1 && timeLeftInSeconds == 0))
 
     val showSettingsPage: Boolean
-        get() = !isTimerRunning && !isOvertime
+        get() = !isTimerRunning && !isOvertime && sessionStartTime == null
+
+    private fun idleDisplayTimeSeconds(): Int = when (practiceMode) {
+        PracticeMode.MEDITATION -> if (selectedTimeInSeconds == -1) 0 else selectedTimeInSeconds
+        PracticeMode.BREATHING -> if (breathingConfig.isUnlimited) 0 else breathingConfig.totalDurationSec
+        PracticeMode.FIVE_RITES -> ((fiveRitesConfig.totalDurationMs() + 999L) / 1000L).toInt().coerceAtLeast(1)
+    }
+
+    private fun requestTileRefresh() {
+        try {
+            TileService.getUpdater(context.applicationContext).requestUpdate(StillTileService::class.java)
+        } catch (_: Exception) {
+        }
+    }
 
     private fun createClockFormatter(is24Hour: Boolean, locale: Locale): SimpleDateFormat =
         SimpleDateFormat(if (is24Hour) "HH:mm" else "h:mm", locale)
@@ -120,25 +245,15 @@ internal class WearScreenStateHolder(
             if (!isTimerRunning) {
                 isTimerRunning = true
             }
-            if (isAmbient && !(snapshot.isOvertime && !isOvertime)) {
-                // In Ambient Mode evita ricomposizioni Compose ogni 500 ms: applica su onUpdateAmbient / onExitAmbient
-                pendingAmbientTick.isPreparing = snapshot.isPreparing
-                pendingAmbientTick.prepLeft = snapshot.prepLeft
-                pendingAmbientTick.timeLeft = snapshot.timeLeft
-                pendingAmbientTick.isOvertime = snapshot.isOvertime
-                pendingAmbientTick.overtimeSeconds = snapshot.overtimeSeconds
-                pendingAmbientTick.initialTime = snapshot.initialTime
+            val urgentTransition = (snapshot.isOvertime && !isOvertime) ||
+                (snapshot.isChainedMeditation && !isChainedMeditation)
+            if (isAmbient && !urgentTransition) {
+                // In Ambient Mode evita ricomposizioni Compose ad alta frequenza
+                pendingAmbientTick.snapshot = snapshot
                 pendingAmbientTick.hasPending = true
             } else {
                 pendingAmbientTick.hasPending = false
-                applyTickState(
-                    tickIsPreparing = snapshot.isPreparing,
-                    tickPrepLeft = snapshot.prepLeft,
-                    tickTimeLeft = snapshot.timeLeft,
-                    tickIsOvertime = snapshot.isOvertime,
-                    tickOvertimeSec = snapshot.overtimeSeconds,
-                    tickInitialTime = snapshot.initialTime
-                )
+                applySnapshot(snapshot)
             }
         } else if (hasObservedRunningService && !StillTimerService.isServiceRunning && isTimerRunning) {
             hasObservedRunningService = false
@@ -152,14 +267,7 @@ internal class WearScreenStateHolder(
         refreshClock()
         if (pendingAmbientTick.hasPending && isTimerRunning) {
             pendingAmbientTick.hasPending = false
-            applyTickState(
-                tickIsPreparing = pendingAmbientTick.isPreparing,
-                tickPrepLeft = pendingAmbientTick.prepLeft,
-                tickTimeLeft = pendingAmbientTick.timeLeft,
-                tickIsOvertime = pendingAmbientTick.isOvertime,
-                tickOvertimeSec = pendingAmbientTick.overtimeSeconds,
-                tickInitialTime = pendingAmbientTick.initialTime
-            )
+            applySnapshot(pendingAmbientTick.snapshot)
         }
     }
 
@@ -168,14 +276,16 @@ internal class WearScreenStateHolder(
             val snap = StillTimerService.timerState.value
             isTimerRunning = true
             if (snap.isRunning) {
-                applyTickState(
-                    tickIsPreparing = snap.isPreparing,
-                    tickPrepLeft = snap.prepLeft,
-                    tickTimeLeft = snap.timeLeft,
-                    tickIsOvertime = snap.isOvertime,
-                    tickOvertimeSec = snap.overtimeSeconds,
-                    tickInitialTime = snap.initialTime
-                )
+                applySnapshot(snap)
+            }
+        } else if (isInitialState) {
+            // Sincronizza eventuali cambi di pratica effettuati direttamente dal Wear OS Tile
+            val savedChoice = getSavedWearPracticeChoice(context)
+            if (savedChoice != practiceChoice) {
+                practiceMode = savedChoice.practiceMode
+                fiveRitesFollowUpMeditation = savedChoice.withFollowUpMeditation
+                previewRiteIndex = 0
+                timeLeftInSeconds = idleDisplayTimeSeconds()
             }
         }
         try {
@@ -188,9 +298,15 @@ internal class WearScreenStateHolder(
         if (isTimerRunning) {
             if (!serviceCommandActive && !StillTimerService.isServiceRunning) {
                 serviceCommandActive = true
+                val followUpSec = if (practiceMode == PracticeMode.FIVE_RITES && fiveRitesFollowUpMeditation) {
+                    selectedTimeInSeconds
+                } else {
+                    0
+                }
                 if (sessionStartTime == null) {
                     val serviceIntent = Intent(context, StillTimerService::class.java).apply {
                         action = StillTimerService.ACTION_START
+                        putExtra(StillTimerService.EXTRA_PRACTICE_MODE, practiceMode.id)
                         putExtra(StillTimerService.EXTRA_FREQ, gongFreqHz)
                         putExtra(StillTimerService.EXTRA_TIME, selectedTimeInSeconds)
                         putExtra(StillTimerService.EXTRA_INITIAL_TIME, selectedTimeInSeconds)
@@ -201,21 +317,31 @@ internal class WearScreenStateHolder(
                         putExtra(StillTimerService.EXTRA_START_COUNT, startGongCount)
                         putExtra(StillTimerService.EXTRA_INTERVAL_COUNT, intervalGongCount)
                         putExtra(StillTimerService.EXTRA_END_COUNT, endGongCount)
+                        putExtra(StillTimerService.EXTRA_BREATHING_PATTERN, breathingConfig.pattern.id)
+                        putExtra(StillTimerService.EXTRA_BREATHING_DURATION_SEC, breathingConfig.totalDurationSec)
+                        putExtra(StillTimerService.EXTRA_FIVE_RITES_REPS, fiveRitesConfig.targetReps)
+                        putExtra(StillTimerService.EXTRA_FIVE_RITES_RITE1_MODE, fiveRitesConfig.riteOneMode.id)
+                        putExtra(StillTimerService.EXTRA_FIVE_RITES_RITE1_DURATION_SEC, fiveRitesConfig.riteOneDurationSec)
+                        putExtra(StillTimerService.EXTRA_FIVE_RITES_CADENCE_SEC, fiveRitesConfig.repCadenceSec)
+                        putExtra(StillTimerService.EXTRA_FIVE_RITES_REST_SEC, fiveRitesConfig.restBetweenRitesSec)
+                        putExtra(StillTimerService.EXTRA_FOLLOW_UP_MEDITATION_SEC, followUpSec)
                     }
                     context.startForegroundService(serviceIntent)
                 } else {
                     // Resume
+                    val plannedForElapsed = if (isChainedMeditation) chainedMeditationPlannedSeconds else selectedTimeInSeconds
                     val elapsedBeforePause = when {
-                        selectedTimeInSeconds == -1 -> timeLeftInSeconds.coerceAtLeast(0)
-                        isOvertime -> selectedTimeInSeconds.coerceAtLeast(0) + overtimeSeconds.coerceAtLeast(0)
-                        else -> (selectedTimeInSeconds - timeLeftInSeconds).coerceAtLeast(0)
+                        plannedForElapsed == -1 -> timeLeftInSeconds.coerceAtLeast(0)
+                        isOvertime -> plannedForElapsed.coerceAtLeast(0) + overtimeSeconds.coerceAtLeast(0)
+                        else -> (plannedForElapsed - timeLeftInSeconds).coerceAtLeast(0)
                     }
                     val serviceIntent = Intent(context, StillTimerService::class.java).apply {
                         action = StillTimerService.ACTION_START
+                        putExtra(StillTimerService.EXTRA_PRACTICE_MODE, practiceMode.id)
                         putExtra(StillTimerService.EXTRA_FREQ, gongFreqHz)
                         putExtra(StillTimerService.EXTRA_TIME, timeLeftInSeconds)
                         putExtra(StillTimerService.EXTRA_INITIAL_TIME, selectedTimeInSeconds)
-                        putExtra(StillTimerService.EXTRA_PREP, -1) // -1 tells the service it's a resume so no start gong
+                        putExtra(StillTimerService.EXTRA_PREP, -1)
                         putExtra(StillTimerService.EXTRA_ALERT_MODE, alertMode)
                         putExtra(StillTimerService.EXTRA_VOLUME, gongVolumePercent)
                         putExtra(StillTimerService.EXTRA_IS_OVERTIME, isOvertime)
@@ -225,6 +351,18 @@ internal class WearScreenStateHolder(
                         putExtra(StillTimerService.EXTRA_INTERVAL_COUNT, intervalGongCount)
                         putExtra(StillTimerService.EXTRA_END_COUNT, endGongCount)
                         putExtra(StillTimerService.EXTRA_ELAPSED_OFFSET, elapsedBeforePause)
+                        putExtra(StillTimerService.EXTRA_BREATHING_PATTERN, breathingConfig.pattern.id)
+                        putExtra(StillTimerService.EXTRA_BREATHING_DURATION_SEC, breathingConfig.totalDurationSec)
+                        putExtra(StillTimerService.EXTRA_FIVE_RITES_REPS, fiveRitesConfig.targetReps)
+                        putExtra(StillTimerService.EXTRA_FIVE_RITES_RITE1_MODE, fiveRitesConfig.riteOneMode.id)
+                        putExtra(StillTimerService.EXTRA_FIVE_RITES_RITE1_DURATION_SEC, fiveRitesConfig.riteOneDurationSec)
+                        putExtra(StillTimerService.EXTRA_FIVE_RITES_CADENCE_SEC, fiveRitesConfig.repCadenceSec)
+                        putExtra(StillTimerService.EXTRA_FIVE_RITES_REST_SEC, fiveRitesConfig.restBetweenRitesSec)
+                        putExtra(StillTimerService.EXTRA_FOLLOW_UP_MEDITATION_SEC, followUpSec)
+                        putExtra(StillTimerService.EXTRA_GUIDED_ELAPSED_MS, guidedElapsedMs)
+                        putExtra(StillTimerService.EXTRA_GUIDED_ACTUAL_ELAPSED_MS, guidedActualElapsedMs)
+                        putExtra(StillTimerService.EXTRA_IS_CHAINED_MEDITATION, isChainedMeditation)
+                        putExtra(StillTimerService.EXTRA_CHAINED_PLANNED_SEC, chainedMeditationPlannedSeconds)
                     }
                     context.startForegroundService(serviceIntent)
                 }
@@ -246,19 +384,86 @@ internal class WearScreenStateHolder(
         }
     }
 
+    fun selectPracticeChoice(choice: WearPracticeChoice) {
+        if (!isInitialState) return
+        practiceMode = choice.practiceMode
+        fiveRitesFollowUpMeditation = choice.withFollowUpMeditation
+        previewRiteIndex = 0
+        saveWearPracticeChoice(context, choice)
+        timeLeftInSeconds = idleDisplayTimeSeconds()
+        requestTileRefresh()
+    }
+
+    fun cycleIdlePreviewRite() {
+        val count = fiveRitesConfig.normalized().activeRites().size.coerceAtLeast(1)
+        previewRiteIndex = (previewRiteIndex + 1) % count
+    }
+
+    fun skipCurrentGuidedStage() {
+        if (!isTimerRunning || practiceMode != PracticeMode.FIVE_RITES || isPreparing || isChainedMeditation) return
+        val skipIntent = Intent(context, StillTimerService::class.java).apply {
+            action = StillTimerService.ACTION_SKIP_GUIDED_STAGE
+        }
+        context.startService(skipIntent)
+    }
+
     fun updateTimeSelection(newTime: Int) {
         selectedTimeInSeconds = newTime
-        timeLeftInSeconds = if (newTime == -1) 0 else newTime
         saveSelectedTime(context, newTime)
-        try {
-            TileService.getUpdater(context.applicationContext).requestUpdate(StillTileService::class.java)
-        } catch (_: Exception) {
+        if (practiceMode == PracticeMode.MEDITATION && isInitialState) {
+            timeLeftInSeconds = if (newTime == -1) 0 else newTime
         }
+        requestTileRefresh()
+    }
+
+    fun updateBreathingPattern(pattern: BreathingPattern) {
+        val updated = breathingConfig.copy(pattern = pattern).normalized()
+        breathingConfig = updated
+        saveBreathingConfig(context, updated)
+        requestTileRefresh()
+    }
+
+    fun updateBreathingDurationSec(durationSec: Int) {
+        val updated = breathingConfig.copy(totalDurationSec = durationSec).normalized()
+        breathingConfig = updated
+        saveBreathingConfig(context, updated)
+        if (practiceMode == PracticeMode.BREATHING && isInitialState) {
+            timeLeftInSeconds = if (updated.isUnlimited) 0 else updated.totalDurationSec
+        }
+        requestTileRefresh()
+    }
+
+    fun stepBreathingDuration(deltaSec: Int) {
+        val current = breathingConfig.totalDurationSec
+        val next = when {
+            deltaSec < 0 && current == BREATHING_UNLIMITED_DURATION_SEC -> BREATHING_UNLIMITED_DURATION_SEC
+            deltaSec < 0 && current <= 60 -> BREATHING_UNLIMITED_DURATION_SEC
+            deltaSec < 0 -> (current + deltaSec).coerceAtLeast(60)
+            deltaSec > 0 && current == BREATHING_UNLIMITED_DURATION_SEC -> 60
+            else -> (current + deltaSec).coerceAtMost(3600)
+        }
+        updateBreathingDurationSec(next)
+    }
+
+    fun updateFiveRitesConfig(updated: FiveRitesConfig) {
+        val norm = updated.normalized()
+        fiveRitesConfig = norm
+        saveFiveRitesConfig(context, norm)
+        if (practiceMode == PracticeMode.FIVE_RITES && isInitialState) {
+            timeLeftInSeconds = ((norm.totalDurationMs() + 999L) / 1000L).toInt().coerceAtLeast(1)
+        }
+        requestTileRefresh()
+    }
+
+    fun updateGuidedKeepScreenOn(enabled: Boolean) {
+        guidedKeepScreenOn = enabled
+        setGuidedKeepScreenOnEnabled(context, enabled)
     }
 
     fun updateAlertMode(modeValue: Int) {
         alertMode = modeValue
         saveAlertMode(context, modeValue)
+        requestTileRefresh()
     }
 
     fun updateGongFreq(freq: Double) {
@@ -274,12 +479,14 @@ internal class WearScreenStateHolder(
     fun updatePrepTime(newPrep: Int) {
         prepTimeSeconds = newPrep
         savePrepTime(context, newPrep)
+        requestTileRefresh()
     }
 
     fun updateIntervalMins(newMins: Int) {
         val clamped = newMins.coerceIn(0, 999)
         intervalMins = clamped
         saveIntervalMins(context, clamped)
+        requestTileRefresh()
     }
 
     fun updateStartGongCount(newCount: Int) {
@@ -336,23 +543,35 @@ internal class WearScreenStateHolder(
         }
         hasObservedRunningService = false
         StillTimerService.clearHeartRateSamples()
-        StillTimerService.clearPausedSnapshot(selectedTimeInSeconds)
+        StillTimerService.clearPausedSnapshot(selectedTimeInSeconds, practiceMode)
         pendingAmbientTick.hasPending = false
 
         isTimerRunning = false
         isOvertime = false
         overtimeSeconds = 0
-        timeLeftInSeconds = if (selectedTimeInSeconds == -1) 0 else selectedTimeInSeconds
+        isChainedMeditation = false
+        chainedMeditationPlannedSeconds = 0
+        breathingSnapshot = null
+        fiveRitesSnapshot = null
+        guidedElapsedMs = 0L
+        guidedActualElapsedMs = 0L
+        isGuidedCompleted = false
+        timeLeftInSeconds = idleDisplayTimeSeconds()
         sessionStartTime = null
     }
 
     fun saveAndFinishSession(includeExtra: Boolean) {
-        val plannedSec = if (selectedTimeInSeconds > 0) {
-            if (isOvertime) selectedTimeInSeconds else (selectedTimeInSeconds - timeLeftInSeconds)
-        } else {
-            timeLeftInSeconds
-        }
-        val totalSec = if (includeExtra && isOvertime) (plannedSec + overtimeSeconds) else plannedSec
+        val totalSec = computeWearSessionDurationSeconds(
+            practiceMode = practiceMode,
+            isChainedMeditation = isChainedMeditation,
+            chainedMeditationPlannedSeconds = chainedMeditationPlannedSeconds,
+            selectedTimeInSeconds = selectedTimeInSeconds,
+            timeLeftInSeconds = timeLeftInSeconds,
+            isOvertime = isOvertime,
+            overtimeSeconds = overtimeSeconds,
+            guidedActualElapsedMs = guidedActualElapsedMs,
+            includeExtra = includeExtra
+        )
         val end = Instant.now()
         val start = end.minusSeconds(totalSec.toLong())
 
@@ -365,7 +584,8 @@ internal class WearScreenStateHolder(
                 endInstant = end,
                 startBpm = hrSummary.startBpm,
                 endBpm = hrSummary.endBpm,
-                avgBpm = hrSummary.avgBpm
+                avgBpm = hrSummary.avgBpm,
+                practiceMode = practiceMode
             )
             Toast.makeText(
                 context,
@@ -377,23 +597,26 @@ internal class WearScreenStateHolder(
         resetTimerState()
     }
 
-    private fun applyTickState(
-        tickIsPreparing: Boolean,
-        tickPrepLeft: Int,
-        tickTimeLeft: Int,
-        tickIsOvertime: Boolean,
-        tickOvertimeSec: Int,
-        tickInitialTime: Int
-    ) {
-        isPreparing = tickIsPreparing
-        prepTimeLeftSeconds = tickPrepLeft
-        timeLeftInSeconds = tickTimeLeft
-        isOvertime = tickIsOvertime
-        overtimeSeconds = tickOvertimeSec
-        selectedTimeInSeconds = tickInitialTime
+    private fun applySnapshot(snapshot: WearTimerSnapshot) {
+        practiceMode = snapshot.practiceMode
+        isPreparing = snapshot.isPreparing
+        prepTimeLeftSeconds = snapshot.prepLeft
+        timeLeftInSeconds = snapshot.timeLeft
+        isOvertime = snapshot.isOvertime
+        overtimeSeconds = snapshot.overtimeSeconds
+        isChainedMeditation = snapshot.isChainedMeditation
+        chainedMeditationPlannedSeconds = snapshot.chainedMeditationPlannedSeconds
+        breathingSnapshot = snapshot.breathingSnapshot
+        fiveRitesSnapshot = snapshot.fiveRitesSnapshot
+        guidedElapsedMs = snapshot.guidedElapsedMs
+        guidedActualElapsedMs = snapshot.guidedActualElapsedMs
+        isGuidedCompleted = snapshot.isGuidedCompleted
+        if (snapshot.practiceMode == PracticeMode.MEDITATION) {
+            selectedTimeInSeconds = snapshot.initialTime
+        }
 
-        if (sessionStartTime == null && !tickIsPreparing && isTimerRunning) {
-            sessionStartTime = Instant.now()
+        if (sessionStartTime == null && !snapshot.isPreparing && isTimerRunning) {
+            sessionStartTime = snapshot.sessionStartEpochMilli?.let(Instant::ofEpochMilli) ?: Instant.now()
         }
     }
 }

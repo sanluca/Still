@@ -1,6 +1,7 @@
 package com.sanluca.still
 
 import android.content.Context
+import com.sanluca.still.core.PracticeMode
 import java.text.SimpleDateFormat
 import java.time.Instant
 import java.time.LocalDate
@@ -23,22 +24,112 @@ internal data class SessionLogEntry(
     val rawString: String,
     val startBpm: Int? = null,
     val endBpm: Int? = null,
-    val avgBpm: Int? = null
+    val avgBpm: Int? = null,
+    val practiceMode: PracticeMode = PracticeMode.MEDITATION
 )
 
 internal data class PendingSessionEntry(
     val durationSec: Int,
     val startEpochSec: Long,
     val endEpochSec: Long,
-    val rawString: String
+    val rawString: String,
+    val practiceMode: PracticeMode = PracticeMode.MEDITATION
 )
 
-internal fun savePendingWatchSession(context: Context, durationSec: Int, startInstant: Instant, endInstant: Instant) {
+internal fun formatPendingWatchSessionRaw(
+    durationSec: Int,
+    startEpochSec: Long,
+    endEpochSec: Long,
+    practiceMode: PracticeMode = PracticeMode.MEDITATION
+): String = if (practiceMode == PracticeMode.MEDITATION) {
+    "$durationSec|$startEpochSec|$endEpochSec"
+} else {
+    "$durationSec|$startEpochSec|$endEpochSec|${practiceMode.id}"
+}
+
+internal fun parsePendingWatchSessionRaw(raw: String): PendingSessionEntry? {
+    val parts = raw.split("|")
+    if (parts.size < 3) return null
+    val dur = parts[0].toIntOrNull() ?: 0
+    val start = parts[1].toLongOrNull() ?: 0L
+    val end = parts[2].toLongOrNull() ?: 0L
+    val mode = PracticeMode.fromId(parts.getOrNull(3))
+    return PendingSessionEntry(dur, start, end, raw, mode)
+}
+
+internal fun formatSessionHistoryRaw(
+    timestamp: Long,
+    minutes: Int,
+    startSec: Long,
+    endSec: Long,
+    startBpm: Int? = null,
+    endBpm: Int? = null,
+    avgBpm: Int? = null,
+    practiceMode: PracticeMode = PracticeMode.MEDITATION
+): String {
+    val validStartBpm = startBpm?.takeIf { it in 30..220 }
+    val validEndBpm = endBpm?.takeIf { it in 30..220 }
+    val validAvgBpm = avgBpm?.takeIf { it in 30..220 }
+    val hasHr = validStartBpm != null || validEndBpm != null || validAvgBpm != null
+    return when {
+        practiceMode != PracticeMode.MEDITATION ->
+            "$timestamp|$minutes|$startSec|$endSec|${validStartBpm ?: 0}|${validEndBpm ?: 0}|${validAvgBpm ?: 0}|${practiceMode.id}"
+        hasHr ->
+            "$timestamp|$minutes|$startSec|$endSec|${validStartBpm ?: 0}|${validEndBpm ?: 0}|${validAvgBpm ?: 0}"
+        else ->
+            "$timestamp|$minutes|$startSec|$endSec"
+    }
+}
+
+internal fun parseSessionHistoryRaw(
+    raw: String,
+    sdf: SimpleDateFormat = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault())
+): SessionLogEntry? {
+    val parts = raw.split("|")
+    if (parts.size < 2) return null
+    val ts = parts[0].toLongOrNull() ?: 0L
+    val mins = parts[1].toIntOrNull() ?: 0
+    val startSec = if (parts.size >= 4) parts[2].toLongOrNull() ?: (ts / 1000) else (ts / 1000)
+    val endSec = if (parts.size >= 4) parts[3].toLongOrNull() ?: ((ts / 1000) + mins * 60) else ((ts / 1000) + mins * 60)
+    val startBpm = parts.getOrNull(4)?.toIntOrNull()?.takeIf { it in 30..220 }
+    val endBpm = parts.getOrNull(5)?.toIntOrNull()?.takeIf { it in 30..220 }
+    val avgBpm = parts.getOrNull(6)?.toIntOrNull()?.takeIf { it in 30..220 }
+    val practiceMode = PracticeMode.fromId(parts.getOrNull(7))
+
+    return SessionLogEntry(
+        id = ts,
+        dateFormatted = sdf.format(Date(startSec * 1000L)), // Mostra l'Ora di INIZIO della meditazione per allinearsi a Google Salute
+        durationMinutes = mins,
+        startEpochSec = startSec,
+        endEpochSec = endSec,
+        rawString = raw,
+        startBpm = startBpm,
+        endBpm = endBpm,
+        avgBpm = avgBpm,
+        practiceMode = practiceMode
+    )
+}
+
+internal fun savePendingWatchSession(
+    context: Context,
+    durationSec: Int,
+    startInstant: Instant,
+    endInstant: Instant,
+    practiceMode: PracticeMode = PracticeMode.MEDITATION
+) {
+    if (durationSec <= 0 || startInstant.epochSecond <= 0L || endInstant.epochSecond <= startInstant.epochSecond) {
+        return
+    }
     val appContext = context.applicationContext ?: context
     val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     synchronized(historyPrefsLock) {
         val existingSet = prefs.getStringSet(KEY_PENDING_HEALTH_SESSIONS, emptySet()) ?: emptySet()
-        val raw = "$durationSec|${startInstant.epochSecond}|${endInstant.epochSecond}"
+        val raw = formatPendingWatchSessionRaw(
+            durationSec = durationSec,
+            startEpochSec = startInstant.epochSecond,
+            endEpochSec = endInstant.epochSecond,
+            practiceMode = practiceMode
+        )
         val updatedList = existingSet.toMutableList()
         if (!updatedList.contains(raw)) {
             updatedList.add(raw)
@@ -60,15 +151,7 @@ internal fun getPendingWatchSessions(context: Context): List<PendingSessionEntry
     val set = synchronized(historyPrefsLock) {
         (prefs.getStringSet(KEY_PENDING_HEALTH_SESSIONS, emptySet()) ?: emptySet()).toSet()
     }
-    return set.mapNotNull { raw ->
-        val parts = raw.split("|")
-        if (parts.size >= 3) {
-            val dur = parts[0].toIntOrNull() ?: 0
-            val start = parts[1].toLongOrNull() ?: 0L
-            val end = parts[2].toLongOrNull() ?: 0L
-            PendingSessionEntry(dur, start, end, raw)
-        } else null
-    }
+    return set.mapNotNull(::parsePendingWatchSessionRaw)
 }
 
 internal fun clearPendingWatchSessions(context: Context, rawList: List<String>) {
@@ -88,7 +171,8 @@ internal fun addSessionToLocalHistory(
     endInstant: Instant,
     startBpm: Int? = null,
     endBpm: Int? = null,
-    avgBpm: Int? = null
+    avgBpm: Int? = null,
+    practiceMode: PracticeMode = PracticeMode.MEDITATION
 ) {
     val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
@@ -96,15 +180,16 @@ internal fun addSessionToLocalHistory(
     val minutes = (durationSeconds / 60).coerceAtLeast(1)
     val startSec = startInstant.epochSecond
     val endSec = endInstant.epochSecond
-    val validStartBpm = startBpm?.takeIf { it in 30..220 }
-    val validEndBpm = endBpm?.takeIf { it in 30..220 }
-    val validAvgBpm = avgBpm?.takeIf { it in 30..220 }
-    val hasHr = validStartBpm != null || validEndBpm != null || validAvgBpm != null
-    val newEntry = if (hasHr) {
-        "$timestamp|$minutes|$startSec|$endSec|${validStartBpm ?: 0}|${validEndBpm ?: 0}|${validAvgBpm ?: 0}"
-    } else {
-        "$timestamp|$minutes|$startSec|$endSec"
-    }
+    val newEntry = formatSessionHistoryRaw(
+        timestamp = timestamp,
+        minutes = minutes,
+        startSec = startSec,
+        endSec = endSec,
+        startBpm = startBpm,
+        endBpm = endBpm,
+        avgBpm = avgBpm,
+        practiceMode = practiceMode
+    )
 
     synchronized(historyPrefsLock) {
         val existingSet = prefs.getStringSet(KEY_SESSION_HISTORY, emptySet()) ?: emptySet()
@@ -132,28 +217,7 @@ internal fun getLocalSessionHistory(context: Context): List<SessionLogEntry> {
     val sdf = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault())
 
     return set.mapNotNull { raw ->
-        val parts = raw.split("|")
-        if (parts.size >= 2) {
-            val ts = parts[0].toLongOrNull() ?: 0L
-            val mins = parts[1].toIntOrNull() ?: 0
-            val startSec = if (parts.size >= 4) parts[2].toLongOrNull() ?: (ts / 1000) else (ts / 1000)
-            val endSec = if (parts.size >= 4) parts[3].toLongOrNull() ?: ((ts / 1000) + mins * 60) else ((ts / 1000) + mins * 60)
-            val startBpm = parts.getOrNull(4)?.toIntOrNull()?.takeIf { it in 30..220 }
-            val endBpm = parts.getOrNull(5)?.toIntOrNull()?.takeIf { it in 30..220 }
-            val avgBpm = parts.getOrNull(6)?.toIntOrNull()?.takeIf { it in 30..220 }
-
-            SessionLogEntry(
-                id = ts,
-                dateFormatted = sdf.format(Date(startSec * 1000L)), // Mostra l'Ora di INIZIO della meditazione per allinearsi a Google Salute
-                durationMinutes = mins,
-                startEpochSec = startSec,
-                endEpochSec = endSec,
-                rawString = raw,
-                startBpm = startBpm,
-                endBpm = endBpm,
-                avgBpm = avgBpm
-            )
-        } else null
+        parseSessionHistoryRaw(raw, sdf)
     }.sortedByDescending { it.startEpochSec }
 }
 
@@ -214,7 +278,7 @@ internal data class HistoryImportResult(
 )
 
 private const val CSV_HEADER =
-    "date_time,duration_minutes,start_epoch_sec,end_epoch_sec,start_bpm,end_bpm,avg_bpm"
+    "date_time,duration_minutes,start_epoch_sec,end_epoch_sec,start_bpm,end_bpm,avg_bpm,practice_type"
 
 private val CSV_DATE_TIME_FORMATTER: DateTimeFormatter =
     DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm", Locale.US)
@@ -327,7 +391,8 @@ internal fun formatHistoryAsCsv(
             entry.endEpochSec.toString(),
             entry.startBpm?.toString().orEmpty(),
             entry.endBpm?.toString().orEmpty(),
-            entry.avgBpm?.toString().orEmpty()
+            entry.avgBpm?.toString().orEmpty(),
+            entry.practiceMode.id
         )
         builder.append('\n')
         builder.append(fields.joinToString(",") { escapeCsvField(it) })
@@ -365,7 +430,8 @@ internal fun mergeCsvIntoHistory(
         "end_epoch_sec",
         "start_bpm",
         "end_bpm",
-        "avg_bpm"
+        "avg_bpm",
+        "practice_type"
     )
     val hasHeader = normalizedHeader.any { it in knownHeaders }
 
@@ -376,6 +442,7 @@ internal fun mergeCsvIntoHistory(
     val startBpmIdx = if (hasHeader) normalizedHeader.indexOf("start_bpm") else 4
     val endBpmIdx = if (hasHeader) normalizedHeader.indexOf("end_bpm") else 5
     val avgBpmIdx = if (hasHeader) normalizedHeader.indexOf("avg_bpm") else 6
+    val practiceTypeIdx = if (hasHeader) normalizedHeader.indexOf("practice_type") else 7
 
     val dataLines = if (hasHeader) nonEmptyLines.drop(1) else nonEmptyLines
 
@@ -434,6 +501,7 @@ internal fun mergeCsvIntoHistory(
         val startBpm = cell(startBpmIdx).toIntOrNull()?.takeIf { it in 30..220 }
         val endBpm = cell(endBpmIdx).toIntOrNull()?.takeIf { it in 30..220 }
         val avgBpm = cell(avgBpmIdx).toIntOrNull()?.takeIf { it in 30..220 }
+        val practiceMode = PracticeMode.fromId(cell(practiceTypeIdx))
 
         val dedupKey = startEpochSec to endEpochSec
         if (!existingKeys.add(dedupKey)) {
@@ -441,12 +509,16 @@ internal fun mergeCsvIntoHistory(
             continue
         }
 
-        val hasHr = startBpm != null || endBpm != null || avgBpm != null
-        val rawEntry = if (hasHr) {
-            "$timestamp|$durationMinutes|$startEpochSec|$endEpochSec|${startBpm ?: 0}|${endBpm ?: 0}|${avgBpm ?: 0}"
-        } else {
-            "$timestamp|$durationMinutes|$startEpochSec|$endEpochSec"
-        }
+        val rawEntry = formatSessionHistoryRaw(
+            timestamp = timestamp,
+            minutes = durationMinutes,
+            startSec = startEpochSec,
+            endSec = endEpochSec,
+            startBpm = startBpm,
+            endBpm = endBpm,
+            avgBpm = avgBpm,
+            practiceMode = practiceMode
+        )
         updatedSet.add(rawEntry)
         importedCount++
     }

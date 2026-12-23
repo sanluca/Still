@@ -1,6 +1,11 @@
 package com.sanluca.still
 
+import androidx.health.connect.client.feature.ExperimentalMindfulnessSessionApi
+import androidx.health.connect.client.records.MindfulnessSessionRecord
+import com.sanluca.still.core.PracticeMode
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
@@ -16,7 +21,8 @@ class SessionHistoryStoreTest {
         zone: ZoneId = ZoneId.systemDefault(),
         startBpm: Int? = null,
         endBpm: Int? = null,
-        avgBpm: Int? = null
+        avgBpm: Int? = null,
+        practiceMode: PracticeMode = PracticeMode.MEDITATION
     ): SessionLogEntry {
         val startSec = date.atTime(LocalTime.of(hour, 0)).atZone(zone).toEpochSecond()
         val endSec = startSec + durationMinutes * 60L
@@ -26,10 +32,20 @@ class SessionHistoryStoreTest {
             durationMinutes = durationMinutes,
             startEpochSec = startSec,
             endEpochSec = endSec,
-            rawString = "${startSec * 1000L}|$durationMinutes|$startSec|$endSec",
+            rawString = formatSessionHistoryRaw(
+                timestamp = startSec * 1000L,
+                minutes = durationMinutes,
+                startSec = startSec,
+                endSec = endSec,
+                startBpm = startBpm,
+                endBpm = endBpm,
+                avgBpm = avgBpm,
+                practiceMode = practiceMode
+            ),
             startBpm = startBpm,
             endBpm = endBpm,
-            avgBpm = avgBpm
+            avgBpm = avgBpm,
+            practiceMode = practiceMode
         )
     }
 
@@ -109,15 +125,15 @@ class SessionHistoryStoreTest {
         val lines = csv.lines()
         assertEquals(3, lines.size)
         assertEquals(
-            "date_time,duration_minutes,start_epoch_sec,end_epoch_sec,start_bpm,end_bpm,avg_bpm",
+            "date_time,duration_minutes,start_epoch_sec,end_epoch_sec,start_bpm,end_bpm,avg_bpm,practice_type",
             lines[0]
         )
         assertEquals(
-            "2026-03-10 07:00,15,${e1.startEpochSec},${e1.endEpochSec},68,61,64",
+            "2026-03-10 07:00,15,${e1.startEpochSec},${e1.endEpochSec},68,61,64,meditation",
             lines[1]
         )
         assertEquals(
-            "2026-03-11 21:00,20,${e2.startEpochSec},${e2.endEpochSec},,,",
+            "2026-03-11 21:00,20,${e2.startEpochSec},${e2.endEpochSec},,,,meditation",
             lines[2]
         )
 
@@ -174,5 +190,107 @@ class SessionHistoryStoreTest {
     @Test(expected = IllegalArgumentException::class)
     fun mergeCsvIntoHistory_throwsOnHeaderlessGarbage() {
         mergeCsvIntoHistory(emptySet(), "foo,bar,baz\ninvalid,row,here")
+    }
+
+    @Test
+    fun historyAndPendingRawFormats_preserveBackwardCompatibilityAndPracticeModes() {
+        // Legacy 4-field meditation entry
+        val legacyMed = parseSessionHistoryRaw("1773126000000|10|1773126000|1773126600")
+        assertNotNull(legacyMed)
+        assertEquals(PracticeMode.MEDITATION, legacyMed!!.practiceMode)
+        assertNull(legacyMed.avgBpm)
+
+        // Legacy 7-field meditation entry with HR
+        val legacyHr = parseSessionHistoryRaw("1773126000000|10|1773126000|1773126600|70|62|65")
+        assertNotNull(legacyHr)
+        assertEquals(PracticeMode.MEDITATION, legacyHr!!.practiceMode)
+        assertEquals(65, legacyHr.avgBpm)
+
+        // New 8-field breathing entry without HR
+        val breathingRaw = formatSessionHistoryRaw(
+            timestamp = 1773126000000L,
+            minutes = 5,
+            startSec = 1773126000L,
+            endSec = 1773126300L,
+            practiceMode = PracticeMode.BREATHING
+        )
+        val parsedBreathing = parseSessionHistoryRaw(breathingRaw)
+        assertNotNull(parsedBreathing)
+        assertEquals(PracticeMode.BREATHING, parsedBreathing!!.practiceMode)
+        assertNull(parsedBreathing.avgBpm)
+
+        // New 8-field five_rites entry with HR
+        val ritesRaw = formatSessionHistoryRaw(
+            timestamp = 1773127000000L,
+            minutes = 8,
+            startSec = 1773127000L,
+            endSec = 1773127480L,
+            startBpm = 72,
+            endBpm = 94,
+            avgBpm = 85,
+            practiceMode = PracticeMode.FIVE_RITES
+        )
+        val parsedRites = parseSessionHistoryRaw(ritesRaw)
+        assertNotNull(parsedRites)
+        assertEquals(PracticeMode.FIVE_RITES, parsedRites!!.practiceMode)
+        assertEquals(85, parsedRites.avgBpm)
+
+        // Pending watch queue: legacy 3-field & new 4-field
+        val legacyPending = parsePendingWatchSessionRaw("600|1773126000|1773126600")
+        assertNotNull(legacyPending)
+        assertEquals(PracticeMode.MEDITATION, legacyPending!!.practiceMode)
+
+        val ritesPendingRaw = formatPendingWatchSessionRaw(480, 1773127000L, 1773127480L, PracticeMode.FIVE_RITES)
+        assertEquals("480|1773127000|1773127480|five_rites", ritesPendingRaw)
+        val parsedRitesPending = parsePendingWatchSessionRaw(ritesPendingRaw)
+        assertNotNull(parsedRitesPending)
+        assertEquals(PracticeMode.FIVE_RITES, parsedRitesPending!!.practiceMode)
+    }
+
+    @Test
+    fun csvRoundTrip_preservesBreathingAndFiveRitesPracticeTypes() {
+        val utc = ZoneId.of("UTC")
+        val breathing = entryOn(
+            date = LocalDate.of(2026, 6, 1),
+            hour = 7,
+            durationMinutes = 5,
+            zone = utc,
+            practiceMode = PracticeMode.BREATHING
+        )
+        val rites = entryOn(
+            date = LocalDate.of(2026, 6, 1),
+            hour = 8,
+            durationMinutes = 9,
+            zone = utc,
+            avgBpm = 88,
+            practiceMode = PracticeMode.FIVE_RITES
+        )
+
+        val csv = formatHistoryAsCsv(listOf(breathing, rites), zone = utc)
+        val (merged, result) = mergeCsvIntoHistory(emptySet(), csv, zone = utc)
+        assertEquals(2, result.importedCount)
+
+        val parsed = merged.mapNotNull { parseSessionHistoryRaw(it) }.sortedBy { it.startEpochSec }
+        assertEquals(2, parsed.size)
+        assertEquals(PracticeMode.BREATHING, parsed[0].practiceMode)
+        assertEquals(PracticeMode.FIVE_RITES, parsed[1].practiceMode)
+        assertEquals(88, parsed[1].avgBpm)
+    }
+
+    @OptIn(ExperimentalMindfulnessSessionApi::class)
+    @Test
+    fun healthConnectSessionType_mapsEachPracticeModeCorrectly() {
+        assertEquals(
+            MindfulnessSessionRecord.MINDFULNESS_SESSION_TYPE_MEDITATION,
+            mindfulnessSessionTypeFor(PracticeMode.MEDITATION)
+        )
+        assertEquals(
+            MindfulnessSessionRecord.MINDFULNESS_SESSION_TYPE_BREATHING,
+            mindfulnessSessionTypeFor(PracticeMode.BREATHING)
+        )
+        assertEquals(
+            MindfulnessSessionRecord.MINDFULNESS_SESSION_TYPE_MOVEMENT,
+            mindfulnessSessionTypeFor(PracticeMode.FIVE_RITES)
+        )
     }
 }

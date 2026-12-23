@@ -12,12 +12,16 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
-import androidx.health.connect.client.HealthConnectClient
+import com.sanluca.still.core.BREATHING_DEFAULT_DURATION_SEC
+import com.sanluca.still.core.BreathingConfig
+import com.sanluca.still.core.FiveRitesConfig
+import com.sanluca.still.core.PracticeMode
 import com.sanluca.still.core.cancelGongVibration
 import com.sanluca.still.ui.theme.StillColorPalette
 import kotlinx.coroutines.CoroutineScope
@@ -26,6 +30,71 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.LocalDate
+
+internal fun computeCenterStageProgress(
+    activeSessionPlannedSeconds: Int,
+    timeLeftInSeconds: Int,
+    isChainedMeditation: Boolean,
+    chainedMeditationPlannedSeconds: Int
+): Float {
+    val denominator = if (isChainedMeditation && chainedMeditationPlannedSeconds > 0) {
+        chainedMeditationPlannedSeconds
+    } else {
+        activeSessionPlannedSeconds
+    }
+    return if (denominator > 0) {
+        (timeLeftInSeconds.toFloat() / denominator.toFloat()).coerceIn(0f, 1f)
+    } else {
+        1f
+    }
+}
+
+internal fun resolveEffectivePresetForPractice(
+    practiceMode: PracticeMode,
+    activePreset: MeditationPreset?
+): MeditationPreset? = if (practiceMode == PracticeMode.MEDITATION) activePreset else null
+
+internal fun computeSessionDurationSecondsForSave(
+    practiceMode: PracticeMode,
+    activeSessionPlannedSeconds: Int,
+    timeLeftInSeconds: Int,
+    isOvertime: Boolean,
+    overtimeSeconds: Int,
+    guidedElapsedMs: Long,
+    isChainedMeditation: Boolean,
+    includeExtra: Boolean,
+    guidedActualElapsedMs: Long = guidedElapsedMs,
+    chainedMeditationPlannedSeconds: Int = 0
+): Int {
+    val realGuidedSec = (guidedActualElapsedMs / 1000L).toInt().coerceAtLeast(0)
+    val plannedSec = if (practiceMode == PracticeMode.MEDITATION) {
+        if (activeSessionPlannedSeconds > 0) {
+            if (isOvertime) activeSessionPlannedSeconds else (activeSessionPlannedSeconds - timeLeftInSeconds).coerceAtLeast(0)
+        } else {
+            timeLeftInSeconds
+        }
+    } else if (isChainedMeditation) {
+        if (chainedMeditationPlannedSeconds > 0) {
+            val meditationElapsedSec = if (isOvertime) {
+                chainedMeditationPlannedSeconds
+            } else {
+                (chainedMeditationPlannedSeconds - timeLeftInSeconds).coerceAtLeast(0)
+            }
+            realGuidedSec + meditationElapsedSec
+        } else if (activeSessionPlannedSeconds > 0) {
+            if (isOvertime) activeSessionPlannedSeconds else (activeSessionPlannedSeconds - timeLeftInSeconds).coerceAtLeast(0)
+        } else {
+            realGuidedSec + timeLeftInSeconds.coerceAtLeast(0)
+        }
+    } else {
+        realGuidedSec
+    }
+    return if (includeExtra && isOvertime) {
+        (plannedSec + overtimeSeconds.coerceAtLeast(0)).coerceAtLeast(0)
+    } else {
+        plannedSec.coerceAtLeast(0)
+    }
+}
 
 @Stable
 internal class StillScreenStateHolder(
@@ -46,6 +115,7 @@ internal class StillScreenStateHolder(
     var isNotificationPromptInFlight by mutableStateOf(false)
 
     var showSettingsDialog by mutableStateOf(false)
+    var showGuidedOptionsDialog by mutableStateOf(false)
     var showPresetPickerDialog by mutableStateOf(false)
     var showPresetManagerDialog by mutableStateOf(false)
     var showReminderDialog by mutableStateOf(false)
@@ -94,6 +164,40 @@ internal class StillScreenStateHolder(
     var customAmbientUri by mutableStateOf(getSavedCustomAmbientUri(context))
     var customAmbientName by mutableStateOf(getSavedCustomAmbientName(context))
 
+    var practiceMode by mutableStateOf(
+        if (hasActiveServiceSession) initialServiceSnapshot.practiceMode
+        else getSavedPracticeMode(context)
+    )
+    var breathingConfig by mutableStateOf(getSavedBreathingConfig(context))
+    var fiveRitesConfig by mutableStateOf(getSavedFiveRitesConfig(context))
+    var guidedTtsEnabled by mutableStateOf(isGuidedTtsEnabled(context))
+    var guidedFollowUpMeditationSec by mutableIntStateOf(getSavedGuidedFollowUpMeditationSec(context))
+    var lastTimedBreathingSeconds by mutableIntStateOf(
+        breathingConfig.totalDurationSec.takeIf { it > 0 } ?: BREATHING_DEFAULT_DURATION_SEC
+    )
+
+    var breathingSnapshot by mutableStateOf(
+        if (hasActiveServiceSession) initialServiceSnapshot.breathingSnapshot else null
+    )
+    var fiveRitesSnapshot by mutableStateOf(
+        if (hasActiveServiceSession) initialServiceSnapshot.fiveRitesSnapshot else null
+    )
+    var guidedElapsedMs by mutableLongStateOf(
+        if (hasActiveServiceSession) initialServiceSnapshot.guidedElapsedMs else 0L
+    )
+    var guidedActualElapsedMs by mutableLongStateOf(
+        if (hasActiveServiceSession) initialServiceSnapshot.guidedActualElapsedMs else 0L
+    )
+    var chainedMeditationPlannedSeconds by mutableIntStateOf(
+        if (hasActiveServiceSession) initialServiceSnapshot.chainedMeditationPlannedSeconds else 0
+    )
+    var isChainedMeditation by mutableStateOf(
+        hasActiveServiceSession && initialServiceSnapshot.isChainedMeditation
+    )
+    var isGuidedCompleted by mutableStateOf(
+        hasActiveServiceSession && initialServiceSnapshot.isGuidedCompleted
+    )
+
     var isPreparing by mutableStateOf(hasActiveServiceSession && initialServiceSnapshot.isPreparing)
     var prepTimeLeftSeconds by mutableIntStateOf(
         if (hasActiveServiceSession) initialServiceSnapshot.prepLeftSeconds else 0
@@ -113,36 +217,39 @@ internal class StillScreenStateHolder(
         initialServiceSnapshot.sessionStartEpochMilli?.let { Instant.ofEpochMilli(it) }
     )
 
+    val effectiveActivePreset: MeditationPreset?
+        get() = resolveEffectivePresetForPractice(practiceMode, activePreset)
+
     val effectivePrepSeconds: Int
-        get() = activePreset?.prepSeconds ?: prepTimeSeconds
+        get() = effectiveActivePreset?.prepSeconds ?: prepTimeSeconds
     val effectiveGongFreqHz: Double
-        get() = activePreset?.gongFreqHz ?: gongFreqHz
+        get() = effectiveActivePreset?.gongFreqHz ?: gongFreqHz
     val effectiveIntervalGongFreqHz: Double
-        get() = activePreset?.intervalGongFreqHz ?: intervalGongFreqHz
+        get() = effectiveActivePreset?.intervalGongFreqHz ?: intervalGongFreqHz
     val effectiveGongVolumePercent: Int
-        get() = activePreset?.gongVolumePercent ?: gongVolumePercent
+        get() = effectiveActivePreset?.gongVolumePercent ?: gongVolumePercent
     val effectiveAlertMode: Int
-        get() = activePreset?.alertMode ?: alertMode
+        get() = effectiveActivePreset?.alertMode ?: alertMode
     val effectiveIntervalMins: Int
-        get() = activePreset?.intervalMins ?: intervalMins
+        get() = effectiveActivePreset?.intervalMins ?: intervalMins
     val effectiveStartGongCount: Int
-        get() = (activePreset?.startGongCount ?: startGongCount).coerceIn(1, 3)
+        get() = (effectiveActivePreset?.startGongCount ?: startGongCount).coerceIn(1, 3)
     val effectiveIntervalGongCount: Int
-        get() = (activePreset?.intervalGongCount ?: intervalGongCount).coerceIn(1, 3)
+        get() = (effectiveActivePreset?.intervalGongCount ?: intervalGongCount).coerceIn(1, 3)
     val effectiveEndGongCount: Int
-        get() = (activePreset?.endGongCount ?: endGongCount).coerceIn(1, 3)
+        get() = (effectiveActivePreset?.endGongCount ?: endGongCount).coerceIn(1, 3)
     val effectiveAutoDndEnabled: Boolean
-        get() = activePreset?.autoDndEnabled ?: autoDndEnabled
+        get() = effectiveActivePreset?.autoDndEnabled ?: autoDndEnabled
     val effectiveTimerStyle: Int
-        get() = activePreset?.timerStyle ?: timerStyle
+        get() = effectiveActivePreset?.timerStyle ?: timerStyle
     val effectiveAmbientSoundscape: AmbientSoundscape
-        get() = activePreset?.effectiveAmbientSoundscape() ?: ambientSoundscape
+        get() = effectiveActivePreset?.effectiveAmbientSoundscape() ?: ambientSoundscape
     val effectiveAmbientVolumePercent: Int
-        get() = activePreset?.ambientVolumePercent ?: ambientVolumePercent
+        get() = effectiveActivePreset?.ambientVolumePercent ?: ambientVolumePercent
     val effectiveCustomAmbientUri: String?
-        get() = if (activePreset?.ambientSoundId != null) {
+        get() = if (effectiveActivePreset?.ambientSoundId != null) {
             if (effectiveAmbientSoundscape == AmbientSoundscape.CUSTOM) {
-                activePreset?.customAmbientUri ?: customAmbientUri
+                effectiveActivePreset?.customAmbientUri ?: customAmbientUri
             } else {
                 null
             }
@@ -150,12 +257,27 @@ internal class StillScreenStateHolder(
             customAmbientUri
         }
 
-    val progress: Float
-        get() = if (activeSessionPlannedSeconds > 0) {
-            (timeLeftInSeconds.toFloat() / activeSessionPlannedSeconds.toFloat()).coerceIn(0f, 1f)
+    val centerStageSelectedTimeSeconds: Int
+        get() = if (isChainedMeditation && guidedFollowUpMeditationSec > 0) {
+            guidedFollowUpMeditationSec
         } else {
-            1f
+            selectedTimeInSeconds
         }
+
+    val centerStagePlannedSeconds: Int
+        get() = if (isChainedMeditation && chainedMeditationPlannedSeconds > 0) {
+            chainedMeditationPlannedSeconds
+        } else {
+            activeSessionPlannedSeconds
+        }
+
+    val progress: Float
+        get() = computeCenterStageProgress(
+            activeSessionPlannedSeconds = activeSessionPlannedSeconds,
+            timeLeftInSeconds = timeLeftInSeconds,
+            isChainedMeditation = isChainedMeditation,
+            chainedMeditationPlannedSeconds = chainedMeditationPlannedSeconds
+        )
 
     val isInitialState: Boolean
         get() = !isTimerRunning && !isOvertime && sessionStartTime == null
@@ -167,6 +289,7 @@ internal class StillScreenStateHolder(
         if (serviceState.isRunning || serviceState.isPaused) {
             isTimerRunning = serviceState.isRunning
             hasStartedFromUi = true
+            practiceMode = serviceState.practiceMode
             isPreparing = serviceState.isPreparing
             prepTimeLeftSeconds = serviceState.prepLeftSeconds
             activeSessionPlannedSeconds = serviceState.activeSessionPlannedSeconds
@@ -174,6 +297,13 @@ internal class StillScreenStateHolder(
             isOvertime = serviceState.isOvertime
             overtimeSeconds = serviceState.overtimeSeconds
             sessionStartTime = serviceState.sessionStartEpochMilli?.let { Instant.ofEpochMilli(it) }
+            breathingSnapshot = serviceState.breathingSnapshot
+            fiveRitesSnapshot = serviceState.fiveRitesSnapshot
+            guidedElapsedMs = serviceState.guidedElapsedMs
+            guidedActualElapsedMs = serviceState.guidedActualElapsedMs
+            chainedMeditationPlannedSeconds = serviceState.chainedMeditationPlannedSeconds
+            isChainedMeditation = serviceState.isChainedMeditation
+            isGuidedCompleted = serviceState.isGuidedCompleted
         } else if (hasStartedFromUi && isTimerRunning) {
             isTimerRunning = false
             isPreparing = false
@@ -246,7 +376,8 @@ internal class StillScreenStateHolder(
         val isResuming = sessionStartTime != null
         val intent = if (!isResuming) {
             Intent(context, StillTimerService::class.java).apply {
-                action = "START"
+                action = StillTimerService.ACTION_START
+                putExtra(StillTimerService.EXTRA_PRACTICE_MODE, practiceMode.id)
                 putExtra("FREQ", effectiveGongFreqHz)
                 putExtra("INTERVAL_FREQ", effectiveIntervalGongFreqHz)
                 putExtra("VOLUME", effectiveGongVolumePercent)
@@ -263,6 +394,20 @@ internal class StillScreenStateHolder(
                 putExtra("AMBIENT_SOUND", effectiveAmbientSoundscape.id)
                 putExtra("AMBIENT_VOLUME", effectiveAmbientVolumePercent)
                 putExtra("AMBIENT_CUSTOM_URI", effectiveCustomAmbientUri)
+                if (practiceMode == PracticeMode.BREATHING) {
+                    putExtra(StillTimerService.EXTRA_BREATHING_PATTERN, breathingConfig.pattern.id)
+                    putExtra(StillTimerService.EXTRA_BREATHING_DURATION_SEC, breathingConfig.totalDurationSec)
+                    putExtra(StillTimerService.EXTRA_GUIDED_TTS, guidedTtsEnabled)
+                    putExtra(StillTimerService.EXTRA_FOLLOW_UP_MEDITATION_SEC, guidedFollowUpMeditationSec)
+                } else if (practiceMode == PracticeMode.FIVE_RITES) {
+                    putExtra(StillTimerService.EXTRA_FIVE_RITES_REPS, fiveRitesConfig.targetReps)
+                    putExtra(StillTimerService.EXTRA_FIVE_RITES_RITE1_MODE, fiveRitesConfig.riteOneMode.id)
+                    putExtra(StillTimerService.EXTRA_FIVE_RITES_RITE1_DURATION_SEC, fiveRitesConfig.riteOneDurationSec)
+                    putExtra(StillTimerService.EXTRA_FIVE_RITES_CADENCE_SEC, fiveRitesConfig.repCadenceSec)
+                    putExtra(StillTimerService.EXTRA_FIVE_RITES_REST_SEC, fiveRitesConfig.restBetweenRitesSec)
+                    putExtra(StillTimerService.EXTRA_GUIDED_TTS, guidedTtsEnabled)
+                    putExtra(StillTimerService.EXTRA_FOLLOW_UP_MEDITATION_SEC, guidedFollowUpMeditationSec)
+                }
             }
         } else {
             val elapsedBeforePause = if (activeSessionPlannedSeconds == -1) {
@@ -270,10 +415,21 @@ internal class StillScreenStateHolder(
             } else {
                 (activeSessionPlannedSeconds - timeLeftInSeconds).coerceAtLeast(0)
             }
+            val chainedBasis = if (chainedMeditationPlannedSeconds > 0) {
+                chainedMeditationPlannedSeconds
+            } else {
+                guidedFollowUpMeditationSec
+            }
+            val chainedElapsedOffset = if (isChainedMeditation && chainedBasis > 0) {
+                (chainedBasis - timeLeftInSeconds).coerceAtLeast(0)
+            } else {
+                elapsedBeforePause
+            }
             Intent(context, StillTimerService::class.java).apply {
-                action = "START"
+                action = StillTimerService.ACTION_START
+                putExtra(StillTimerService.EXTRA_PRACTICE_MODE, practiceMode.id)
                 putExtra("RESUME", true)
-                putExtra("ELAPSED_OFFSET", elapsedBeforePause)
+                putExtra("ELAPSED_OFFSET", chainedElapsedOffset)
                 putExtra("FREQ", effectiveGongFreqHz)
                 putExtra("INTERVAL_FREQ", effectiveIntervalGongFreqHz)
                 putExtra("VOLUME", effectiveGongVolumePercent)
@@ -289,6 +445,28 @@ internal class StillScreenStateHolder(
                 putExtra("AMBIENT_SOUND", effectiveAmbientSoundscape.id)
                 putExtra("AMBIENT_VOLUME", effectiveAmbientVolumePercent)
                 putExtra("AMBIENT_CUSTOM_URI", effectiveCustomAmbientUri)
+                if (practiceMode == PracticeMode.BREATHING) {
+                    putExtra(StillTimerService.EXTRA_BREATHING_PATTERN, breathingConfig.pattern.id)
+                    putExtra(StillTimerService.EXTRA_BREATHING_DURATION_SEC, breathingConfig.totalDurationSec)
+                    putExtra(StillTimerService.EXTRA_GUIDED_TTS, guidedTtsEnabled)
+                    putExtra(StillTimerService.EXTRA_FOLLOW_UP_MEDITATION_SEC, guidedFollowUpMeditationSec)
+                    putExtra(StillTimerService.EXTRA_GUIDED_ELAPSED_MS, guidedElapsedMs)
+                    putExtra(StillTimerService.EXTRA_GUIDED_ACTUAL_ELAPSED_MS, guidedActualElapsedMs)
+                    putExtra(StillTimerService.EXTRA_CHAINED_MEDITATION, isChainedMeditation)
+                    putExtra(StillTimerService.EXTRA_CHAINED_PLANNED_SEC, chainedMeditationPlannedSeconds)
+                } else if (practiceMode == PracticeMode.FIVE_RITES) {
+                    putExtra(StillTimerService.EXTRA_FIVE_RITES_REPS, fiveRitesConfig.targetReps)
+                    putExtra(StillTimerService.EXTRA_FIVE_RITES_RITE1_MODE, fiveRitesConfig.riteOneMode.id)
+                    putExtra(StillTimerService.EXTRA_FIVE_RITES_RITE1_DURATION_SEC, fiveRitesConfig.riteOneDurationSec)
+                    putExtra(StillTimerService.EXTRA_FIVE_RITES_CADENCE_SEC, fiveRitesConfig.repCadenceSec)
+                    putExtra(StillTimerService.EXTRA_FIVE_RITES_REST_SEC, fiveRitesConfig.restBetweenRitesSec)
+                    putExtra(StillTimerService.EXTRA_GUIDED_TTS, guidedTtsEnabled)
+                    putExtra(StillTimerService.EXTRA_FOLLOW_UP_MEDITATION_SEC, guidedFollowUpMeditationSec)
+                    putExtra(StillTimerService.EXTRA_GUIDED_ELAPSED_MS, guidedElapsedMs)
+                    putExtra(StillTimerService.EXTRA_GUIDED_ACTUAL_ELAPSED_MS, guidedActualElapsedMs)
+                    putExtra(StillTimerService.EXTRA_CHAINED_MEDITATION, isChainedMeditation)
+                    putExtra(StillTimerService.EXTRA_CHAINED_PLANNED_SEC, chainedMeditationPlannedSeconds)
+                }
             }
         }
 
@@ -343,6 +521,9 @@ internal class StillScreenStateHolder(
         if (deltaSeconds < 0 && timeLeftInSeconds <= -deltaSeconds) return
 
         activeSessionPlannedSeconds = (activeSessionPlannedSeconds + deltaSeconds).coerceAtLeast(1)
+        if (isChainedMeditation && chainedMeditationPlannedSeconds > 0) {
+            chainedMeditationPlannedSeconds = (chainedMeditationPlannedSeconds + deltaSeconds).coerceAtLeast(1)
+        }
         timeLeftInSeconds = (timeLeftInSeconds + deltaSeconds).coerceAtLeast(1)
 
         if (isTimerRunning) {
@@ -358,6 +539,90 @@ internal class StillScreenStateHolder(
         }
     }
 
+    fun skipGuidedStage() {
+        if (isTimerRunning && practiceMode == PracticeMode.FIVE_RITES && !isChainedMeditation && StillTimerService.isRunning) {
+            val skipIntent = Intent(context, StillTimerService::class.java).apply {
+                action = StillTimerService.ACTION_SKIP_GUIDED_STAGE
+            }
+            context.startService(skipIntent)
+        }
+    }
+
+    fun updatePracticeMode(mode: PracticeMode) {
+        if (!isInitialState) return
+        practiceMode = mode
+        savePracticeMode(context, mode)
+        breathingSnapshot = null
+        fiveRitesSnapshot = null
+        guidedElapsedMs = 0L
+        guidedActualElapsedMs = 0L
+        chainedMeditationPlannedSeconds = 0
+        isChainedMeditation = false
+        isGuidedCompleted = false
+        if (!StillTimerService.isRunning && !StillTimerService.timerState.value.isPaused) {
+            StillTimerService.resetState(selectedTimeInSeconds, mode)
+        }
+    }
+
+    /**
+     * Seleziona una delle 4 pratiche dirette dal menu Impostazioni:
+     * - Meditazione
+     * - Respirazione Guidata
+     * - 5 Riti Tibetani (soli, follow-up azzerato)
+     * - 5 Riti + Meditazione (attiva automaticamente la meditazione silenziosa finale)
+     */
+    fun selectPracticeChoice(mode: PracticeMode, withFollowUpMeditation: Boolean) {
+        if (!isInitialState) return
+        if (mode == PracticeMode.FIVE_RITES) {
+            if (withFollowUpMeditation) {
+                if (guidedFollowUpMeditationSec <= 0) {
+                    val defaultMeditationSec = (if (selectedTimeInSeconds > 0) selectedTimeInSeconds else lastTimedSeconds)
+                        .coerceIn(60, 7200)
+                    updateGuidedFollowUpMeditationSec(defaultMeditationSec)
+                }
+            } else {
+                updateGuidedFollowUpMeditationSec(0)
+            }
+        }
+        updatePracticeMode(mode)
+    }
+
+    fun updateBreathingConfig(updated: BreathingConfig) {
+        if (!isInitialState) return
+        val norm = updated.normalized()
+        breathingConfig = norm
+        if (norm.totalDurationSec > 0) {
+            lastTimedBreathingSeconds = norm.totalDurationSec
+        }
+        saveBreathingConfig(context, norm)
+    }
+
+    fun updateFiveRitesConfig(updated: FiveRitesConfig) {
+        if (!isInitialState) return
+        val norm = updated.normalized()
+        fiveRitesConfig = norm
+        saveFiveRitesConfig(context, norm)
+    }
+
+    fun updateGuidedTtsEnabled(enabled: Boolean) {
+        guidedTtsEnabled = enabled
+        saveGuidedTtsEnabled(context, enabled)
+        if (StillTimerService.isRunning) {
+            val updateIntent = Intent(context, StillTimerService::class.java).apply {
+                action = StillTimerService.ACTION_UPDATE_GUIDED_TTS
+                putExtra(StillTimerService.EXTRA_GUIDED_TTS, enabled)
+            }
+            context.startService(updateIntent)
+        }
+    }
+
+    fun updateGuidedFollowUpMeditationSec(seconds: Int) {
+        if (!isInitialState) return
+        val clamped = seconds.coerceIn(0, 7200)
+        guidedFollowUpMeditationSec = clamped
+        saveGuidedFollowUpMeditationSec(context, clamped)
+    }
+
     fun resetTimerState() {
         cancelGongVibration(context)
         if (StillTimerService.isRunning) {
@@ -366,7 +631,7 @@ internal class StillScreenStateHolder(
             }
             context.startService(stopIntent)
         } else {
-            StillTimerService.resetState(selectedTimeInSeconds)
+            StillTimerService.resetState(selectedTimeInSeconds, practiceMode)
         }
         isTimerRunning = false
         hasStartedFromUi = false
@@ -375,25 +640,51 @@ internal class StillScreenStateHolder(
         isOvertime = false
         overtimeSeconds = 0
         hideTimerNumbers = false
+        breathingSnapshot = null
+        fiveRitesSnapshot = null
+        guidedElapsedMs = 0L
+        guidedActualElapsedMs = 0L
+        chainedMeditationPlannedSeconds = 0
+        isChainedMeditation = false
+        isGuidedCompleted = false
         activeSessionPlannedSeconds = selectedTimeInSeconds
         timeLeftInSeconds = if (selectedTimeInSeconds == -1) 0 else selectedTimeInSeconds
         sessionStartTime = null
     }
 
     fun saveAndFinishSession(includeExtra: Boolean) {
-        val plannedSec = if (activeSessionPlannedSeconds > 0) {
-            if (isOvertime) activeSessionPlannedSeconds else (activeSessionPlannedSeconds - timeLeftInSeconds).coerceAtLeast(0)
-        } else {
-            timeLeftInSeconds
-        }
-        val totalSec = if (includeExtra && isOvertime) (plannedSec + overtimeSeconds) else plannedSec
+        val sessionPracticeMode = practiceMode
+        val totalSec = computeSessionDurationSecondsForSave(
+            practiceMode = sessionPracticeMode,
+            activeSessionPlannedSeconds = activeSessionPlannedSeconds,
+            timeLeftInSeconds = timeLeftInSeconds,
+            isOvertime = isOvertime,
+            overtimeSeconds = overtimeSeconds,
+            guidedElapsedMs = guidedElapsedMs,
+            isChainedMeditation = isChainedMeditation,
+            includeExtra = includeExtra,
+            guidedActualElapsedMs = guidedActualElapsedMs,
+            chainedMeditationPlannedSeconds = chainedMeditationPlannedSeconds
+        )
         val end = Instant.now()
         val start = end.minusSeconds(totalSec.toLong())
 
         if (totalSec >= 10) {
-            addSessionToLocalHistory(appContext, totalSec, start, end)
+            addSessionToLocalHistory(
+                context = appContext,
+                durationSeconds = totalSec,
+                startInstant = start,
+                endInstant = end,
+                practiceMode = sessionPracticeMode
+            )
             sessionHistoryList = getLocalSessionHistory(appContext)
-            savePendingWatchSession(appContext, totalSec, start, end)
+            savePendingWatchSession(
+                context = appContext,
+                durationSec = totalSec,
+                startInstant = start,
+                endInstant = end,
+                practiceMode = sessionPracticeMode
+            )
 
             val savedStartEpochSec = start.epochSecond
             val savedEndEpochSec = end.epochSecond
@@ -490,7 +781,7 @@ internal class StillScreenStateHolder(
         customAmbientName = displayName
         ambientSoundscape = AmbientSoundscape.CUSTOM
         saveAmbientSoundscape(appContext, AmbientSoundscape.CUSTOM)
-        if (activePreset?.ambientSoundId == null) {
+        if (effectiveActivePreset?.ambientSoundId == null) {
             sendAmbientUpdateToService(AmbientSoundscape.CUSTOM, effectiveAmbientVolumePercent, uriString)
         }
     }
@@ -580,11 +871,11 @@ internal class StillScreenStateHolder(
     }
 
     fun connectToHealth(launchPermissions: (Set<String>) -> Unit) {
-        when (healthConnectManager.getHealthConnectStatus()) {
-            HealthConnectClient.SDK_AVAILABLE -> {
+        when (healthConnectManager.getMindfulnessAvailability()) {
+            HealthConnectAvailability.AVAILABLE -> {
                 launchPermissions(healthConnectManager.permissions)
             }
-            HealthConnectClient.SDK_UNAVAILABLE_PROVIDER_UPDATE_REQUIRED -> {
+            HealthConnectAvailability.UPDATE_REQUIRED -> {
                 Toast.makeText(
                     context,
                     context.getString(R.string.toast_health_install),
@@ -592,7 +883,14 @@ internal class StillScreenStateHolder(
                 ).show()
                 openHealthConnectInPlayStore()
             }
-            else -> {
+            HealthConnectAvailability.MINDFULNESS_UNSUPPORTED -> {
+                Toast.makeText(
+                    context,
+                    context.getString(R.string.toast_health_mindfulness_unsupported),
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+            HealthConnectAvailability.UNSUPPORTED -> {
                 Toast.makeText(
                     context,
                     context.getString(R.string.toast_health_unsupported),
@@ -681,7 +979,7 @@ internal class StillScreenStateHolder(
     fun updateAmbientSoundscape(sound: AmbientSoundscape) {
         ambientSoundscape = sound
         saveAmbientSoundscape(context, sound)
-        if (activePreset?.ambientSoundId == null) {
+        if (effectiveActivePreset?.ambientSoundId == null) {
             sendAmbientUpdateToService(sound, effectiveAmbientVolumePercent, customAmbientUri)
         }
     }
@@ -689,7 +987,7 @@ internal class StillScreenStateHolder(
     fun updateAmbientVolume(vol: Int) {
         ambientVolumePercent = vol
         saveAmbientVolume(context, vol)
-        if (activePreset?.ambientVolumePercent == null) {
+        if (effectiveActivePreset?.ambientVolumePercent == null) {
             sendAmbientUpdateToService(effectiveAmbientSoundscape, vol, effectiveCustomAmbientUri)
         }
     }
@@ -718,7 +1016,7 @@ internal class StillScreenStateHolder(
         overtimeSeconds = 0
         sessionStartTime = null
         if (!StillTimerService.isRunning && !StillTimerService.timerState.value.isPaused) {
-            StillTimerService.resetState(targetTime)
+            StillTimerService.resetState(targetTime, practiceMode)
         }
     }
 
@@ -734,7 +1032,7 @@ internal class StillScreenStateHolder(
         if (editedPreset.id == activePresetId) {
             val refreshed = updated.firstOrNull { it.id == editedPreset.id }
             syncIdleDurationForPreset(refreshed)
-            if (StillTimerService.isRunning && refreshed != null) {
+            if (StillTimerService.isRunning && effectiveActivePreset != null && refreshed != null) {
                 val liveSound = refreshed.effectiveAmbientSoundscape() ?: ambientSoundscape
                 val liveVolume = refreshed.ambientVolumePercent ?: ambientVolumePercent
                 val liveCustomUri = if (refreshed.ambientSoundId != null) {

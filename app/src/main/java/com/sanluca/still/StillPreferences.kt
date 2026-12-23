@@ -2,7 +2,17 @@ package com.sanluca.still
 
 import android.content.Context
 import com.sanluca.still.core.ALERT_MODE_BOTH
+import com.sanluca.still.core.BREATHING_DEFAULT_DURATION_SEC
 import com.sanluca.still.core.BellSound
+import com.sanluca.still.core.BreathingConfig
+import com.sanluca.still.core.BreathingPattern
+import com.sanluca.still.core.FIVE_RITES_DEFAULT_CADENCE_SEC
+import com.sanluca.still.core.FIVE_RITES_DEFAULT_REPS
+import com.sanluca.still.core.FIVE_RITES_DEFAULT_REST_SEC
+import com.sanluca.still.core.FIVE_RITES_RITE1_DEFAULT_TIMED_SEC
+import com.sanluca.still.core.FiveRitesConfig
+import com.sanluca.still.core.PracticeMode
+import com.sanluca.still.core.RiteOneMode
 import com.sanluca.still.core.TINGSHA_FREQ_HZ
 import com.sanluca.still.ui.theme.StillColorPalette
 
@@ -34,6 +44,16 @@ private const val KEY_AMBIENT_VOLUME = "ambient_volume_percent"
 private const val KEY_CUSTOM_AMBIENT_URI = "custom_ambient_uri"
 private const val KEY_CUSTOM_AMBIENT_NAME = "custom_ambient_name"
 private const val KEY_LAST_SEEN_VERSION_CODE = "last_seen_version_code"
+private const val KEY_PRACTICE_MODE = "practice_mode"
+private const val KEY_BREATHING_PATTERN = "breathing_pattern"
+private const val KEY_BREATHING_DURATION_SEC = "breathing_duration_sec"
+private const val KEY_FIVE_RITES_REPS = "five_rites_reps"
+private const val KEY_FIVE_RITES_RITE1_MODE = "five_rites_rite1_mode"
+private const val KEY_FIVE_RITES_RITE1_DURATION_SEC = "five_rites_rite1_duration_sec"
+private const val KEY_FIVE_RITES_CADENCE_SEC = "five_rites_cadence_sec"
+private const val KEY_FIVE_RITES_REST_SEC = "five_rites_rest_sec"
+private const val KEY_GUIDED_TTS_ENABLED = "guided_tts_enabled"
+private const val KEY_GUIDED_FOLLOW_UP_MEDITATION_SEC = "guided_follow_up_meditation_sec"
 internal const val KEY_SESSION_HISTORY = "session_history_list"
 internal const val KEY_PENDING_HEALTH_SESSIONS = "pending_health_sessions"
 
@@ -244,4 +264,80 @@ internal fun getLastSeenVersionCode(context: Context): Int {
 internal fun saveLastSeenVersionCode(context: Context, versionCode: Int) {
     val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     prefs.edit().putInt(KEY_LAST_SEEN_VERSION_CODE, versionCode).apply()
+}
+
+internal fun getSavedPracticeMode(context: Context): PracticeMode {
+    val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    return PracticeMode.fromId(prefs.getString(KEY_PRACTICE_MODE, PracticeMode.MEDITATION.id))
+}
+
+internal fun savePracticeMode(context: Context, mode: PracticeMode) {
+    val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    prefs.edit().putString(KEY_PRACTICE_MODE, mode.id).apply()
+}
+
+internal fun getSavedBreathingConfig(context: Context): BreathingConfig {
+    val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    val pattern = BreathingPattern.fromId(
+        prefs.getString(KEY_BREATHING_PATTERN, BreathingPattern.COHERENT.id)
+    )
+    val durationSec = prefs.getInt(KEY_BREATHING_DURATION_SEC, BREATHING_DEFAULT_DURATION_SEC)
+    return BreathingConfig(pattern = pattern, totalDurationSec = durationSec).normalized()
+}
+
+internal fun saveBreathingConfig(context: Context, config: BreathingConfig) {
+    val norm = config.normalized()
+    val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    prefs.edit()
+        .putString(KEY_BREATHING_PATTERN, norm.pattern.id)
+        .putInt(KEY_BREATHING_DURATION_SEC, norm.totalDurationSec)
+        .apply()
+}
+
+internal fun getSavedFiveRitesConfig(context: Context): FiveRitesConfig {
+    val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    return FiveRitesConfig(
+        targetReps = prefs.getInt(KEY_FIVE_RITES_REPS, FIVE_RITES_DEFAULT_REPS),
+        riteOneMode = RiteOneMode.fromId(
+            prefs.getString(KEY_FIVE_RITES_RITE1_MODE, RiteOneMode.REPS.id)
+        ),
+        riteOneDurationSec = prefs.getInt(
+            KEY_FIVE_RITES_RITE1_DURATION_SEC,
+            FIVE_RITES_RITE1_DEFAULT_TIMED_SEC
+        ),
+        repCadenceSec = prefs.getInt(KEY_FIVE_RITES_CADENCE_SEC, FIVE_RITES_DEFAULT_CADENCE_SEC),
+        restBetweenRitesSec = prefs.getInt(KEY_FIVE_RITES_REST_SEC, FIVE_RITES_DEFAULT_REST_SEC)
+    ).normalized()
+}
+
+internal fun saveFiveRitesConfig(context: Context, config: FiveRitesConfig) {
+    val norm = config.normalized()
+    val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    prefs.edit()
+        .putInt(KEY_FIVE_RITES_REPS, norm.targetReps)
+        .putString(KEY_FIVE_RITES_RITE1_MODE, norm.riteOneMode.id)
+        .putInt(KEY_FIVE_RITES_RITE1_DURATION_SEC, norm.riteOneDurationSec)
+        .putInt(KEY_FIVE_RITES_CADENCE_SEC, norm.repCadenceSec)
+        .putInt(KEY_FIVE_RITES_REST_SEC, norm.restBetweenRitesSec)
+        .apply()
+}
+
+internal fun isGuidedTtsEnabled(context: Context): Boolean {
+    val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    return prefs.getBoolean(KEY_GUIDED_TTS_ENABLED, false)
+}
+
+internal fun saveGuidedTtsEnabled(context: Context, enabled: Boolean) {
+    val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    prefs.edit().putBoolean(KEY_GUIDED_TTS_ENABLED, enabled).apply()
+}
+
+internal fun getSavedGuidedFollowUpMeditationSec(context: Context): Int {
+    val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    return prefs.getInt(KEY_GUIDED_FOLLOW_UP_MEDITATION_SEC, 0).coerceIn(0, 7200)
+}
+
+internal fun saveGuidedFollowUpMeditationSec(context: Context, seconds: Int) {
+    val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    prefs.edit().putInt(KEY_GUIDED_FOLLOW_UP_MEDITATION_SEC, seconds.coerceIn(0, 7200)).apply()
 }

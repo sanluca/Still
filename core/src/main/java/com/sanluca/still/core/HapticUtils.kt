@@ -28,6 +28,86 @@ internal fun buildFallbackGongTimings(repeatCount: Int): LongArray {
     }
 }
 
+enum class GuidedHapticCue {
+    BREATH_INHALE,
+    BREATH_HOLD,
+    BREATH_EXHALE,
+    RITE_REP_BEAT,
+    RITE_PHASE_PEAK,
+    RITE_COMPLETE,
+    REST_END
+}
+
+internal class HapticWaveform(
+    val timings: LongArray,
+    val amplitudes: IntArray?
+)
+
+internal fun buildGuidedHapticWaveform(
+    cue: GuidedHapticCue,
+    hasAmplitudeControl: Boolean
+): HapticWaveform {
+    return if (hasAmplitudeControl) {
+        when (cue) {
+            GuidedHapticCue.BREATH_INHALE -> HapticWaveform(
+                timings = longArrayOf(40L, 60L, 80L),
+                amplitudes = intArrayOf(35, 85, 130)
+            )
+            GuidedHapticCue.BREATH_HOLD -> HapticWaveform(
+                timings = longArrayOf(45L),
+                amplitudes = intArrayOf(65)
+            )
+            GuidedHapticCue.BREATH_EXHALE -> HapticWaveform(
+                timings = longArrayOf(70L, 70L, 50L, 55L, 65L),
+                amplitudes = intArrayOf(115, 70, 0, 55, 25)
+            )
+            GuidedHapticCue.RITE_REP_BEAT -> HapticWaveform(
+                timings = longArrayOf(35L, 45L),
+                amplitudes = intArrayOf(95, 45)
+            )
+            GuidedHapticCue.RITE_PHASE_PEAK -> HapticWaveform(
+                timings = longArrayOf(30L),
+                amplitudes = intArrayOf(60)
+            )
+            GuidedHapticCue.RITE_COMPLETE -> HapticWaveform(
+                timings = longArrayOf(55L, 75L, 120L, 55L, 75L),
+                amplitudes = intArrayOf(70, 135, 0, 70, 135)
+            )
+            GuidedHapticCue.REST_END -> HapticWaveform(
+                timings = longArrayOf(40L, 70L, 40L, 70L, 55L),
+                amplitudes = intArrayOf(65, 0, 90, 0, 120)
+            )
+        }
+    } else {
+        val fallbackTimings = when (cue) {
+            GuidedHapticCue.BREATH_INHALE -> longArrayOf(0L, 140L)
+            GuidedHapticCue.BREATH_HOLD -> longArrayOf(0L, 45L)
+            GuidedHapticCue.BREATH_EXHALE -> longArrayOf(0L, 90L, 60L, 70L)
+            GuidedHapticCue.RITE_REP_BEAT -> longArrayOf(0L, 75L)
+            GuidedHapticCue.RITE_PHASE_PEAK -> longArrayOf(0L, 35L)
+            GuidedHapticCue.RITE_COMPLETE -> longArrayOf(0L, 130L, 120L, 130L)
+            GuidedHapticCue.REST_END -> longArrayOf(0L, 45L, 70L, 45L, 70L, 60L)
+        }
+        HapticWaveform(timings = fallbackTimings, amplitudes = null)
+    }
+}
+
+private fun dispatchVibrationEffect(vibrator: Vibrator, effect: VibrationEffect) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        val vibrationAttributes = android.os.VibrationAttributes.createForUsage(
+            android.os.VibrationAttributes.USAGE_ALARM
+        )
+        vibrator.vibrate(effect, vibrationAttributes)
+    } else {
+        val audioAttributes = AudioAttributes.Builder()
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .setUsage(AudioAttributes.USAGE_ALARM)
+            .build()
+        @Suppress("DEPRECATION")
+        vibrator.vibrate(effect, audioAttributes)
+    }
+}
+
 fun triggerHapticGong(context: Context, repeatCount: Int = 1) {
     try {
         val vibrator = getSystemVibrator(context)
@@ -57,19 +137,23 @@ fun triggerHapticGong(context: Context, repeatCount: Int = 1) {
             } else {
                 VibrationEffect.createWaveform(buildFallbackGongTimings(count), -1)
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                val vibrationAttributes = android.os.VibrationAttributes.createForUsage(
-                    android.os.VibrationAttributes.USAGE_ALARM
-                )
-                vibrator.vibrate(effect, vibrationAttributes)
+            dispatchVibrationEffect(vibrator, effect)
+        }
+    } catch (_: Exception) {
+    }
+}
+
+fun triggerGuidedHaptic(context: Context, cue: GuidedHapticCue) {
+    try {
+        val vibrator = getSystemVibrator(context)
+        if (vibrator != null && vibrator.hasVibrator()) {
+            val waveform = buildGuidedHapticWaveform(cue, vibrator.hasAmplitudeControl())
+            val effect = if (waveform.amplitudes != null) {
+                VibrationEffect.createWaveform(waveform.timings, waveform.amplitudes, -1)
             } else {
-                val audioAttributes = AudioAttributes.Builder()
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                    .setUsage(AudioAttributes.USAGE_ALARM)
-                    .build()
-                @Suppress("DEPRECATION")
-                vibrator.vibrate(effect, audioAttributes)
+                VibrationEffect.createWaveform(waveform.timings, -1)
             }
+            dispatchVibrationEffect(vibrator, effect)
         }
     } catch (_: Exception) {
     }

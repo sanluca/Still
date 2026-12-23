@@ -34,6 +34,10 @@
 
     <queries>
         <package android:name="com.google.android.apps.healthdata" />
+        <!-- Visibilità pacchetti per sintesi vocale offline (TTS) su Android 11+ senza nuovi permessi -->
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
     </queries>
 
     <application

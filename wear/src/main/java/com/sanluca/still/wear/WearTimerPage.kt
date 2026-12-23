@@ -53,7 +53,20 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.sanluca.still.core.BreathingConfig
+import com.sanluca.still.core.BreathingPattern
+import com.sanluca.still.core.BreathingPhase
+import com.sanluca.still.core.BreathingSnapshot
+import com.sanluca.still.core.FIVE_RITES_MAX_REPS
+import com.sanluca.still.core.FIVE_RITES_MIN_REPS
+import com.sanluca.still.core.FiveRitesConfig
+import com.sanluca.still.core.FiveRitesSnapshot
+import com.sanluca.still.core.FiveRitesStage
+import com.sanluca.still.core.PracticeMode
+import com.sanluca.still.core.TibetanRite
 import com.sanluca.still.core.formatTime
+import com.sanluca.still.core.nextRiteReps
+import com.sanluca.still.core.previousRiteReps
 import com.sanluca.still.wear.ui.theme.LocalStillColors
 
 private val AmbientPrimaryTextColor = Color(0xFFBDBDBD)
@@ -72,6 +85,14 @@ internal data class WearTimerPageUiState(
     val isPreparing: Boolean,
     val isOvertime: Boolean,
     val isInitialState: Boolean,
+    val practiceMode: PracticeMode = PracticeMode.MEDITATION,
+    val fiveRitesFollowUpMeditation: Boolean = false,
+    val isChainedMeditation: Boolean = false,
+    val breathingConfig: BreathingConfig = BreathingConfig(),
+    val breathingSnapshot: BreathingSnapshot? = null,
+    val fiveRitesConfig: FiveRitesConfig = FiveRitesConfig(),
+    val fiveRitesSnapshot: FiveRitesSnapshot? = null,
+    val previewRite: TibetanRite = TibetanRite.RITE_1,
     val selectedTimeInSeconds: Int,
     val timeLeftInSeconds: Int,
     val prepTimeSeconds: Int,
@@ -88,6 +109,10 @@ internal data class WearTimerPageUiState(
 @Immutable
 internal data class WearTimerPageActions(
     val onUpdateTimeSelection: (Int) -> Unit,
+    val onStepBreathingDuration: (Int) -> Unit,
+    val onUpdateFiveRitesReps: (Int) -> Unit,
+    val onCyclePreviewRite: () -> Unit,
+    val onSkipGuidedStage: () -> Unit,
     val onResetTimer: () -> Unit,
     val onSaveAndFinish: (Boolean) -> Unit,
     val onToggleTimer: () -> Unit
@@ -99,72 +124,88 @@ internal fun WearTimerPage(
     actions: WearTimerPageActions,
     modifier: Modifier = Modifier
 ) {
-    val (
-        isAmbient,
-        burnInProtection,
-        ambientShiftStep,
-        isTimerRunning,
-        isPreparing,
-        isOvertime,
-        isInitialState,
-        selectedTimeInSeconds,
-        timeLeftInSeconds,
-        prepTimeSeconds,
-        prepTimeLeftSeconds,
-        overtimeSeconds,
-        progress,
-        currentClockText,
-        overtimeColor,
-        prepColor,
-        showSettingsPage,
-        currentPage
-    ) = uiState
-    val (
-        onUpdateTimeSelection,
-        onResetTimer,
-        onSaveAndFinish,
-        onToggleTimer
-    ) = actions
     val haptic = LocalHapticFeedback.current
     val fontScale = LocalDensity.current.fontScale
-    val burnInShift = if (isAmbient && burnInProtection) {
-        BurnInShiftOffsetsDp[ambientShiftStep.mod(BurnInShiftOffsetsDp.size)]
+    val burnInShift = if (uiState.isAmbient && uiState.burnInProtection) {
+        BurnInShiftOffsetsDp[uiState.ambientShiftStep.mod(BurnInShiftOffsetsDp.size)]
     } else {
         0 to 0
     }
     val ambientOffsetX = burnInShift.first.dp
     val ambientOffsetY = burnInShift.second.dp
 
+    val showMeditationLayout = uiState.practiceMode == PracticeMode.MEDITATION || uiState.isChainedMeditation
+    val showBreathingLayout = uiState.practiceMode == PracticeMode.BREATHING && !uiState.isChainedMeditation
+    val showFiveRitesLayout = uiState.practiceMode == PracticeMode.FIVE_RITES && !uiState.isChainedMeditation
+
     BoxWithConstraints(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.Center
     ) {
         val diameter = minOf(maxWidth, maxHeight)
-        val isPausedState = !isInitialState && !isTimerRunning && !isOvertime
-        val showSideControls = isInitialState || isPausedState || isOvertime
+        val isPausedState = !uiState.isInitialState && !uiState.isTimerRunning && !uiState.isOvertime
+        val showSideControls = uiState.isInitialState || isPausedState || uiState.isOvertime
         val primaryColor = MaterialTheme.colorScheme.primary
         val tertiaryColor = MaterialTheme.colorScheme.tertiary
+        val prepProgress = if (uiState.prepTimeSeconds > 0) {
+            (uiState.prepTimeLeftSeconds.toFloat() / uiState.prepTimeSeconds.toFloat()).coerceIn(0f, 1f)
+        } else {
+            1f
+        }
 
-        // 1. CANVAS PERIMETRALE PULITO (Glow radiale soffuso + Traccia di fondo + Arco di avanzamento)
-        WearTimerPerimeterCanvas(
-            isAmbient = isAmbient,
-            ambientOffsetX = ambientOffsetX,
-            ambientOffsetY = ambientOffsetY,
-            isTimerRunning = isTimerRunning,
-            isPreparing = isPreparing,
-            isOvertime = isOvertime,
-            selectedTimeInSeconds = selectedTimeInSeconds,
-            prepTimeSeconds = prepTimeSeconds,
-            prepTimeLeftSeconds = prepTimeLeftSeconds,
-            progress = progress,
-            primaryColor = primaryColor,
-            tertiaryColor = tertiaryColor,
-            overtimeColor = overtimeColor,
-            prepColor = prepColor
-        )
+        // 1. CANVAS PERIMETRALE / SFONDO GUIDATO
+        when {
+            showBreathingLayout -> WearKumbhakaVesselCanvas(
+                pattern = uiState.breathingConfig.pattern,
+                snapshot = uiState.breathingSnapshot,
+                isAmbient = uiState.isAmbient,
+                ambientOffsetX = ambientOffsetX,
+                ambientOffsetY = ambientOffsetY,
+                isRunning = uiState.isTimerRunning,
+                isInitialState = uiState.isInitialState,
+                isPreparing = uiState.isPreparing,
+                isOvertime = uiState.isOvertime,
+                prepProgress = prepProgress,
+                sessionProgress = uiState.progress,
+                overtimeColor = uiState.overtimeColor,
+                prepColor = uiState.prepColor
+            )
 
-        // 2. CONTENITORE INTERNO IN SAFE-ZONE CIRCOLARE REALE (>=14% verticale, >=14% orizzontale su ore 12/6, equatore ottimizzato)
-        val verticalSafePadding = diameter * 0.14f
+            showFiveRitesLayout -> WearFiveRitesPerimeterRing(
+                config = uiState.fiveRitesConfig,
+                snapshot = uiState.fiveRitesSnapshot,
+                previewRite = uiState.previewRite,
+                isAmbient = uiState.isAmbient,
+                ambientOffsetX = ambientOffsetX,
+                ambientOffsetY = ambientOffsetY,
+                isInitialState = uiState.isInitialState,
+                isPreparing = uiState.isPreparing,
+                isOvertime = uiState.isOvertime,
+                prepProgress = prepProgress,
+                overtimeColor = uiState.overtimeColor,
+                prepColor = uiState.prepColor
+            )
+
+            else -> WearTimerPerimeterCanvas(
+                isAmbient = uiState.isAmbient,
+                ambientOffsetX = ambientOffsetX,
+                ambientOffsetY = ambientOffsetY,
+                isTimerRunning = uiState.isTimerRunning,
+                isPreparing = uiState.isPreparing,
+                isOvertime = uiState.isOvertime,
+                selectedTimeInSeconds = uiState.selectedTimeInSeconds,
+                prepTimeSeconds = uiState.prepTimeSeconds,
+                prepTimeLeftSeconds = uiState.prepTimeLeftSeconds,
+                progress = uiState.progress,
+                primaryColor = primaryColor,
+                tertiaryColor = tertiaryColor,
+                overtimeColor = uiState.overtimeColor,
+                prepColor = uiState.prepColor
+            )
+        }
+
+        // 2. CONTENITORE INTERNO IN SAFE-ZONE CIRCOLARE
+        val verticalSafePadding = diameter * if (showFiveRitesLayout && !uiState.isAmbient) 0.115f else 0.14f
         val equatorHorizontalPadding = diameter * 0.065f
         val polarExtraHorizontalPadding = diameter * 0.08f
         val compactTopRow = fontScale >= 1.25f && diameter < 210.dp
@@ -178,75 +219,299 @@ internal fun WearTimerPage(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             WearTimerTopHeader(
-                isAmbient = isAmbient,
-                isPreparing = isPreparing,
-                isOvertime = isOvertime,
+                uiState = uiState,
                 compactTopRow = compactTopRow,
-                currentClockText = currentClockText,
-                prepColor = prepColor,
-                overtimeColor = overtimeColor,
                 polarExtraHorizontalPadding = polarExtraHorizontalPadding
             )
 
-            WearTimerCenterRow(
-                diameter = diameter,
-                equatorHorizontalPadding = equatorHorizontalPadding,
-                fontScale = fontScale,
-                isAmbient = isAmbient,
-                isTimerRunning = isTimerRunning,
-                isPreparing = isPreparing,
-                isOvertime = isOvertime,
-                isInitialState = isInitialState,
-                showSideControls = showSideControls,
-                selectedTimeInSeconds = selectedTimeInSeconds,
-                timeLeftInSeconds = timeLeftInSeconds,
-                prepTimeLeftSeconds = prepTimeLeftSeconds,
-                overtimeSeconds = overtimeSeconds,
-                primaryColor = primaryColor,
-                prepColor = prepColor,
-                overtimeColor = overtimeColor,
-                onLeftButtonClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    if (isInitialState) {
-                        if (selectedTimeInSeconds > 60) {
-                            onUpdateTimeSelection(selectedTimeInSeconds - 60)
-                        } else if (selectedTimeInSeconds == 60) {
-                            onUpdateTimeSelection(-1)
+            when {
+                showFiveRitesLayout && !uiState.isAmbient && !uiState.isPreparing && !uiState.isOvertime && !isPausedState -> {
+                    WearFiveRitesCenterStage(
+                        diameter = diameter,
+                        fontScale = fontScale,
+                        isInitialState = uiState.isInitialState,
+                        isTimerRunning = uiState.isTimerRunning,
+                        config = uiState.fiveRitesConfig,
+                        snapshot = uiState.fiveRitesSnapshot,
+                        previewRite = uiState.previewRite,
+                        primaryColor = primaryColor,
+                        overtimeColor = uiState.overtimeColor,
+                        prepColor = uiState.prepColor,
+                        onDecreaseReps = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            actions.onUpdateFiveRitesReps(previousRiteReps(uiState.fiveRitesConfig.targetReps))
+                        },
+                        onIncreaseReps = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            actions.onUpdateFiveRitesReps(nextRiteReps(uiState.fiveRitesConfig.targetReps))
+                        },
+                        onCyclePreviewRite = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            actions.onCyclePreviewRite()
+                        },
+                        onSkipStage = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            actions.onSkipGuidedStage()
                         }
-                    } else {
-                        onResetTimer()
-                    }
-                },
-                onRightButtonClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    if (isInitialState) {
-                        onUpdateTimeSelection(if (selectedTimeInSeconds == -1) 60 else selectedTimeInSeconds + 60)
-                    } else {
-                        onSaveAndFinish(false)
-                    }
+                    )
                 }
-            )
+
+                showBreathingLayout && !uiState.isAmbient && uiState.isTimerRunning && !uiState.isPreparing && !uiState.isOvertime -> {
+                    WearBreathingActiveCenter(
+                        diameter = diameter,
+                        fontScale = fontScale,
+                        snapshot = uiState.breathingSnapshot,
+                        timeLeftInSeconds = uiState.timeLeftInSeconds,
+                        primaryColor = primaryColor
+                    )
+                }
+
+                else -> {
+                    val effectiveSelected = if (showBreathingLayout) {
+                        uiState.breathingConfig.totalDurationSec
+                    } else {
+                        uiState.selectedTimeInSeconds
+                    }
+                    WearTimerCenterRow(
+                        diameter = diameter,
+                        equatorHorizontalPadding = equatorHorizontalPadding,
+                        fontScale = fontScale,
+                        isAmbient = uiState.isAmbient,
+                        isTimerRunning = uiState.isTimerRunning,
+                        isPreparing = uiState.isPreparing,
+                        isOvertime = uiState.isOvertime,
+                        isInitialState = uiState.isInitialState && (showMeditationLayout || showBreathingLayout),
+                        showSideControls = showSideControls,
+                        selectedTimeInSeconds = effectiveSelected,
+                        timeLeftInSeconds = uiState.timeLeftInSeconds,
+                        prepTimeLeftSeconds = uiState.prepTimeLeftSeconds,
+                        overtimeSeconds = uiState.overtimeSeconds,
+                        primaryColor = primaryColor,
+                        prepColor = uiState.prepColor,
+                        overtimeColor = uiState.overtimeColor,
+                        onLeftButtonClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            if (uiState.isInitialState) {
+                                if (showBreathingLayout) {
+                                    actions.onStepBreathingDuration(-60)
+                                } else if (uiState.selectedTimeInSeconds > 60) {
+                                    actions.onUpdateTimeSelection(uiState.selectedTimeInSeconds - 60)
+                                } else if (uiState.selectedTimeInSeconds == 60) {
+                                    actions.onUpdateTimeSelection(-1)
+                                }
+                            } else {
+                                actions.onResetTimer()
+                            }
+                        },
+                        onRightButtonClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            if (uiState.isInitialState) {
+                                if (showBreathingLayout) {
+                                    actions.onStepBreathingDuration(60)
+                                } else {
+                                    actions.onUpdateTimeSelection(
+                                        if (uiState.selectedTimeInSeconds == -1) 60 else uiState.selectedTimeInSeconds + 60
+                                    )
+                                }
+                            } else {
+                                actions.onSaveAndFinish(false)
+                            }
+                        }
+                    )
+                }
+            }
 
             WearTimerBottomControls(
                 diameter = diameter,
                 polarExtraHorizontalPadding = polarExtraHorizontalPadding,
-                isAmbient = isAmbient,
-                isTimerRunning = isTimerRunning,
-                isOvertime = isOvertime,
-                isInitialState = isInitialState,
-                overtimeSeconds = overtimeSeconds,
+                isAmbient = uiState.isAmbient,
+                isTimerRunning = uiState.isTimerRunning,
+                isOvertime = uiState.isOvertime,
+                isInitialState = uiState.isInitialState,
+                overtimeSeconds = uiState.overtimeSeconds,
                 primaryColor = primaryColor,
-                overtimeColor = overtimeColor,
-                showSettingsPage = showSettingsPage,
-                currentPage = currentPage,
+                overtimeColor = uiState.overtimeColor,
+                showSettingsPage = uiState.showSettingsPage,
+                currentPage = uiState.currentPage,
                 onActionClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    if (isOvertime) {
-                        onSaveAndFinish(true)
+                    if (uiState.isOvertime) {
+                        actions.onSaveAndFinish(true)
                     } else {
-                        onToggleTimer()
+                        actions.onToggleTimer()
                     }
                 }
+            )
+        }
+    }
+}
+
+internal fun breathingPatternRatioText(pattern: BreathingPattern): String = when (pattern) {
+    BreathingPattern.COHERENT -> "5-5"
+    BreathingPattern.BOX -> "4-4-4-4"
+    BreathingPattern.RELAX_4_7_8 -> "4-7-8"
+}
+
+@Composable
+private fun WearBreathingActiveCenter(
+    diameter: Dp,
+    fontScale: Float,
+    snapshot: BreathingSnapshot?,
+    timeLeftInSeconds: Int,
+    primaryColor: Color
+) {
+    val phaseSecText = "${snapshot?.phaseRemainingSec ?: 1}s"
+    val secondaryText = if (snapshot?.isUnlimited == true) {
+        stringResource(R.string.breath_cycle_format, snapshot.currentCycle)
+    } else {
+        formatTime(timeLeftInSeconds.coerceAtLeast(0))
+    }
+    val mainSp = ((diameter.value * 0.165f) / fontScale.coerceAtLeast(1f)).coerceIn(18f, 34f)
+    val subSp = (11.5f / fontScale.coerceAtLeast(1f)).coerceIn(9.5f, 12f)
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Text(
+            text = phaseSecText,
+            fontSize = mainSp.sp,
+            maxLines = 1,
+            softWrap = false,
+            color = MaterialTheme.colorScheme.onBackground,
+            style = TextStyle(
+                fontFeatureSettings = "tnum",
+                fontWeight = FontWeight.Light
+            )
+        )
+        Text(
+            text = secondaryText,
+            fontSize = subSp.sp,
+            maxLines = 1,
+            softWrap = false,
+            color = primaryColor.copy(alpha = 0.88f),
+            style = TextStyle(
+                fontFeatureSettings = "tnum",
+                fontWeight = FontWeight.Medium
+            )
+        )
+    }
+}
+
+@Composable
+private fun WearFiveRitesCenterStage(
+    diameter: Dp,
+    fontScale: Float,
+    isInitialState: Boolean,
+    isTimerRunning: Boolean,
+    config: FiveRitesConfig,
+    snapshot: FiveRitesSnapshot?,
+    previewRite: TibetanRite,
+    primaryColor: Color,
+    overtimeColor: Color,
+    prepColor: Color,
+    onDecreaseReps: () -> Unit,
+    onIncreaseReps: () -> Unit,
+    onCyclePreviewRite: () -> Unit,
+    onSkipStage: () -> Unit
+) {
+    val sideBtnTouchSize = (diameter * 0.175f).coerceIn(34.dp, 42.dp)
+    val sideBtnVisualSize = (diameter * 0.148f).coerceIn(26.dp, 34.dp)
+    val iconSp = (14f / fontScale.coerceAtLeast(1f)).coerceAtLeast(10f)
+    val silhouetteSide = (diameter * 0.34f).coerceIn(60.dp, 86.dp)
+
+    val centerCaption = when {
+        isInitialState -> stringResource(R.string.five_rites_reps_short, config.targetReps)
+        snapshot?.stage == FiveRitesStage.REST ->
+            "${snapshot.stageRemainingSec}s · ${stringResource(R.string.five_rites_rest_hint)}"
+        snapshot?.isTimedRite == true -> "${snapshot.stageRemainingSec}s"
+        snapshot != null -> stringResource(R.string.five_rites_rep_counter, snapshot.currentRep, snapshot.targetReps)
+        else -> stringResource(R.string.five_rites_reps_short, config.targetReps)
+    }
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
+    ) {
+        if (isInitialState) {
+            WearTimerSideCircleButton(
+                symbol = "−",
+                iconSp = iconSp,
+                touchSize = sideBtnTouchSize,
+                visualSize = sideBtnVisualSize,
+                accentColor = primaryColor,
+                borderAccentColor = primaryColor,
+                enabled = config.targetReps > FIVE_RITES_MIN_REPS,
+                onClick = onDecreaseReps
+            )
+        } else {
+            Spacer(modifier = Modifier.size(sideBtnTouchSize))
+        }
+
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .then(
+                    if (isInitialState) {
+                        Modifier
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable(onClick = onCyclePreviewRite)
+                    } else {
+                        Modifier
+                    }
+                ),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(1.dp)
+        ) {
+            WearSumiEPoseSilhouette(
+                snapshot = snapshot,
+                previewRite = previewRite,
+                isRunning = isTimerRunning,
+                isInitialState = isInitialState,
+                isPreparing = false,
+                isOvertime = false,
+                overtimeColor = overtimeColor,
+                prepColor = prepColor,
+                modifier = Modifier.size(silhouetteSide)
+            )
+            Text(
+                text = centerCaption,
+                fontSize = (11f / fontScale.coerceAtLeast(1f)).coerceIn(9.5f, 11.5f).sp,
+                lineHeight = 13.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.92f),
+                style = TextStyle(
+                    fontFeatureSettings = "tnum",
+                    fontWeight = FontWeight.Medium
+                )
+            )
+        }
+
+        if (isInitialState) {
+            WearTimerSideCircleButton(
+                symbol = "+",
+                iconSp = iconSp,
+                touchSize = sideBtnTouchSize,
+                visualSize = sideBtnVisualSize,
+                accentColor = primaryColor,
+                borderAccentColor = primaryColor,
+                enabled = config.targetReps < FIVE_RITES_MAX_REPS,
+                onClick = onIncreaseReps
+            )
+        } else {
+            WearTimerSideCircleButton(
+                symbol = "›",
+                iconSp = (16f / fontScale.coerceAtLeast(1f)).coerceAtLeast(12f),
+                touchSize = sideBtnTouchSize,
+                visualSize = sideBtnVisualSize,
+                accentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                borderAccentColor = MaterialTheme.colorScheme.outline,
+                enabled = isTimerRunning,
+                onClick = onSkipStage
             )
         }
     }
@@ -269,7 +534,6 @@ private fun WearTimerPerimeterCanvas(
     overtimeColor: Color,
     prepColor: Color
 ) {
-    // Animazione di pulsazione lenta del respiro: attiva solo con timer in esecuzione e non in ambient
     val breathGlowAlphaState: State<Float>? = if (isTimerRunning && !isAmbient) {
         val infiniteTransition = rememberInfiniteTransition(label = "wear_breath_transition")
         infiniteTransition.animateFloat(
@@ -320,7 +584,6 @@ private fun WearTimerPerimeterCanvas(
                     val shiftPxY = if (isAmbient) ambientOffsetY.toPx() * 0.75f else 0f
                     val effectiveTopLeft = Offset(arcTopLeft.x + shiftPxX, arcTopLeft.y + shiftPxY)
 
-                    // A) Bagliore radiale centrale molto soffuso (solo in modalità attiva, spento in Ambient)
                     if (!isAmbient) {
                         val glowAlpha = breathGlowAlphaState?.value ?: 0.10f
                         drawCircle(
@@ -331,7 +594,6 @@ private fun WearTimerPerimeterCanvas(
                         )
                     }
 
-                    // B) Traccia circolare sottile di fondo a 360°
                     if (ringTrackColor != Color.Transparent) {
                         drawArc(
                             color = ringTrackColor,
@@ -344,7 +606,6 @@ private fun WearTimerPerimeterCanvas(
                         )
                     }
 
-                    // C) Arco perimetrale di avanzamento
                     val sweepAngle = when {
                         isPreparing -> (prepTimeLeftSeconds.toFloat() / prepTimeSeconds.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f) * 360f
                         isOvertime -> 360f
@@ -402,32 +663,54 @@ private fun WearTimerPerimeterCanvas(
 
 @Composable
 private fun WearTimerTopHeader(
-    isAmbient: Boolean,
-    isPreparing: Boolean,
-    isOvertime: Boolean,
+    uiState: WearTimerPageUiState,
     compactTopRow: Boolean,
-    currentClockText: String,
-    prepColor: Color,
-    overtimeColor: Color,
     polarExtraHorizontalPadding: Dp
 ) {
     val statusText = when {
-        isPreparing -> stringResource(R.string.text_prepare)
-        isOvertime -> stringResource(R.string.status_extra)
+        uiState.isPreparing -> stringResource(R.string.text_prepare)
+        uiState.isOvertime -> stringResource(R.string.status_extra)
+        uiState.isChainedMeditation -> stringResource(R.string.status_chained_meditation)
+        uiState.practiceMode == PracticeMode.BREATHING -> {
+            if (uiState.isTimerRunning && !uiState.isAmbient && uiState.breathingSnapshot != null) {
+                when (uiState.breathingSnapshot.phase) {
+                    BreathingPhase.INHALE -> stringResource(R.string.breath_phase_inhale)
+                    BreathingPhase.HOLD_IN, BreathingPhase.HOLD_OUT -> stringResource(R.string.breath_phase_hold)
+                    BreathingPhase.EXHALE -> stringResource(R.string.breath_phase_exhale)
+                }
+            } else {
+                "${stringResource(R.string.status_breathing)} · ${breathingPatternRatioText(uiState.breathingConfig.pattern)}"
+            }
+        }
+        uiState.practiceMode == PracticeMode.FIVE_RITES -> {
+            val snap = uiState.fiveRitesSnapshot
+            when {
+                !uiState.isInitialState && snap != null && snap.stage == FiveRitesStage.REST ->
+                    stringResource(R.string.five_rites_rest_header, snap.nextRite?.number ?: snap.currentRite.number)
+                !uiState.isInitialState && snap != null ->
+                    stringResource(R.string.five_rites_rite_header, snap.currentRite.number, 5)
+                uiState.fiveRitesFollowUpMeditation ->
+                    stringResource(R.string.practice_five_rites_meditation_short)
+                else ->
+                    "${stringResource(R.string.status_five_rites)} · R${uiState.previewRite.number}"
+            }
+        }
         else -> stringResource(R.string.status_still)
     }
+
     val statusColor = when {
-        isAmbient -> AmbientSecondaryTextColor
-        isPreparing -> prepColor
-        isOvertime -> overtimeColor
+        uiState.isAmbient -> AmbientSecondaryTextColor
+        uiState.isPreparing -> uiState.prepColor
+        uiState.isOvertime -> uiState.overtimeColor
+        uiState.practiceMode == PracticeMode.BREATHING && uiState.isTimerRunning -> MaterialTheme.colorScheme.primary
         else -> LocalStillColors.current.titleColor
     }
-    val clockColor = if (isAmbient) {
+    val clockColor = if (uiState.isAmbient) {
         AmbientSecondaryTextColor
     } else {
         MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
     }
-    val hideDuplicateAmbientPrepare = isAmbient && isPreparing
+    val hideDuplicateAmbientPrepare = uiState.isAmbient && uiState.isPreparing
 
     Column(
         modifier = Modifier
@@ -437,7 +720,7 @@ private fun WearTimerTopHeader(
     ) {
         if (hideDuplicateAmbientPrepare) {
             Text(
-                text = currentClockText,
+                text = uiState.currentClockText,
                 fontSize = 11.sp,
                 lineHeight = 13.sp,
                 maxLines = 1,
@@ -450,7 +733,7 @@ private fun WearTimerTopHeader(
             )
         } else if (compactTopRow) {
             Text(
-                text = "$currentClockText · $statusText",
+                text = "${uiState.currentClockText} · $statusText",
                 fontSize = 11.sp,
                 lineHeight = 13.sp,
                 maxLines = 1,
@@ -464,7 +747,7 @@ private fun WearTimerTopHeader(
             )
         } else {
             Text(
-                text = currentClockText,
+                text = uiState.currentClockText,
                 fontSize = 11.sp,
                 lineHeight = 13.sp,
                 maxLines = 1,
@@ -479,7 +762,7 @@ private fun WearTimerTopHeader(
                 text = statusText,
                 fontSize = 11.sp,
                 lineHeight = 13.sp,
-                fontWeight = if (!isAmbient && !isPreparing && !isOvertime) FontWeight.Medium else FontWeight.Normal,
+                fontWeight = if (!uiState.isAmbient && !uiState.isPreparing && !uiState.isOvertime) FontWeight.Medium else FontWeight.Normal,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 color = statusColor
@@ -509,7 +792,6 @@ private fun WearTimerCenterRow(
     onLeftButtonClick: () -> Unit,
     onRightButtonClick: () -> Unit
 ) {
-    // Touch target proporzionale: 36 dp su quadranti compatti, fino a 44 dp sui quadranti grandi
     val sideBtnTouchSize = (diameter * 0.18f).coerceIn(36.dp, 44.dp)
     val sideBtnVisualSize = (diameter * 0.155f).coerceIn(28.dp, 36.dp)
     val canDecrease = selectedTimeInSeconds != -1
@@ -572,7 +854,6 @@ private fun WearTimerCenterRow(
             )
         }
 
-        // Testo del timer adattivo (nessuna collisione con fontScale massimo)
         Box(
             modifier = Modifier
                 .weight(1f)
@@ -685,7 +966,6 @@ private fun WearTimerBottomControls(
             .padding(horizontal = polarExtraHorizontalPadding),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // Indicatore orizzontale delle 2 pagine (Timer / Impostazioni)
         if (showSettingsPage && !isAmbient) {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -707,7 +987,6 @@ private fun WearTimerBottomControls(
         }
 
         if (isAmbient) {
-            // In Ambient Mode evita di disegnare il bordo del pulsante disabilitato
             Spacer(modifier = Modifier.height(pillMinHeight))
         } else {
             val bottomText = when {

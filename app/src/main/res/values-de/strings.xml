@@ -4,6 +4,7 @@
     <string name="toast_health_permission_denied">Health Connect-Berechtigung nicht erteilt</string>
     <string name="toast_health_install">Play Store wird zum Installieren/Aktualisieren von Health Connect geöffnet…</string>
     <string name="toast_health_unsupported">Health Connect wird auf diesem Gerät nicht unterstützt.</string>
+    <string name="toast_health_mindfulness_unsupported">Achtsamkeitssitzungen erfordern ein Android- / Health Connect-Update auf diesem Gerät.</string>
     <string name="toast_session_saved_health">Sitzung (%1$d s) in Health Connect gesichert!</string>
     <string name="toast_session_saved_history">Sitzung (%1$d s) im Verlauf gesichert!</string>
     <string name="toast_session_deleted">Sitzung gelöscht!</string>
@@ -79,7 +80,7 @@
     <string name="button_delete">Löschen</string>
     <string name="button_cancel">Abbrechen</string>
     <string name="privacy_dialog_title">Datenschutz &amp; Gesundheit</string>
-    <string name="privacy_dialog_health_usage">Still verbindet sich ausschließlich mit Google Health Connect, um abgeschlossene Meditationssitzungen als MindfulnessSessionRecord zu speichern (Startzeit, Endzeit und Dauer).</string>
+    <string name="privacy_dialog_health_usage">Still verbindet sich ausschließlich mit Google Health Connect, um abgeschlossene Meditations-, Atem- und achtsame Bewegungssitzungen als MindfulnessSessionRecord zu speichern (Startzeit, Endzeit und Dauer).</string>
     <string name="privacy_dialog_health_guarantee">Deine Gesundheitsdaten bleiben strikt auf deinem Gerät und in Health Connect. Still liest, sammelt, verkauft oder teilt keinerlei persönliche oder gesundheitliche Daten mit Dritten oder externen Servern.</string>
     <string name="privacy_dialog_button_policy">Datenschutzerklärung lesen</string>
     <string name="privacy_dialog_button_understand">Verstanden</string>
@@ -190,6 +191,71 @@
     <string name="reminder_notification_title">Zeit für Ruhe</string>
     <string name="reminder_notification_body">Nimm dir ein paar ruhige Minuten zum Meditieren mit Still.</string>
     <string name="health_session_notes">Meditationssitzung aufgezeichnet mit Still</string>
+    <string name="health_session_title_breathing">Still · Atmung</string>
+    <string name="health_session_notes_breathing">Geführte Atemsitzung aufgezeichnet mit Still</string>
+    <string name="health_session_title_five_rites">Still · Fünf Tibeter</string>
+    <string name="health_session_notes_five_rites">Achtsame Bewegungssitzung (Fünf Tibeter) aufgezeichnet mit Still</string>
+    <string name="notification_breathing">Geführte Atmung läuft</string>
+    <string name="notification_five_rites">Fünf Tibeter laufen</string>
+    <string name="tts_breath_inhale">Einatmen</string>
+    <string name="tts_breath_hold">Halten</string>
+    <string name="tts_breath_exhale">Ausatmen</string>
+    <string name="rite_name_1">Drehen</string>
+    <string name="rite_name_2">Beinheben</string>
+    <string name="rite_name_3">Kniender Bogen</string>
+    <string name="rite_name_4">Tisch</string>
+    <string name="rite_name_5">Zwei Hunde</string>
+    <string name="tts_rite_start_reps">Ritus %1$d, %2$s. %3$d Wiederholungen.</string>
+    <string name="tts_rite_start_timed">Ritus %1$d, %2$s. %3$d Sekunden.</string>
+    <string name="tts_rite_rest">Pause. Als Nächstes: Ritus %1$d, %2$s.</string>
+    <string name="tts_session_complete">Übung abgeschlossen.</string>
+    <string name="tts_chained_meditation_start">Die stille Meditation beginnt.</string>
+    <string name="practice_mode_meditation">Meditation</string>
+    <string name="practice_mode_breathing">Atmung</string>
+    <string name="practice_mode_five_rites">5 Tibeter</string>
+    <string name="practice_mode_five_rites_full">Fünf Tibeter</string>
+    <string name="status_breathing">Geführte Atmung</string>
+    <string name="status_five_rites">Fünf Tibeter</string>
+    <string name="status_chained_meditation">Stille Meditation</string>
+    <string name="button_start_breathing">Atmung starten</string>
+    <string name="button_start_five_rites">5 Tibeter starten</string>
+    <string name="button_guided_options">Optionen</string>
+    <string name="button_skip_rite">Ritus überspringen</string>
+    <string name="button_skip_rest">Pause überspringen</string>
+    <string name="breathing_pattern_coherent">Kohärent 5-5</string>
+    <string name="breathing_pattern_box">Box 4-4-4-4</string>
+    <string name="breathing_pattern_478">Entspannung 4-7-8</string>
+    <string name="breathing_pattern_coherent_short">5-5</string>
+    <string name="breathing_pattern_box_short">4-4-4-4</string>
+    <string name="breathing_pattern_478_short">4-7-8</string>
+    <string name="breathing_cycle_format">Zyklus %1$d</string>
+    <string name="five_rites_reps_label">%1$d Wdh</string>
+    <string name="five_rites_rite_header">Ritus %1$d · %2$s</string>
+    <string name="five_rites_rest_header">Pause · Nächster: Ritus %1$d</string>
+    <string name="five_rites_rep_progress">%1$d / %2$d</string>
+    <string name="five_rites_completed_label">Sequenz abgeschlossen</string>
+    <string name="dialog_guided_options_title">Optionen für geführte Praxis</string>
+    <string name="guided_tts_title">Offline-Sprachführung (TTS)</string>
+    <string name="guided_tts_subtitle" formatted="false">Nutzt nur lokale Gerätestimmen, 100% offline. Stumm im Modus Nur Vibration.</string>
+    <string name="guided_followup_title">Stille Meditation danach:</string>
+    <string name="guided_followup_off">Aus</string>
+    <string name="guided_followup_min">%1$dm</string>
+    <string name="guided_breathing_pattern_title">Atemrhythmus:</string>
+    <string name="guided_rite1_mode_title">Ritus 1 (Drehen):</string>
+    <string name="guided_rite1_mode_reps">Wiederholungen</string>
+    <string name="guided_rite1_mode_timed">Nach Zeit</string>
+    <string name="guided_rite1_mode_skip">Überspringen</string>
+    <string name="guided_rite1_duration_title">Dauer Ritus 1:</string>
+    <string name="guided_cadence_title">Tempo pro Wiederholung:</string>
+    <string name="guided_rest_title">Pause zwischen den Riten:</string>
+    <string name="guided_sec_format">%1$ds</string>
+    <string name="settings_guided_section_title">Geführte Praxis (Atmung &amp; 5 Tibeter)</string>
+    <string name="settings_guided_configure">Geführte Praxis einrichten</string>
+    <string name="settings_practice_mode_title">Praxis:</string>
+    <string name="practice_mode_five_rites_meditation">5 Tibeter + Meditation</string>
+    <string name="status_five_rites_meditation">5 Tibeter + Meditation</string>
+    <string name="button_start_five_rites_meditation">5 Tibeter + Meditation starten</string>
+    <string name="five_rites_rest_hands_on_hips_hint">Hände an die Hüften · Tief atmen</string>
     <string name="button_ok">OK</string>
     <string name="opening_impermanence_quote">Denke daran: Alles ist vergänglich.</string>
     <string name="cd_settings_button">Optionen</string>
@@ -200,14 +266,14 @@
     <string name="guide_section_meditate_title">So meditierst du</string>
     <string name="guide_section_meditate_body">Wähle eine Dauer, starte den Timer, schließe die Augen und folge deinem natürlichen Atem; schweifen die Gedanken ab, führe sie sanft zurück. Denke daran: Alles ist vergänglich.</string>
     <string name="guide_section_about_title">Was ist Still</string>
-    <string name="guide_section_about_body">Still ist ein ruhiger, minimalistischer Meditationstimer. Er bietet echte Aufnahmen tibetischer Klangschalen und lokale Hintergrundklänge komplett offline, mit lokaler Wear OS-Synchronisation und optionaler Speicherung in Google Health Connect.</string>
+    <string name="guide_section_about_body">Still ist ein ruhiger, minimalistischer Begleiter für Stille Meditation, Geführte Atmung und die 5 Tibeter. Er bietet echte tibetische Klangschalen, lokale Hintergrundklänge und lokale Sprachführung komplett offline, mit lokaler Wear OS-Synchronisation und optionaler Speicherung in Google Health Connect.</string>
     <string name="guide_section_privacy_title">Datenschutz auf einen Blick</string>
     <string name="guide_section_privacy_body">Kein Konto, keine Werbung und keine externen Server. Die App benötigt keinen Internetzugang: Einstellungen, Verlauf und Sitzungen bleiben strikt lokal auf Smartphone und Uhr.</string>
     <string name="whats_new_dialog_title">Neu in Still v%1$s</string>
     <string-array name="whats_new_items">
-        <item>• Anpassbare Glockenschläge und Vibrationen: wähle 1, 2 oder 3 separat für Start, Zwischenintervalle und Sitzungsende auf dem Smartphone (globale Optionen und Presets) sowie auf Wear OS.</item>
-        <item>• Neues Zwischenintervall auf Wear OS (Aus, 1m–60m) mit konfigurierbaren 1, 2 oder 3 Schlägen oder Vibrationen.</item>
-        <item>• Aufgeräumteres Wear OS-Menü im Modus Nur Vibration: Glockenlautstärke und Klangauswahl werden automatisch ausgeblendet.</item>
-        <item>• Wear OS-Feinschliff: geschwungene Bildlaufleiste in den Einstellungen, automatische Kronenfokus-Wiederherstellung nach der Puls-Berechtigung und 12h/24h-Systemuhrformat.</item>
+        <item>• Geführte Atmung mit dem 3D-Kumbhaka-Gefäß: PBR-Rauchglas mit ruhigem Flüssiglicht, Neigungsreaktion und den Rhythmen Kohärent (5-5), Box (4-4-4-4) oder Entspannung (4-7-8) samt optionaler stiller Meditation.</item>
+        <item>• Die 5 Tibeter &amp; Ablauf 5 Tibeter + Meditation: getreu The Eye of Revelation mit fließender Sumi-e-Kalligrafie (3–21 ungerade Wiederholungen, Ritus 1 nach Wdh./Zeit/Aus und Pause mit Händen an den Hüften).</item>
+        <item>• Offline-Sprachführung (TTS) &amp; einheitliche Praxiswahl: wechsle zwischen Meditation, Atmung, 5 Tibeter und 5 Tibeter + Meditation direkt unter Optionen → Stil, 100 % offline ohne neue Berechtigungen.</item>
+        <item>• Wear OS 5.0.0 &amp; neue OLED-Kachel: alle vier Praktiken am Handgelenk mit Kumbhaka-Gefäß und Sumi-e-Figuren sowie eine neue tiefschwarze Kachel mit Praxiswechsel per Fingertipp.</item>
     </string-array>
 </resources>

@@ -14,8 +14,19 @@ import androidx.wear.tiles.TileService
 import com.sanluca.still.core.ALERT_MODE_BOTH
 import com.sanluca.still.core.ALERT_MODE_SOUND
 import com.sanluca.still.core.ALERT_MODE_VIBRATION
+import com.sanluca.still.core.BreathingConfig
+import com.sanluca.still.core.BreathingEngine
+import com.sanluca.still.core.BreathingPattern
+import com.sanluca.still.core.BreathingSnapshot
+import com.sanluca.still.core.FiveRitesConfig
+import com.sanluca.still.core.FiveRitesEngine
+import com.sanluca.still.core.FiveRitesEvent
+import com.sanluca.still.core.FiveRitesSnapshot
+import com.sanluca.still.core.PracticeMode
+import com.sanluca.still.core.RiteOneMode
 import com.sanluca.still.core.cancelGongVibration
 import com.sanluca.still.core.playGongSound
+import com.sanluca.still.core.triggerGuidedHaptic
 import com.sanluca.still.core.triggerHapticGong
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -36,7 +47,15 @@ internal data class WearTimerSnapshot(
     val isOvertime: Boolean = false,
     val overtimeSeconds: Int = 0,
     val initialTime: Int = 300,
-    val sessionStartEpochMilli: Long? = null
+    val sessionStartEpochMilli: Long? = null,
+    val practiceMode: PracticeMode = PracticeMode.MEDITATION,
+    val isChainedMeditation: Boolean = false,
+    val chainedMeditationPlannedSeconds: Int = 0,
+    val breathingSnapshot: BreathingSnapshot? = null,
+    val fiveRitesSnapshot: FiveRitesSnapshot? = null,
+    val guidedElapsedMs: Long = 0L,
+    val guidedActualElapsedMs: Long = 0L,
+    val isGuidedCompleted: Boolean = false
 )
 
 class StillTimerService : Service() {
@@ -49,6 +68,12 @@ class StillTimerService : Service() {
     @Volatile private var isCurrentlyPreparing = false
     @Volatile private var isStoppingForPause = false
     @Volatile private var activeSessionStartEpochMilli: Long? = null
+    @Volatile private var activePracticeMode: PracticeMode = PracticeMode.MEDITATION
+    @Volatile private var isInChainedMeditation: Boolean = false
+    @Volatile private var activeFiveRitesConfig: FiveRitesConfig? = null
+    @Volatile private var activeGuidedBaseRealtimeMs: Long = 0L
+    @Volatile private var activeGuidedStartOffsetMs: Long = 0L
+    @Volatile private var guidedStageJumpDeltaMs: Long = 0L
     private var wakeLock: PowerManager.WakeLock? = null
     private var timerJob: Job? = null
     private var gongJob: Job? = null
@@ -59,7 +84,10 @@ class StillTimerService : Service() {
         private val _timerState = MutableStateFlow(WearTimerSnapshot())
         internal val timerState: StateFlow<WearTimerSnapshot> = _timerState.asStateFlow()
 
-        internal fun clearPausedSnapshot(selectedTimeSeconds: Int = 300) {
+        internal fun clearPausedSnapshot(
+            selectedTimeSeconds: Int = 300,
+            practiceMode: PracticeMode = PracticeMode.MEDITATION
+        ) {
             _timerState.value = WearTimerSnapshot(
                 isRunning = false,
                 isPaused = false,
@@ -69,7 +97,15 @@ class StillTimerService : Service() {
                 isOvertime = false,
                 overtimeSeconds = 0,
                 initialTime = selectedTimeSeconds,
-                sessionStartEpochMilli = null
+                sessionStartEpochMilli = null,
+                practiceMode = practiceMode,
+                isChainedMeditation = false,
+                chainedMeditationPlannedSeconds = 0,
+                breathingSnapshot = null,
+                fiveRitesSnapshot = null,
+                guidedElapsedMs = 0L,
+                guidedActualElapsedMs = 0L,
+                isGuidedCompleted = false
             )
         }
 
@@ -81,10 +117,12 @@ class StillTimerService : Service() {
 
         private const val WAKELOCK_MARGIN_MS = 15 * 60 * 1000L
         private const val WAKELOCK_RENEW_SEC = 10 * 60
+        private const val GUIDED_TICK_MS = 100L
 
         internal const val ACTION_START = "START"
         internal const val ACTION_PAUSE = "PAUSE"
         internal const val ACTION_STOP = "STOP"
+        internal const val ACTION_SKIP_GUIDED_STAGE = "SKIP_GUIDED_STAGE"
 
         internal const val EXTRA_FREQ = "FREQ"
         internal const val EXTRA_TIME = "TIME"
@@ -99,6 +137,20 @@ class StillTimerService : Service() {
         internal const val EXTRA_INTERVAL_COUNT = "INTERVAL_COUNT"
         internal const val EXTRA_END_COUNT = "END_COUNT"
         internal const val EXTRA_ELAPSED_OFFSET = "ELAPSED_OFFSET"
+
+        internal const val EXTRA_PRACTICE_MODE = "PRACTICE_MODE"
+        internal const val EXTRA_BREATHING_PATTERN = "BREATHING_PATTERN"
+        internal const val EXTRA_BREATHING_DURATION_SEC = "BREATHING_DURATION_SEC"
+        internal const val EXTRA_FIVE_RITES_REPS = "FIVE_RITES_REPS"
+        internal const val EXTRA_FIVE_RITES_RITE1_MODE = "FIVE_RITES_RITE1_MODE"
+        internal const val EXTRA_FIVE_RITES_RITE1_DURATION_SEC = "FIVE_RITES_RITE1_DURATION_SEC"
+        internal const val EXTRA_FIVE_RITES_CADENCE_SEC = "FIVE_RITES_CADENCE_SEC"
+        internal const val EXTRA_FIVE_RITES_REST_SEC = "FIVE_RITES_REST_SEC"
+        internal const val EXTRA_GUIDED_ELAPSED_MS = "GUIDED_ELAPSED_MS"
+        internal const val EXTRA_GUIDED_ACTUAL_ELAPSED_MS = "GUIDED_ACTUAL_ELAPSED_MS"
+        internal const val EXTRA_FOLLOW_UP_MEDITATION_SEC = "FOLLOW_UP_MEDITATION_SEC"
+        internal const val EXTRA_IS_CHAINED_MEDITATION = "IS_CHAINED_MEDITATION"
+        internal const val EXTRA_CHAINED_PLANNED_SEC = "CHAINED_PLANNED_SEC"
     }
 
     override fun onCreate() {
@@ -107,64 +159,177 @@ class StillTimerService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_START) {
-            val hrEnabledAndGranted = shouldTrackHeartRate(this)
-            val fgsType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                if (hrEnabledAndGranted) {
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE or ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH
-                } else {
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
-                }
+        when (intent?.action) {
+            ACTION_START -> handleStartAction(intent)
+            ACTION_SKIP_GUIDED_STAGE -> handleSkipGuidedStage()
+            ACTION_PAUSE -> {
+                isStoppingForPause = true
+                stopTimer(keepPausedState = true)
+                stopSelf(startId)
+            }
+            ACTION_STOP -> {
+                isStoppingForPause = false
+                stopTimer(keepPausedState = false)
+                stopSelf(startId)
+            }
+        }
+        return START_NOT_STICKY
+    }
+
+    private fun handleStartAction(intent: Intent) {
+        val hrEnabledAndGranted = shouldTrackHeartRate(this)
+        val fgsType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            if (hrEnabledAndGranted) {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE or ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH
             } else {
-                0
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
             }
+        } else {
+            0
+        }
 
-            if (isTimerRunning) {
-                val existingNotification = ongoingActivityHelper.buildExistingNotificationOrNull()
-                if (existingNotification != null) {
-                    startForegroundCompat(existingNotification, fgsType)
-                    return START_NOT_STICKY
-                }
+        if (isTimerRunning) {
+            val existingNotification = ongoingActivityHelper.buildExistingNotificationOrNull()
+            if (existingNotification != null) {
+                startForegroundCompat(existingNotification, fgsType)
+                return
             }
+        }
 
-            val freq = intent.getDoubleExtra(EXTRA_FREQ, 432.0)
-            val selectedTime = intent.getIntExtra(EXTRA_TIME, 300) // This is current time left when resuming
-            val initialTime = intent.getIntExtra(EXTRA_INITIAL_TIME, selectedTime)
-            val prepTime = intent.getIntExtra(EXTRA_PREP, 0)
-            val alertMode = intent.getIntExtra(EXTRA_ALERT_MODE, ALERT_MODE_BOTH)
-            val gongVolume = intent.getIntExtra(EXTRA_VOLUME, 100)
-            val isOvertimeStart = intent.getBooleanExtra(EXTRA_IS_OVERTIME, false)
-            val overtimeSecsStart = intent.getIntExtra(EXTRA_OVERTIME_SECONDS, 0)
-            val intervalMins = intent.getIntExtra(EXTRA_INTERVAL_MINS, 0).coerceIn(0, 999)
-            val startCount = intent.getIntExtra(EXTRA_START_COUNT, 1).coerceIn(1, 3)
-            val intervalCount = intent.getIntExtra(EXTRA_INTERVAL_COUNT, 1).coerceIn(1, 3)
-            val endCount = intent.getIntExtra(EXTRA_END_COUNT, 3).coerceIn(1, 3)
-            val fallbackElapsedOffset = if (prepTime < 0) {
-                when {
-                    initialTime == -1 -> selectedTime.coerceAtLeast(0)
-                    isOvertimeStart -> initialTime.coerceAtLeast(0) + overtimeSecsStart.coerceAtLeast(0)
-                    else -> (initialTime - selectedTime).coerceAtLeast(0)
-                }
-            } else {
-                0
-            }
-            val elapsedOffset = intent.getIntExtra(EXTRA_ELAPSED_OFFSET, fallbackElapsedOffset).coerceAtLeast(0)
-
-            val notification = ongoingActivityHelper.buildInitialForegroundNotification(
-                prepTime = prepTime,
-                isOvertimeStart = isOvertimeStart,
-                overtimeSecsStart = overtimeSecsStart,
-                selectedTime = selectedTime,
-                initialTime = initialTime
+        val practiceMode = if (intent.hasExtra(EXTRA_PRACTICE_MODE)) {
+            PracticeMode.fromId(intent.getStringExtra(EXTRA_PRACTICE_MODE))
+        } else {
+            getSavedPracticeMode(this)
+        }
+        val freq = intent.getDoubleExtra(EXTRA_FREQ, 432.0)
+        val selectedTime = intent.getIntExtra(EXTRA_TIME, 300)
+        val initialTime = intent.getIntExtra(EXTRA_INITIAL_TIME, selectedTime)
+        val prepTime = intent.getIntExtra(EXTRA_PREP, 0)
+        val alertMode = intent.getIntExtra(EXTRA_ALERT_MODE, ALERT_MODE_BOTH)
+        val gongVolume = intent.getIntExtra(EXTRA_VOLUME, 100)
+        val isOvertimeStart = intent.getBooleanExtra(EXTRA_IS_OVERTIME, false)
+        val overtimeSecsStart = intent.getIntExtra(EXTRA_OVERTIME_SECONDS, 0)
+        val intervalMins = intent.getIntExtra(EXTRA_INTERVAL_MINS, 0).coerceIn(0, 999)
+        val startCount = intent.getIntExtra(EXTRA_START_COUNT, 1).coerceIn(1, 3)
+        val intervalCount = intent.getIntExtra(EXTRA_INTERVAL_COUNT, 1).coerceIn(1, 3)
+        val endCount = intent.getIntExtra(EXTRA_END_COUNT, 3).coerceIn(1, 3)
+        val isResume = prepTime < 0
+        val resumeInChained = isResume && intent.getBooleanExtra(
+            EXTRA_IS_CHAINED_MEDITATION,
+            _timerState.value.isChainedMeditation
+        )
+        val followUpMeditationSec = intent.getIntExtra(EXTRA_FOLLOW_UP_MEDITATION_SEC, 0)
+        val resumeChainedPlannedSec = if (resumeInChained) {
+            intent.getIntExtra(
+                EXTRA_CHAINED_PLANNED_SEC,
+                _timerState.value.chainedMeditationPlannedSeconds.takeIf { it != 0 } ?: followUpMeditationSec
             )
+        } else {
+            followUpMeditationSec
+        }
 
-            if (!hrEnabledAndGranted) {
-                clearHeartRateSamples()
+        val fallbackElapsedOffset = if (isResume) {
+            when {
+                initialTime == -1 -> selectedTime.coerceAtLeast(0)
+                isOvertimeStart -> initialTime.coerceAtLeast(0) + overtimeSecsStart.coerceAtLeast(0)
+                else -> (initialTime - selectedTime).coerceAtLeast(0)
             }
+        } else {
+            0
+        }
+        val elapsedOffset = intent.getIntExtra(EXTRA_ELAPSED_OFFSET, fallbackElapsedOffset).coerceAtLeast(0)
+        val resumeGuidedElapsedMs = if (isResume) {
+            intent.getLongExtra(EXTRA_GUIDED_ELAPSED_MS, _timerState.value.guidedElapsedMs).coerceAtLeast(0L)
+        } else {
+            0L
+        }
+        val resumeGuidedActualElapsedMs = if (isResume) {
+            intent.getLongExtra(EXTRA_GUIDED_ACTUAL_ELAPSED_MS, _timerState.value.guidedActualElapsedMs).coerceAtLeast(0L)
+        } else {
+            0L
+        }
 
-            isStoppingForPause = false
-            startForegroundCompat(notification, fgsType)
-            startTimer(
+        val savedBreathing = getSavedBreathingConfig(this)
+        val breathingConfig = BreathingConfig(
+            pattern = if (intent.hasExtra(EXTRA_BREATHING_PATTERN)) {
+                BreathingPattern.fromId(intent.getStringExtra(EXTRA_BREATHING_PATTERN))
+            } else {
+                savedBreathing.pattern
+            },
+            totalDurationSec = if (intent.hasExtra(EXTRA_BREATHING_DURATION_SEC)) {
+                intent.getIntExtra(EXTRA_BREATHING_DURATION_SEC, savedBreathing.totalDurationSec)
+            } else {
+                savedBreathing.totalDurationSec
+            }
+        ).normalized()
+
+        val savedFiveRites = getSavedFiveRitesConfig(this)
+        val fiveRitesConfig = FiveRitesConfig(
+            targetReps = if (intent.hasExtra(EXTRA_FIVE_RITES_REPS)) {
+                intent.getIntExtra(EXTRA_FIVE_RITES_REPS, savedFiveRites.targetReps)
+            } else {
+                savedFiveRites.targetReps
+            },
+            riteOneMode = if (intent.hasExtra(EXTRA_FIVE_RITES_RITE1_MODE)) {
+                RiteOneMode.fromId(intent.getStringExtra(EXTRA_FIVE_RITES_RITE1_MODE))
+            } else {
+                savedFiveRites.riteOneMode
+            },
+            riteOneDurationSec = if (intent.hasExtra(EXTRA_FIVE_RITES_RITE1_DURATION_SEC)) {
+                intent.getIntExtra(EXTRA_FIVE_RITES_RITE1_DURATION_SEC, savedFiveRites.riteOneDurationSec)
+            } else {
+                savedFiveRites.riteOneDurationSec
+            },
+            repCadenceSec = if (intent.hasExtra(EXTRA_FIVE_RITES_CADENCE_SEC)) {
+                intent.getIntExtra(EXTRA_FIVE_RITES_CADENCE_SEC, savedFiveRites.repCadenceSec)
+            } else {
+                savedFiveRites.repCadenceSec
+            },
+            restBetweenRitesSec = if (intent.hasExtra(EXTRA_FIVE_RITES_REST_SEC)) {
+                intent.getIntExtra(EXTRA_FIVE_RITES_REST_SEC, savedFiveRites.restBetweenRitesSec)
+            } else {
+                savedFiveRites.restBetweenRitesSec
+            }
+        ).normalized()
+
+        val notificationInitialTime = when {
+            resumeInChained -> resumeChainedPlannedSec
+            practiceMode == PracticeMode.BREATHING -> breathingConfig.totalDurationSec
+            practiceMode == PracticeMode.FIVE_RITES ->
+                ((fiveRitesConfig.totalDurationMs() + 999L) / 1000L).toInt().coerceAtLeast(1)
+            else -> initialTime
+        }
+        val notificationSelectedTime = when {
+            resumeInChained -> selectedTime
+            practiceMode == PracticeMode.BREATHING -> if (breathingConfig.isUnlimited) {
+                (resumeGuidedElapsedMs / 1000L).toInt()
+            } else {
+                ((breathingConfig.totalDurationMs - resumeGuidedElapsedMs).coerceAtLeast(0L) / 1000L).toInt()
+            }
+            practiceMode == PracticeMode.FIVE_RITES ->
+                ((fiveRitesConfig.totalDurationMs() - resumeGuidedElapsedMs).coerceAtLeast(0L) / 1000L).toInt()
+            else -> selectedTime
+        }
+
+        val notification = ongoingActivityHelper.buildInitialForegroundNotification(
+            prepTime = prepTime,
+            isOvertimeStart = isOvertimeStart,
+            overtimeSecsStart = overtimeSecsStart,
+            selectedTime = notificationSelectedTime,
+            initialTime = notificationInitialTime,
+            practiceMode = practiceMode,
+            isChainedMeditation = resumeInChained
+        )
+
+        if (!hrEnabledAndGranted) {
+            clearHeartRateSamples()
+        }
+
+        isStoppingForPause = false
+        startForegroundCompat(notification, fgsType)
+
+        when (practiceMode) {
+            PracticeMode.MEDITATION -> startMeditationTimer(
                 gongFreqHz = freq,
                 startingTimeLeft = selectedTime,
                 prepTimeSeconds = prepTime,
@@ -179,16 +344,65 @@ class StillTimerService : Service() {
                 endGongCount = endCount,
                 elapsedOffset = elapsedOffset
             )
-        } else if (intent?.action == ACTION_PAUSE) {
-            isStoppingForPause = true
-            stopTimer(keepPausedState = true)
-            stopSelf(startId)
-        } else if (intent?.action == ACTION_STOP) {
-            isStoppingForPause = false
-            stopTimer(keepPausedState = false)
-            stopSelf(startId)
+
+            PracticeMode.BREATHING -> startBreathingTimer(
+                config = breathingConfig,
+                gongFreqHz = freq,
+                prepTimeSeconds = prepTime,
+                isOvertimeStart = isOvertimeStart,
+                overtimeSecsStart = overtimeSecsStart,
+                alertMode = alertMode,
+                gongVolume = gongVolume,
+                startGongCount = startCount,
+                endGongCount = endCount,
+                resumeElapsedMs = resumeGuidedElapsedMs,
+                resumeActualElapsedMs = resumeGuidedActualElapsedMs
+            )
+
+            PracticeMode.FIVE_RITES -> startFiveRitesTimer(
+                config = fiveRitesConfig,
+                gongFreqHz = freq,
+                prepTimeSeconds = prepTime,
+                isOvertimeStart = isOvertimeStart,
+                overtimeSecsStart = overtimeSecsStart,
+                alertMode = alertMode,
+                gongVolume = gongVolume,
+                intervalMins = intervalMins,
+                startGongCount = startCount,
+                intervalGongCount = intervalCount,
+                endGongCount = endCount,
+                followUpMeditationSec = followUpMeditationSec,
+                resumeElapsedMs = resumeGuidedElapsedMs,
+                resumeActualElapsedMs = resumeGuidedActualElapsedMs,
+                resumeInChainedMeditation = resumeInChained,
+                resumeChainedPlannedSec = resumeChainedPlannedSec,
+                resumeRemainingMeditationSec = selectedTime,
+                resumeMeditationElapsedOffset = elapsedOffset
+            )
         }
-        return START_NOT_STICKY
+    }
+
+    private fun handleSkipGuidedStage() {
+        val config = activeFiveRitesConfig ?: return
+        if (!isTimerRunning ||
+            activePracticeMode != PracticeMode.FIVE_RITES ||
+            isCurrentlyPreparing ||
+            isInChainedMeditation ||
+            _timerState.value.isGuidedCompleted
+        ) {
+            return
+        }
+        val baseRealtime = activeGuidedBaseRealtimeMs
+        if (baseRealtime <= 0L) return
+        val currentVirtualElapsedMs = (
+            activeGuidedStartOffsetMs +
+                (SystemClock.elapsedRealtime() - baseRealtime) +
+                guidedStageJumpDeltaMs
+            ).coerceAtLeast(0L)
+        val nextStageElapsedMs = FiveRitesEngine.elapsedMsForNextStage(config, currentVirtualElapsedMs)
+        if (nextStageElapsedMs > currentVirtualElapsedMs) {
+            guidedStageJumpDeltaMs += (nextStageElapsedMs - currentVirtualElapsedMs)
+        }
     }
 
     private fun startForegroundCompat(notification: Notification, fgsType: Int) {
@@ -214,13 +428,48 @@ class StillTimerService : Service() {
         }
     }
 
+    private fun playBellStrike(
+        gongFreqHz: Double,
+        repeatCount: Int,
+        gongVolume: Int,
+        shouldPlaySound: Boolean,
+        shouldVibrate: Boolean
+    ) {
+        val safeCount = repeatCount.coerceIn(1, 3)
+        if (shouldVibrate) {
+            triggerHapticGong(this@StillTimerService, repeatCount = safeCount)
+        }
+        if (shouldPlaySound) {
+            gongJob?.cancel()
+            gongJob = serviceScope.launch(Dispatchers.Default) {
+                playGongSound(
+                    context = this@StillTimerService,
+                    frequencyHz = gongFreqHz,
+                    repeatCount = safeCount,
+                    volumePercent = gongVolume,
+                    requestAudioFocus = false,
+                    usage = AudioAttributes.USAGE_ALARM,
+                    contentType = AudioAttributes.CONTENT_TYPE_SONIFICATION
+                )
+            }
+        }
+    }
+
     private fun publishState(
         isPreparing: Boolean,
         prepLeft: Int,
         timeLeft: Int,
         isOvertime: Boolean,
         overtimeSec: Int,
-        initialTime: Int
+        initialTime: Int,
+        practiceMode: PracticeMode = activePracticeMode,
+        isChainedMeditation: Boolean = isInChainedMeditation,
+        chainedMeditationPlannedSeconds: Int = _timerState.value.chainedMeditationPlannedSeconds,
+        breathingSnapshot: BreathingSnapshot? = null,
+        fiveRitesSnapshot: FiveRitesSnapshot? = null,
+        guidedElapsedMs: Long = _timerState.value.guidedElapsedMs,
+        guidedActualElapsedMs: Long = _timerState.value.guidedActualElapsedMs,
+        isGuidedCompleted: Boolean = _timerState.value.isGuidedCompleted
     ) {
         if (!isPreparing && activeSessionStartEpochMilli == null && isTimerRunning) {
             activeSessionStartEpochMilli = System.currentTimeMillis()
@@ -234,11 +483,109 @@ class StillTimerService : Service() {
             isOvertime = isOvertime,
             overtimeSeconds = overtimeSec,
             initialTime = initialTime,
-            sessionStartEpochMilli = activeSessionStartEpochMilli
+            sessionStartEpochMilli = activeSessionStartEpochMilli,
+            practiceMode = practiceMode,
+            isChainedMeditation = isChainedMeditation,
+            chainedMeditationPlannedSeconds = chainedMeditationPlannedSeconds,
+            breathingSnapshot = breathingSnapshot,
+            fiveRitesSnapshot = fiveRitesSnapshot,
+            guidedElapsedMs = guidedElapsedMs,
+            guidedActualElapsedMs = guidedActualElapsedMs,
+            isGuidedCompleted = isGuidedCompleted
         )
     }
 
-    private fun startTimer(
+    private fun initSessionCommon(
+        practiceMode: PracticeMode,
+        prepTimeSeconds: Int,
+        inChained: Boolean
+    ): Boolean {
+        isTimerRunning = true
+        isServiceRunning = true
+        isCurrentlyPreparing = prepTimeSeconds > 0
+        activePracticeMode = practiceMode
+        isInChainedMeditation = inChained
+        guidedStageJumpDeltaMs = 0L
+        activeGuidedBaseRealtimeMs = 0L
+        activeGuidedStartOffsetMs = 0L
+        activeSessionStartEpochMilli = if (prepTimeSeconds < 0) {
+            _timerState.value.sessionStartEpochMilli ?: System.currentTimeMillis()
+        } else if (prepTimeSeconds == 0) {
+            System.currentTimeMillis()
+        } else {
+            null
+        }
+        if (prepTimeSeconds >= 0) {
+            clearHeartRateSamples()
+        }
+
+        return packageManager.hasSystemFeature(PackageManager.FEATURE_AUDIO_OUTPUT)
+    }
+
+    private suspend fun runPreparationCountdown(
+        prepTimeSeconds: Int,
+        onTick: (Int) -> Unit
+    ): Boolean {
+        if (prepTimeSeconds <= 0) {
+            isCurrentlyPreparing = false
+            return isTimerRunning
+        }
+        val prepEndRealtime = SystemClock.elapsedRealtime() + prepTimeSeconds * 1000L
+        var lastPublishedPrep = -1
+        while (isTimerRunning) {
+            val remainingMs = prepEndRealtime - SystemClock.elapsedRealtime()
+            if (remainingMs <= 0L) break
+            val remainingSec = ((remainingMs + 999L) / 1000L).toInt().coerceIn(1, prepTimeSeconds)
+            if (remainingSec != lastPublishedPrep) {
+                lastPublishedPrep = remainingSec
+                onTick(remainingSec)
+            }
+            delay(minOf(250L, remainingMs))
+        }
+        isCurrentlyPreparing = false
+        return isTimerRunning
+    }
+
+    private suspend fun runOvertimeLoop(
+        initialOvertimeSec: Int,
+        initialTime: Int,
+        practiceMode: PracticeMode,
+        isChained: Boolean,
+        chainedPlannedSec: Int,
+        finalBreathingSnapshot: BreathingSnapshot?,
+        finalFiveRitesSnapshot: FiveRitesSnapshot?,
+        guidedElapsedMs: Long,
+        guidedActualElapsedMs: Long
+    ) {
+        val overtimeStartRealtime = SystemClock.elapsedRealtime()
+        var lastWakeLockRenewSec = 0
+        while (isTimerRunning) {
+            val extraSec = ((SystemClock.elapsedRealtime() - overtimeStartRealtime) / 1000L).toInt() + initialOvertimeSec
+            if (extraSec - lastWakeLockRenewSec >= WAKELOCK_RENEW_SEC) {
+                lastWakeLockRenewSec = extraSec
+                acquireWakeLock(WAKELOCK_MARGIN_MS)
+            }
+            publishState(
+                isPreparing = false,
+                prepLeft = 0,
+                timeLeft = 0,
+                isOvertime = true,
+                overtimeSec = extraSec.coerceAtLeast(0),
+                initialTime = initialTime,
+                practiceMode = practiceMode,
+                isChainedMeditation = isChained,
+                chainedMeditationPlannedSeconds = chainedPlannedSec,
+                breathingSnapshot = finalBreathingSnapshot,
+                fiveRitesSnapshot = finalFiveRitesSnapshot,
+                guidedElapsedMs = guidedElapsedMs,
+                guidedActualElapsedMs = guidedActualElapsedMs,
+                isGuidedCompleted = practiceMode.isGuided
+            )
+            delay(500L)
+        }
+    }
+
+    private fun startMeditationTimer(
         gongFreqHz: Double,
         startingTimeLeft: Int,
         prepTimeSeconds: Int,
@@ -254,21 +601,12 @@ class StillTimerService : Service() {
         elapsedOffset: Int = 0
     ) {
         if (isTimerRunning) return
-        isTimerRunning = true
-        isServiceRunning = true
-        isCurrentlyPreparing = prepTimeSeconds > 0
-        activeSessionStartEpochMilli = if (prepTimeSeconds < 0) {
-            _timerState.value.sessionStartEpochMilli ?: System.currentTimeMillis()
-        } else if (prepTimeSeconds == 0) {
-            System.currentTimeMillis()
-        } else {
-            null
-        }
-        if (prepTimeSeconds >= 0) {
-            clearHeartRateSamples()
-        }
-
-        val hasAudioHardware = packageManager.hasSystemFeature(PackageManager.FEATURE_AUDIO_OUTPUT)
+        val hasAudioHardware = initSessionCommon(
+            practiceMode = PracticeMode.MEDITATION,
+            prepTimeSeconds = prepTimeSeconds,
+            inChained = false
+        )
+        activeFiveRitesConfig = null
         val shouldPlaySound = (alertMode == ALERT_MODE_BOTH || alertMode == ALERT_MODE_SOUND) && hasAudioHardware
         val shouldVibrate = (alertMode == ALERT_MODE_BOTH || alertMode == ALERT_MODE_VIBRATION) || !hasAudioHardware
 
@@ -279,178 +617,687 @@ class StillTimerService : Service() {
         }
         acquireWakeLock(wakeLockTimeoutMs)
 
-        // In modalità senza limiti (-1) il conteggio parte da 0 (il valore -1 è solo un marcatore)
         val baseTimeLeft = if (initialSelectedTime == -1) startingTimeLeft.coerceAtLeast(0) else startingTimeLeft
 
-        _timerState.value = WearTimerSnapshot(
-            isRunning = true,
+        publishState(
             isPreparing = prepTimeSeconds > 0,
             prepLeft = prepTimeSeconds.coerceAtLeast(0),
             timeLeft = baseTimeLeft,
             isOvertime = isOvertimeStart,
-            overtimeSeconds = overtimeSecsStart,
-            initialTime = initialSelectedTime
+            overtimeSec = overtimeSecsStart,
+            initialTime = initialSelectedTime,
+            practiceMode = PracticeMode.MEDITATION,
+            isChainedMeditation = false,
+            chainedMeditationPlannedSeconds = 0,
+            guidedElapsedMs = 0L,
+            guidedActualElapsedMs = 0L,
+            isGuidedCompleted = false
         )
         requestTileUpdate()
 
         timerJob = serviceScope.launch {
-            try {
-                // 1. CONTO ALLA ROVESCIA DI PREPARAZIONE (clock monotonico)
-                if (prepTimeSeconds > 0) {
-                    val prepEndRealtime = SystemClock.elapsedRealtime() + prepTimeSeconds * 1000L
-                    var lastPublishedPrep = -1
-                    while (isTimerRunning) {
-                        val remainingMs = prepEndRealtime - SystemClock.elapsedRealtime()
-                        if (remainingMs <= 0L) break
-                        val remainingSec = ((remainingMs + 999L) / 1000L).toInt().coerceIn(1, prepTimeSeconds)
-                        if (remainingSec != lastPublishedPrep) {
-                            lastPublishedPrep = remainingSec
-                            publishState(true, remainingSec, baseTimeLeft, false, 0, initialSelectedTime)
-                        }
-                        delay(minOf(250L, remainingMs))
-                    }
+            if (!runPreparationCountdown(prepTimeSeconds) { remainingPrep ->
+                    publishState(
+                        isPreparing = true,
+                        prepLeft = remainingPrep,
+                        timeLeft = baseTimeLeft,
+                        isOvertime = false,
+                        overtimeSec = 0,
+                        initialTime = initialSelectedTime,
+                        practiceMode = PracticeMode.MEDITATION
+                    )
                 }
-                isCurrentlyPreparing = false
+            ) {
+                return@launch
+            }
 
-                if (!isTimerRunning) return@launch
+            if (prepTimeSeconds > 0) {
+                val activeStatus = if (initialSelectedTime == -1) {
+                    ongoingActivityHelper.buildUnlimitedOngoingStatus(baseTimeLeft)
+                } else {
+                    ongoingActivityHelper.buildCountdownOngoingStatus(baseTimeLeft, initialSelectedTime)
+                }
+                ongoingActivityHelper.updateOngoingActivityStatus(
+                    isTimerRunning = isTimerRunning,
+                    status = activeStatus,
+                    contentText = getString(R.string.status_still)
+                )
+                publishState(
+                    isPreparing = false,
+                    prepLeft = 0,
+                    timeLeft = baseTimeLeft,
+                    isOvertime = isOvertimeStart,
+                    overtimeSec = overtimeSecsStart,
+                    initialTime = initialSelectedTime,
+                    practiceMode = PracticeMode.MEDITATION
+                )
+                requestTileUpdate()
+            }
 
-                if (prepTimeSeconds > 0) {
-                    val activeStatus = if (initialSelectedTime == -1) {
-                        ongoingActivityHelper.buildUnlimitedOngoingStatus(baseTimeLeft)
-                    } else {
-                        ongoingActivityHelper.buildCountdownOngoingStatus(baseTimeLeft, initialSelectedTime)
-                    }
+            if (prepTimeSeconds >= 0) {
+                playBellStrike(gongFreqHz, startGongCount, gongVolume, shouldPlaySound, shouldVibrate)
+            }
+
+            startHeartRateSamplingIfPermitted()
+
+            runMeditationLoop(
+                gongFreqHz = gongFreqHz,
+                startingTimeLeft = baseTimeLeft,
+                isOvertimeStart = isOvertimeStart,
+                overtimeSecsStart = overtimeSecsStart,
+                initialSelectedTime = initialSelectedTime,
+                gongVolume = gongVolume,
+                shouldPlaySound = shouldPlaySound,
+                shouldVibrate = shouldVibrate,
+                intervalMins = intervalMins,
+                intervalGongCount = intervalGongCount,
+                endGongCount = endGongCount,
+                elapsedOffset = elapsedOffset,
+                practiceMode = PracticeMode.MEDITATION,
+                isChained = false,
+                chainedPlannedSec = 0,
+                finalFiveRitesSnapshot = null,
+                guidedElapsedMs = 0L,
+                guidedActualElapsedMs = 0L
+            )
+        }
+    }
+
+    private suspend fun runMeditationLoop(
+        gongFreqHz: Double,
+        startingTimeLeft: Int,
+        isOvertimeStart: Boolean,
+        overtimeSecsStart: Int,
+        initialSelectedTime: Int,
+        gongVolume: Int,
+        shouldPlaySound: Boolean,
+        shouldVibrate: Boolean,
+        intervalMins: Int,
+        intervalGongCount: Int,
+        endGongCount: Int,
+        elapsedOffset: Int,
+        practiceMode: PracticeMode,
+        isChained: Boolean,
+        chainedPlannedSec: Int,
+        finalFiveRitesSnapshot: FiveRitesSnapshot?,
+        guidedElapsedMs: Long,
+        guidedActualElapsedMs: Long
+    ) {
+        val baseTimeLeft = if (initialSelectedTime == -1) startingTimeLeft.coerceAtLeast(0) else startingTimeLeft
+        val startRealtime = SystemClock.elapsedRealtime()
+        val intervalSec = if (intervalMins > 0) intervalMins * 60 else 0
+        var lastIntervalIndex = if (intervalSec > 0) elapsedOffset / intervalSec else 0
+        var timeLeft = baseTimeLeft
+        var isOvertime = isOvertimeStart
+        var overtimeSec = overtimeSecsStart
+        var lastWakeLockRenewSec = 0
+
+        while (isTimerRunning) {
+            publishState(
+                isPreparing = false,
+                prepLeft = 0,
+                timeLeft = timeLeft,
+                isOvertime = isOvertime,
+                overtimeSec = overtimeSec,
+                initialTime = initialSelectedTime,
+                practiceMode = practiceMode,
+                isChainedMeditation = isChained,
+                chainedMeditationPlannedSeconds = chainedPlannedSec,
+                fiveRitesSnapshot = finalFiveRitesSnapshot,
+                guidedElapsedMs = guidedElapsedMs,
+                guidedActualElapsedMs = guidedActualElapsedMs,
+                isGuidedCompleted = isChained
+            )
+            delay(500L)
+            if (!isTimerRunning) break
+            val elapsedSeconds = ((SystemClock.elapsedRealtime() - startRealtime) / 1000L).toInt()
+            val totalElapsedSeconds = elapsedOffset + elapsedSeconds
+
+            if ((initialSelectedTime == -1 || isOvertime) &&
+                elapsedSeconds - lastWakeLockRenewSec >= WAKELOCK_RENEW_SEC
+            ) {
+                lastWakeLockRenewSec = elapsedSeconds
+                acquireWakeLock(WAKELOCK_MARGIN_MS)
+            }
+
+            val isReachingEndNow = initialSelectedTime != -1 && !isOvertime && (baseTimeLeft - elapsedSeconds) <= 0
+
+            if (!isOvertime && !isReachingEndNow && intervalSec > 0 && totalElapsedSeconds > 0) {
+                val currentIntervalIndex = totalElapsedSeconds / intervalSec
+                if (currentIntervalIndex > lastIntervalIndex) {
+                    lastIntervalIndex = currentIntervalIndex
+                    playBellStrike(gongFreqHz, intervalGongCount, gongVolume, shouldPlaySound, shouldVibrate)
+                }
+            }
+
+            if (initialSelectedTime == -1) {
+                timeLeft = baseTimeLeft + elapsedSeconds
+            } else if (!isOvertime) {
+                val remaining = baseTimeLeft - elapsedSeconds
+                if (remaining > 0) {
+                    timeLeft = remaining
+                } else {
+                    timeLeft = 0
+                    isOvertime = true
+                    overtimeSec = 0
                     ongoingActivityHelper.updateOngoingActivityStatus(
                         isTimerRunning = isTimerRunning,
-                        status = activeStatus,
-                        contentText = getString(R.string.status_still)
+                        status = ongoingActivityHelper.buildOvertimeOngoingStatus(0),
+                        contentText = getString(R.string.status_extra)
                     )
-                    publishState(false, 0, baseTimeLeft, isOvertimeStart, overtimeSecsStart, initialSelectedTime)
+                    publishState(
+                        isPreparing = false,
+                        prepLeft = 0,
+                        timeLeft = 0,
+                        isOvertime = true,
+                        overtimeSec = 0,
+                        initialTime = initialSelectedTime,
+                        practiceMode = practiceMode,
+                        isChainedMeditation = isChained,
+                        chainedMeditationPlannedSeconds = chainedPlannedSec,
+                        fiveRitesSnapshot = finalFiveRitesSnapshot,
+                        guidedElapsedMs = guidedElapsedMs,
+                        guidedActualElapsedMs = guidedActualElapsedMs,
+                        isGuidedCompleted = isChained
+                    )
+                    requestTileUpdate()
+
+                    playBellStrike(gongFreqHz, endGongCount, gongVolume, shouldPlaySound, shouldVibrate)
+                    ongoingActivityHelper.notifySessionEndAlarm()
+                }
+            } else {
+                val overtimeStartRealtime = startRealtime + (if (isOvertimeStart) 0 else (baseTimeLeft * 1000L))
+                val extraSec = ((SystemClock.elapsedRealtime() - overtimeStartRealtime) / 1000L).toInt() + overtimeSecsStart
+                overtimeSec = extraSec.coerceAtLeast(0)
+            }
+        }
+    }
+
+    private fun startBreathingTimer(
+        config: BreathingConfig,
+        gongFreqHz: Double,
+        prepTimeSeconds: Int,
+        isOvertimeStart: Boolean,
+        overtimeSecsStart: Int,
+        alertMode: Int,
+        gongVolume: Int,
+        startGongCount: Int,
+        endGongCount: Int,
+        resumeElapsedMs: Long,
+        resumeActualElapsedMs: Long
+    ) {
+        if (isTimerRunning) return
+        val normConfig = config.normalized()
+        val hasAudioHardware = initSessionCommon(
+            practiceMode = PracticeMode.BREATHING,
+            prepTimeSeconds = prepTimeSeconds,
+            inChained = false
+        )
+        activeFiveRitesConfig = null
+        val shouldPlaySound = (alertMode == ALERT_MODE_BOTH || alertMode == ALERT_MODE_SOUND) && hasAudioHardware
+        val shouldVibrate = (alertMode == ALERT_MODE_BOTH || alertMode == ALERT_MODE_VIBRATION) || !hasAudioHardware
+
+        val totalSec = normConfig.totalDurationSec
+        val initialSnap = BreathingEngine.evaluate(normConfig, resumeElapsedMs)
+        val initialTimeLeft = if (normConfig.isUnlimited) {
+            (resumeElapsedMs / 1000L).toInt()
+        } else {
+            ((initialSnap.remainingMs + 999L) / 1000L).toInt()
+        }
+
+        val wakeLockTimeoutMs = if (!normConfig.isUnlimited && !isOvertimeStart) {
+            initialSnap.remainingMs + prepTimeSeconds.coerceAtLeast(0) * 1000L + WAKELOCK_MARGIN_MS
+        } else {
+            WAKELOCK_MARGIN_MS
+        }
+        acquireWakeLock(wakeLockTimeoutMs)
+
+        publishState(
+            isPreparing = prepTimeSeconds > 0,
+            prepLeft = prepTimeSeconds.coerceAtLeast(0),
+            timeLeft = initialTimeLeft,
+            isOvertime = isOvertimeStart,
+            overtimeSec = overtimeSecsStart,
+            initialTime = totalSec,
+            practiceMode = PracticeMode.BREATHING,
+            breathingSnapshot = initialSnap,
+            guidedElapsedMs = resumeElapsedMs,
+            guidedActualElapsedMs = resumeActualElapsedMs,
+            isGuidedCompleted = isOvertimeStart || initialSnap.isCompleted
+        )
+        requestTileUpdate()
+
+        timerJob = serviceScope.launch {
+            if (!runPreparationCountdown(prepTimeSeconds) { remainingPrep ->
+                    publishState(
+                        isPreparing = true,
+                        prepLeft = remainingPrep,
+                        timeLeft = initialTimeLeft,
+                        isOvertime = false,
+                        overtimeSec = 0,
+                        initialTime = totalSec,
+                        practiceMode = PracticeMode.BREATHING,
+                        breathingSnapshot = initialSnap,
+                        guidedElapsedMs = resumeElapsedMs,
+                        guidedActualElapsedMs = resumeActualElapsedMs,
+                        isGuidedCompleted = false
+                    )
+                }
+            ) {
+                return@launch
+            }
+
+            if (prepTimeSeconds > 0) {
+                val activeStatus = if (normConfig.isUnlimited) {
+                    ongoingActivityHelper.buildUnlimitedOngoingStatus(initialTimeLeft)
+                } else {
+                    ongoingActivityHelper.buildCountdownOngoingStatus(initialTimeLeft, totalSec)
+                }
+                ongoingActivityHelper.updateOngoingActivityStatus(
+                    isTimerRunning = isTimerRunning,
+                    status = activeStatus,
+                    contentText = getString(R.string.status_breathing)
+                )
+                requestTileUpdate()
+            }
+
+            if (prepTimeSeconds >= 0) {
+                playBellStrike(gongFreqHz, startGongCount, gongVolume, shouldPlaySound, shouldVibrate)
+            }
+
+            startHeartRateSamplingIfPermitted()
+
+            if (isOvertimeStart || initialSnap.isCompleted) {
+                runOvertimeLoop(
+                    initialOvertimeSec = overtimeSecsStart,
+                    initialTime = totalSec,
+                    practiceMode = PracticeMode.BREATHING,
+                    isChained = false,
+                    chainedPlannedSec = 0,
+                    finalBreathingSnapshot = initialSnap,
+                    finalFiveRitesSnapshot = null,
+                    guidedElapsedMs = resumeElapsedMs,
+                    guidedActualElapsedMs = resumeActualElapsedMs
+                )
+                return@launch
+            }
+
+            val startRealtime = SystemClock.elapsedRealtime()
+            var previousSnapshot: BreathingSnapshot? = if (prepTimeSeconds < 0) initialSnap else null
+            var lastWakeLockRenewSec = 0
+
+            while (isTimerRunning) {
+                val deltaMs = (SystemClock.elapsedRealtime() - startRealtime).coerceAtLeast(0L)
+                val currentElapsedMs = resumeElapsedMs + deltaMs
+                val currentActualElapsedMs = resumeActualElapsedMs + deltaMs
+                val currentSnapshot = BreathingEngine.evaluate(normConfig, currentElapsedMs)
+                val transition = BreathingEngine.detectTransition(previousSnapshot, currentSnapshot)
+                previousSnapshot = currentSnapshot
+
+                val elapsedSecNow = (deltaMs / 1000L).toInt()
+                if (normConfig.isUnlimited && elapsedSecNow - lastWakeLockRenewSec >= WAKELOCK_RENEW_SEC) {
+                    lastWakeLockRenewSec = elapsedSecNow
+                    acquireWakeLock(WAKELOCK_MARGIN_MS)
+                }
+
+                if (transition.sessionCompleted) {
+                    ongoingActivityHelper.updateOngoingActivityStatus(
+                        isTimerRunning = isTimerRunning,
+                        status = ongoingActivityHelper.buildOvertimeOngoingStatus(0),
+                        contentText = getString(R.string.status_extra)
+                    )
+                    publishState(
+                        isPreparing = false,
+                        prepLeft = 0,
+                        timeLeft = 0,
+                        isOvertime = true,
+                        overtimeSec = 0,
+                        initialTime = totalSec,
+                        practiceMode = PracticeMode.BREATHING,
+                        breathingSnapshot = currentSnapshot,
+                        guidedElapsedMs = currentElapsedMs,
+                        guidedActualElapsedMs = currentActualElapsedMs,
+                        isGuidedCompleted = true
+                    )
+                    requestTileUpdate()
+
+                    playBellStrike(gongFreqHz, endGongCount, gongVolume, shouldPlaySound, shouldVibrate)
+                    ongoingActivityHelper.notifySessionEndAlarm()
+
+                    runOvertimeLoop(
+                        initialOvertimeSec = 0,
+                        initialTime = totalSec,
+                        practiceMode = PracticeMode.BREATHING,
+                        isChained = false,
+                        chainedPlannedSec = 0,
+                        finalBreathingSnapshot = currentSnapshot,
+                        finalFiveRitesSnapshot = null,
+                        guidedElapsedMs = currentElapsedMs,
+                        guidedActualElapsedMs = currentActualElapsedMs
+                    )
+                    return@launch
+                }
+
+                if (transition.phaseChanged && shouldVibrate) {
+                    transition.suggestedHaptic?.let { cue ->
+                        // Evita sovrapposizione col gong iniziale al t = 0
+                        if (deltaMs > 400L || prepTimeSeconds < 0) {
+                            triggerGuidedHaptic(this@StillTimerService, cue)
+                        }
+                    }
+                }
+
+                val displayTimeLeft = if (normConfig.isUnlimited) {
+                    (currentElapsedMs / 1000L).toInt()
+                } else {
+                    ((currentSnapshot.remainingMs + 999L) / 1000L).toInt().coerceAtLeast(0)
+                }
+
+                publishState(
+                    isPreparing = false,
+                    prepLeft = 0,
+                    timeLeft = displayTimeLeft,
+                    isOvertime = false,
+                    overtimeSec = 0,
+                    initialTime = totalSec,
+                    practiceMode = PracticeMode.BREATHING,
+                    breathingSnapshot = currentSnapshot,
+                    guidedElapsedMs = currentElapsedMs,
+                    guidedActualElapsedMs = currentActualElapsedMs,
+                    isGuidedCompleted = false
+                )
+
+                delay(GUIDED_TICK_MS)
+            }
+        }
+    }
+
+    private fun startFiveRitesTimer(
+        config: FiveRitesConfig,
+        gongFreqHz: Double,
+        prepTimeSeconds: Int,
+        isOvertimeStart: Boolean,
+        overtimeSecsStart: Int,
+        alertMode: Int,
+        gongVolume: Int,
+        intervalMins: Int,
+        startGongCount: Int,
+        intervalGongCount: Int,
+        endGongCount: Int,
+        followUpMeditationSec: Int,
+        resumeElapsedMs: Long,
+        resumeActualElapsedMs: Long,
+        resumeInChainedMeditation: Boolean,
+        resumeChainedPlannedSec: Int,
+        resumeRemainingMeditationSec: Int,
+        resumeMeditationElapsedOffset: Int
+    ) {
+        if (isTimerRunning) return
+        val normConfig = config.normalized()
+        val hasAudioHardware = initSessionCommon(
+            practiceMode = PracticeMode.FIVE_RITES,
+            prepTimeSeconds = prepTimeSeconds,
+            inChained = resumeInChainedMeditation
+        )
+        activeFiveRitesConfig = normConfig
+        val shouldPlaySound = (alertMode == ALERT_MODE_BOTH || alertMode == ALERT_MODE_SOUND) && hasAudioHardware
+        val shouldVibrate = (alertMode == ALERT_MODE_BOTH || alertMode == ALERT_MODE_VIBRATION) || !hasAudioHardware
+
+        val totalRitesSec = ((normConfig.totalDurationMs() + 999L) / 1000L).toInt().coerceAtLeast(1)
+        val initialSnap = FiveRitesEngine.evaluate(normConfig, resumeElapsedMs)
+        val initialRitesRemainingSec = ((normConfig.totalDurationMs() - resumeElapsedMs).coerceAtLeast(0L) + 999L).toInt() / 1000
+
+        val wakeLockTimeoutMs = if (resumeInChainedMeditation) {
+            if (resumeChainedPlannedSec > 0 && !isOvertimeStart) {
+                resumeRemainingMeditationSec.coerceAtLeast(0) * 1000L + WAKELOCK_MARGIN_MS
+            } else {
+                WAKELOCK_MARGIN_MS
+            }
+        } else {
+            val extraChainedMs = if (followUpMeditationSec > 0) followUpMeditationSec * 1000L else 0L
+            (normConfig.totalDurationMs() - resumeElapsedMs).coerceAtLeast(0L) +
+                extraChainedMs +
+                prepTimeSeconds.coerceAtLeast(0) * 1000L +
+                WAKELOCK_MARGIN_MS
+        }
+        acquireWakeLock(wakeLockTimeoutMs)
+
+        publishState(
+            isPreparing = prepTimeSeconds > 0 && !resumeInChainedMeditation,
+            prepLeft = if (resumeInChainedMeditation) 0 else prepTimeSeconds.coerceAtLeast(0),
+            timeLeft = if (resumeInChainedMeditation) resumeRemainingMeditationSec else initialRitesRemainingSec,
+            isOvertime = isOvertimeStart,
+            overtimeSec = overtimeSecsStart,
+            initialTime = if (resumeInChainedMeditation) resumeChainedPlannedSec else totalRitesSec,
+            practiceMode = PracticeMode.FIVE_RITES,
+            isChainedMeditation = resumeInChainedMeditation,
+            chainedMeditationPlannedSeconds = if (resumeInChainedMeditation) resumeChainedPlannedSec else 0,
+            fiveRitesSnapshot = initialSnap,
+            guidedElapsedMs = resumeElapsedMs,
+            guidedActualElapsedMs = resumeActualElapsedMs,
+            isGuidedCompleted = resumeInChainedMeditation || isOvertimeStart || initialSnap.isCompleted
+        )
+        requestTileUpdate()
+
+        timerJob = serviceScope.launch {
+            if (resumeInChainedMeditation) {
+                startHeartRateSamplingIfPermitted()
+                runMeditationLoop(
+                    gongFreqHz = gongFreqHz,
+                    startingTimeLeft = resumeRemainingMeditationSec,
+                    isOvertimeStart = isOvertimeStart,
+                    overtimeSecsStart = overtimeSecsStart,
+                    initialSelectedTime = resumeChainedPlannedSec,
+                    gongVolume = gongVolume,
+                    shouldPlaySound = shouldPlaySound,
+                    shouldVibrate = shouldVibrate,
+                    intervalMins = intervalMins,
+                    intervalGongCount = intervalGongCount,
+                    endGongCount = endGongCount,
+                    elapsedOffset = resumeMeditationElapsedOffset,
+                    practiceMode = PracticeMode.FIVE_RITES,
+                    isChained = true,
+                    chainedPlannedSec = resumeChainedPlannedSec,
+                    finalFiveRitesSnapshot = initialSnap,
+                    guidedElapsedMs = resumeElapsedMs,
+                    guidedActualElapsedMs = resumeActualElapsedMs
+                )
+                return@launch
+            }
+
+            if (!runPreparationCountdown(prepTimeSeconds) { remainingPrep ->
+                    publishState(
+                        isPreparing = true,
+                        prepLeft = remainingPrep,
+                        timeLeft = initialRitesRemainingSec,
+                        isOvertime = false,
+                        overtimeSec = 0,
+                        initialTime = totalRitesSec,
+                        practiceMode = PracticeMode.FIVE_RITES,
+                        fiveRitesSnapshot = initialSnap,
+                        guidedElapsedMs = resumeElapsedMs,
+                        guidedActualElapsedMs = resumeActualElapsedMs,
+                        isGuidedCompleted = false
+                    )
+                }
+            ) {
+                return@launch
+            }
+
+            if (prepTimeSeconds > 0) {
+                ongoingActivityHelper.updateOngoingActivityStatus(
+                    isTimerRunning = isTimerRunning,
+                    status = ongoingActivityHelper.buildCountdownOngoingStatus(initialRitesRemainingSec, totalRitesSec),
+                    contentText = getString(R.string.status_five_rites)
+                )
+                requestTileUpdate()
+            }
+
+            if (prepTimeSeconds >= 0) {
+                playBellStrike(gongFreqHz, startGongCount, gongVolume, shouldPlaySound, shouldVibrate)
+            }
+
+            startHeartRateSamplingIfPermitted()
+
+            if (isOvertimeStart || initialSnap.isCompleted) {
+                runOvertimeLoop(
+                    initialOvertimeSec = overtimeSecsStart,
+                    initialTime = totalRitesSec,
+                    practiceMode = PracticeMode.FIVE_RITES,
+                    isChained = false,
+                    chainedPlannedSec = 0,
+                    finalBreathingSnapshot = null,
+                    finalFiveRitesSnapshot = initialSnap,
+                    guidedElapsedMs = resumeElapsedMs,
+                    guidedActualElapsedMs = resumeActualElapsedMs
+                )
+                return@launch
+            }
+
+            val startRealtime = SystemClock.elapsedRealtime()
+            activeGuidedBaseRealtimeMs = startRealtime
+            activeGuidedStartOffsetMs = resumeElapsedMs
+            guidedStageJumpDeltaMs = 0L
+
+            var previousSnapshot: FiveRitesSnapshot? = if (prepTimeSeconds < 0) initialSnap else null
+
+            while (isTimerRunning) {
+                val wallDeltaMs = (SystemClock.elapsedRealtime() - startRealtime).coerceAtLeast(0L)
+                val currentVirtualElapsedMs = (resumeElapsedMs + wallDeltaMs + guidedStageJumpDeltaMs).coerceAtLeast(0L)
+                val currentActualElapsedMs = resumeActualElapsedMs + wallDeltaMs
+                val currentSnapshot = FiveRitesEngine.evaluate(normConfig, currentVirtualElapsedMs)
+                val transition = FiveRitesEngine.detectTransition(previousSnapshot, currentSnapshot, normConfig)
+                previousSnapshot = currentSnapshot
+
+                if (FiveRitesEvent.SESSION_COMPLETED in transition.events || currentSnapshot.isCompleted) {
+                    if (followUpMeditationSec != 0) {
+                        isInChainedMeditation = true
+                        val chainedStartTimeLeft = if (followUpMeditationSec == -1) 0 else followUpMeditationSec
+                        val chainedStatus = if (followUpMeditationSec == -1) {
+                            ongoingActivityHelper.buildUnlimitedOngoingStatus(0)
+                        } else {
+                            ongoingActivityHelper.buildCountdownOngoingStatus(chainedStartTimeLeft, followUpMeditationSec)
+                        }
+                        ongoingActivityHelper.updateOngoingActivityStatus(
+                            isTimerRunning = isTimerRunning,
+                            status = chainedStatus,
+                            contentText = getString(R.string.status_chained_meditation)
+                        )
+                        publishState(
+                            isPreparing = false,
+                            prepLeft = 0,
+                            timeLeft = chainedStartTimeLeft,
+                            isOvertime = false,
+                            overtimeSec = 0,
+                            initialTime = followUpMeditationSec,
+                            practiceMode = PracticeMode.FIVE_RITES,
+                            isChainedMeditation = true,
+                            chainedMeditationPlannedSeconds = followUpMeditationSec,
+                            fiveRitesSnapshot = currentSnapshot,
+                            guidedElapsedMs = currentVirtualElapsedMs,
+                            guidedActualElapsedMs = currentActualElapsedMs,
+                            isGuidedCompleted = true
+                        )
+                        requestTileUpdate()
+
+                        playBellStrike(gongFreqHz, 1, gongVolume, shouldPlaySound, shouldVibrate)
+
+                        runMeditationLoop(
+                            gongFreqHz = gongFreqHz,
+                            startingTimeLeft = chainedStartTimeLeft,
+                            isOvertimeStart = false,
+                            overtimeSecsStart = 0,
+                            initialSelectedTime = followUpMeditationSec,
+                            gongVolume = gongVolume,
+                            shouldPlaySound = shouldPlaySound,
+                            shouldVibrate = shouldVibrate,
+                            intervalMins = intervalMins,
+                            intervalGongCount = intervalGongCount,
+                            endGongCount = endGongCount,
+                            elapsedOffset = 0,
+                            practiceMode = PracticeMode.FIVE_RITES,
+                            isChained = true,
+                            chainedPlannedSec = followUpMeditationSec,
+                            finalFiveRitesSnapshot = currentSnapshot,
+                            guidedElapsedMs = currentVirtualElapsedMs,
+                            guidedActualElapsedMs = currentActualElapsedMs
+                        )
+                        return@launch
+                    } else {
+                        ongoingActivityHelper.updateOngoingActivityStatus(
+                            isTimerRunning = isTimerRunning,
+                            status = ongoingActivityHelper.buildOvertimeOngoingStatus(0),
+                            contentText = getString(R.string.status_extra)
+                        )
+                        publishState(
+                            isPreparing = false,
+                            prepLeft = 0,
+                            timeLeft = 0,
+                            isOvertime = true,
+                            overtimeSec = 0,
+                            initialTime = totalRitesSec,
+                            practiceMode = PracticeMode.FIVE_RITES,
+                            fiveRitesSnapshot = currentSnapshot,
+                            guidedElapsedMs = currentVirtualElapsedMs,
+                            guidedActualElapsedMs = currentActualElapsedMs,
+                            isGuidedCompleted = true
+                        )
+                        requestTileUpdate()
+
+                        playBellStrike(gongFreqHz, endGongCount, gongVolume, shouldPlaySound, shouldVibrate)
+                        ongoingActivityHelper.notifySessionEndAlarm()
+
+                        runOvertimeLoop(
+                            initialOvertimeSec = 0,
+                            initialTime = totalRitesSec,
+                            practiceMode = PracticeMode.FIVE_RITES,
+                            isChained = false,
+                            chainedPlannedSec = 0,
+                            finalBreathingSnapshot = null,
+                            finalFiveRitesSnapshot = currentSnapshot,
+                            guidedElapsedMs = currentVirtualElapsedMs,
+                            guidedActualElapsedMs = currentActualElapsedMs
+                        )
+                        return@launch
+                    }
+                }
+
+                if (shouldVibrate) {
+                    transition.suggestedHaptic?.let { cue ->
+                        if (wallDeltaMs > 400L || prepTimeSeconds < 0) {
+                            triggerGuidedHaptic(this@StillTimerService, cue)
+                        }
+                    }
+                }
+                if (transition.shouldPlayIntermediateBell && shouldPlaySound) {
+                    playBellStrike(
+                        gongFreqHz = gongFreqHz,
+                        repeatCount = 1,
+                        gongVolume = gongVolume,
+                        shouldPlaySound = true,
+                        shouldVibrate = false
+                    )
+                }
+                if (FiveRitesEvent.RITE_COMPLETED in transition.events || FiveRitesEvent.RITE_STARTED in transition.events) {
                     requestTileUpdate()
                 }
 
-                // 2. INIZIO EFFETTIVO MEDITAZIONE CON GONG AUDIO E/O VIBRAZIONE
-                if (prepTimeSeconds >= 0) {
-                    val safeStartCount = startGongCount.coerceIn(1, 3)
-                    if (shouldVibrate) {
-                        triggerHapticGong(this@StillTimerService, repeatCount = safeStartCount)
-                    }
-                    if (shouldPlaySound) {
-                        gongJob?.cancel()
-                        gongJob = serviceScope.launch(Dispatchers.Default) {
-                            playGongSound(
-                                context = this@StillTimerService,
-                                frequencyHz = gongFreqHz,
-                                repeatCount = safeStartCount,
-                                volumePercent = gongVolume,
-                                requestAudioFocus = false,
-                                usage = AudioAttributes.USAGE_ALARM,
-                                contentType = AudioAttributes.CONTENT_TYPE_SONIFICATION
-                            )
-                        }
-                    }
-                }
+                val remainingSec = ((normConfig.totalDurationMs() - currentVirtualElapsedMs).coerceAtLeast(0L) + 999L).toInt() / 1000
+                publishState(
+                    isPreparing = false,
+                    prepLeft = 0,
+                    timeLeft = remainingSec,
+                    isOvertime = false,
+                    overtimeSec = 0,
+                    initialTime = totalRitesSec,
+                    practiceMode = PracticeMode.FIVE_RITES,
+                    fiveRitesSnapshot = currentSnapshot,
+                    guidedElapsedMs = currentVirtualElapsedMs,
+                    guidedActualElapsedMs = currentActualElapsedMs,
+                    isGuidedCompleted = false
+                )
 
-                // 2a. CAMPIONAMENTO SILENZIOSO DEL BATTITO CARDIACO (resiliente al lifecycle della UI)
-                startHeartRateSamplingIfPermitted()
-
-                val startRealtime = SystemClock.elapsedRealtime()
-                val intervalSec = if (intervalMins > 0) intervalMins * 60 else 0
-                var lastIntervalIndex = if (intervalSec > 0) elapsedOffset / intervalSec else 0
-                var timeLeft = baseTimeLeft
-                var isOvertime = isOvertimeStart
-                var overtimeSec = overtimeSecsStart
-                var lastWakeLockRenewSec = 0
-
-                while (isTimerRunning) {
-                    publishState(false, 0, timeLeft, isOvertime, overtimeSec, initialSelectedTime)
-                    delay(500L)
-                    if (!isTimerRunning) break
-                    val elapsedSeconds = ((SystemClock.elapsedRealtime() - startRealtime) / 1000L).toInt()
-                    val totalElapsedSeconds = elapsedOffset + elapsedSeconds
-
-                    if ((initialSelectedTime == -1 || isOvertime) &&
-                        elapsedSeconds - lastWakeLockRenewSec >= WAKELOCK_RENEW_SEC
-                    ) {
-                        lastWakeLockRenewSec = elapsedSeconds
-                        acquireWakeLock(WAKELOCK_MARGIN_MS)
-                    }
-
-                    val isReachingEndNow = initialSelectedTime != -1 && !isOvertime && (startingTimeLeft - elapsedSeconds) <= 0
-
-                    if (!isOvertime && !isReachingEndNow && intervalSec > 0 && totalElapsedSeconds > 0) {
-                        val currentIntervalIndex = totalElapsedSeconds / intervalSec
-                        if (currentIntervalIndex > lastIntervalIndex) {
-                            lastIntervalIndex = currentIntervalIndex
-                            val safeIntervalCount = intervalGongCount.coerceIn(1, 3)
-                            if (shouldVibrate) {
-                                triggerHapticGong(this@StillTimerService, repeatCount = safeIntervalCount)
-                            }
-                            if (shouldPlaySound) {
-                                gongJob?.cancel()
-                                gongJob = serviceScope.launch(Dispatchers.Default) {
-                                    playGongSound(
-                                        context = this@StillTimerService,
-                                        frequencyHz = gongFreqHz,
-                                        repeatCount = safeIntervalCount,
-                                        volumePercent = gongVolume,
-                                        requestAudioFocus = false,
-                                        usage = AudioAttributes.USAGE_ALARM,
-                                        contentType = AudioAttributes.CONTENT_TYPE_SONIFICATION
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    if (initialSelectedTime == -1) {
-                        timeLeft = baseTimeLeft + elapsedSeconds
-                    } else if (!isOvertime) {
-                        val remaining = startingTimeLeft - elapsedSeconds
-                        if (remaining > 0) {
-                            timeLeft = remaining
-                        } else {
-                            timeLeft = 0
-                            isOvertime = true
-                            overtimeSec = 0
-                            ongoingActivityHelper.updateOngoingActivityStatus(
-                                isTimerRunning = isTimerRunning,
-                                status = ongoingActivityHelper.buildOvertimeOngoingStatus(0),
-                                contentText = getString(R.string.status_extra)
-                            )
-                            publishState(false, 0, 0, true, 0, initialSelectedTime)
-                            requestTileUpdate()
-
-                            val safeEndCount = endGongCount.coerceIn(1, 3)
-                            if (shouldVibrate) {
-                                triggerHapticGong(this@StillTimerService, repeatCount = safeEndCount)
-                            }
-                            if (shouldPlaySound) {
-                                gongJob?.cancel()
-                                gongJob = serviceScope.launch(Dispatchers.Default) {
-                                    playGongSound(
-                                        context = this@StillTimerService,
-                                        frequencyHz = gongFreqHz,
-                                        repeatCount = safeEndCount,
-                                        volumePercent = gongVolume,
-                                        requestAudioFocus = false,
-                                        usage = AudioAttributes.USAGE_ALARM,
-                                        contentType = AudioAttributes.CONTENT_TYPE_SONIFICATION
-                                    )
-                                }
-                            }
-
-                            ongoingActivityHelper.notifySessionEndAlarm()
-                        }
-                    } else {
-                        // overtime
-                        val overtimeStartRealtime = startRealtime + (if (isOvertimeStart) 0 else (startingTimeLeft * 1000L))
-                        val extraSec = ((SystemClock.elapsedRealtime() - overtimeStartRealtime) / 1000L).toInt() + overtimeSecsStart
-                        overtimeSec = extraSec.coerceAtLeast(0)
-                    }
-                }
-            } finally {
-                // We don't reset state here anymore when it stops, we leave the UI to hold the last state
+                delay(GUIDED_TICK_MS)
             }
         }
     }
@@ -466,6 +1313,8 @@ class StillTimerService : Service() {
         isTimerRunning = false
         isServiceRunning = false
         isCurrentlyPreparing = false
+        activeGuidedBaseRealtimeMs = 0L
+        guidedStageJumpDeltaMs = 0L
         _timerState.value = if (canRemainPaused) {
             snapshot.copy(
                 isRunning = false,
@@ -475,12 +1324,21 @@ class StillTimerService : Service() {
             )
         } else {
             activeSessionStartEpochMilli = null
+            isInChainedMeditation = false
+            activeFiveRitesConfig = null
             snapshot.copy(
                 isRunning = false,
                 isPaused = false,
                 isPreparing = false,
                 prepLeft = 0,
-                sessionStartEpochMilli = null
+                sessionStartEpochMilli = null,
+                isChainedMeditation = false,
+                chainedMeditationPlannedSeconds = 0,
+                breathingSnapshot = null,
+                fiveRitesSnapshot = null,
+                guidedElapsedMs = 0L,
+                guidedActualElapsedMs = 0L,
+                isGuidedCompleted = false
             )
         }
         timerJob?.cancel()

@@ -1,5 +1,6 @@
 package com.sanluca.still
 
+import com.sanluca.still.core.PracticeMode
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -604,8 +605,14 @@ internal fun StillDayDetailDialog(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
+                                val minLabel = stringResource(R.string.stats_min_format, session.durationMinutes)
+                                val practiceBadge = when (session.practiceMode) {
+                                    PracticeMode.MEDITATION -> null
+                                    PracticeMode.BREATHING -> stringResource(R.string.practice_mode_breathing)
+                                    PracticeMode.FIVE_RITES -> stringResource(R.string.practice_mode_five_rites_full)
+                                }
                                 Text(
-                                    text = stringResource(R.string.stats_min_format, session.durationMinutes),
+                                    text = if (practiceBadge != null) "$minLabel · $practiceBadge" else minLabel,
                                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                     color = MaterialTheme.colorScheme.onSurface
                                 )

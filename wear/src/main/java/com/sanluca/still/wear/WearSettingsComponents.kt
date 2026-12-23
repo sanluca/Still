@@ -26,7 +26,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-internal const val SETTINGS_PAGE_COUNT = 3
+internal const val SETTINGS_PAGE_COUNT = 4
 
 @Composable
 internal fun SettingsPillChip(

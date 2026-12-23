@@ -57,12 +57,19 @@ internal class WearOngoingActivityHelper(
         isOvertimeStart: Boolean,
         overtimeSecsStart: Int,
         selectedTime: Int,
-        initialTime: Int
+        initialTime: Int,
+        practiceMode: com.sanluca.still.core.PracticeMode = com.sanluca.still.core.PracticeMode.MEDITATION,
+        isChainedMeditation: Boolean = false
     ): Notification {
         val pendingIntent = createMainActivityPendingIntent(requestCode = 0)
         val initialContentText = when {
             prepTime > 0 -> context.getString(R.string.status_preparing)
             isOvertimeStart -> context.getString(R.string.status_extra)
+            isChainedMeditation -> context.getString(R.string.status_chained_meditation)
+            practiceMode == com.sanluca.still.core.PracticeMode.BREATHING ->
+                context.getString(R.string.status_breathing)
+            practiceMode == com.sanluca.still.core.PracticeMode.FIVE_RITES ->
+                context.getString(R.string.status_five_rites)
             else -> context.getString(R.string.status_still)
         }
         val notificationBuilder = createTimerNotificationBuilder(initialContentText, pendingIntent)
