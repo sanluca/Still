@@ -275,5 +275,6 @@
         <item>• Nouveau style visuel Encens : bâtonnet horizontal sur lit de cendre en 3D (avec bascule 2D automatique), combustion linéaire sur toute la durée, braise chaude, traînée de cendre et fumée légère ; disponible dans Réglages et presets.</item>
         <item>• Bougie renouvelée : fonte organique unique à chaque séance (bord asymétrique, coulures et bassin de cire conservés après pause, reprise, rotation et retour dans l\'app), cire éteinte froide et mate sans reflets brillants sur le bord, combustion linéaire jusqu\'à 00:00 avec extinction complète et fumée finale, et démarrage fluide en mode ∞.</item>
         <item>• Fluidité, thèmes et batterie : arrêt complet de la boucle graphique à l\'arrêt, en pause et en fin de séance, cadence plus légère pendant la session et contraste équilibré sur tous les thèmes saisonniers.</item>
+        <item>• Correctif Wear OS : les boutons − et + de réglage de durée restent cohérents à l\'arrêt, y compris lors du passage vers et depuis le mode ∞, évitant l\'enregistrement accidentel de courtes séances non lancées.</item>
     </string-array>
 </resources>

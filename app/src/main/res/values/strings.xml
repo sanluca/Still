@@ -275,5 +275,6 @@
         <item>• New Incense visual style: horizontal stick on an ash bed in 3D (with automatic 2D fallback), linear burn for the full duration, glowing ember, ash trail, and soft smoke; available in Settings and presets.</item>
         <item>• Renewed Candle: unique organic melting each session (asymmetric rim, wax drips, and molten pool preserved across pause, resume, rotation, and background return), cold matte unlit wax without bright rim reflections, linear burn to 00:00 with full extinguishment and smoke, and smooth startup in ∞ mode.</item>
         <item>• Smoothness, themes &amp; battery: full render-loop pause while idle, paused, or finished, lighter frame pacing during sessions, and balanced contrast across all seasonal themes.</item>
+        <item>• Wear OS fix: the − and + duration buttons now stay consistent while idle, including transitions to and from ∞ mode, preventing accidental saving of unstarted short sessions.</item>
     </string-array>
 </resources>

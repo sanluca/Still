@@ -275,5 +275,6 @@
         <item>• Nuovo stile visivo Incenso: bastoncino orizzontale su letto di cenere in 3D (con modalità 2D automatica), consumo lineare per l\'intera durata, brace viva, scia di cenere e fumo leggero; selezionabile in Impostazioni e nei preset.</item>
         <item>• Candela rinnovata: scioglimento organico unico a ogni sessione (bordo asimmetrico, colate e pozza di cera coerenti tra pausa, ripresa, rotazione e rientro in app), cera spenta fredda e opaca senza bordi lucidi, consumo lineare fino a 00:00 con spegnimento completo e fumo finale, e avvio fluido in modalità ∞.</item>
         <item>• Fluidità, temi e batteria: arresto completo del ciclo grafico in attesa, pausa e a fine sessione, aggiornamento più leggero durante la meditazione e contrasto calibrato su tutti i temi stagionali.</item>
+        <item>• Correzione Wear OS: i tasti − e + per regolare la durata restano coerenti da fermo, inclusi i passaggi verso e da modalità ∞, evitando il salvataggio accidentale di sessioni brevi non avviate.</item>
     </string-array>
 </resources>

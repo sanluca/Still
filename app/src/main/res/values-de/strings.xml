@@ -275,5 +275,6 @@
         <item>• Neuer visueller Stil Räucherstäbchen: waagerechtes Stäbchen auf Aschebett in 3D (mit automatischem 2D-Fallback), linearer Abbrand über die gesamte Dauer, ruhige Glut, Aschespur und feiner Rauch; wählbar in den Optionen und Presets.</item>
         <item>• Überarbeitete Kerze: einzigartiges organisches Schmelzen je Sitzung (asymmetrischer Rand, Wachstropfen und Wachssee bleiben bei Pause, Fortsetzen, Drehung und Rückkehr erhalten), kühles mattes Wachs im ausgeschalteten Zustand ohne helle Randreflexe, linearer Abbrand bis 00:00 mit vollständigem Erlöschen und kurzem Rauch sowie ruhiger Start im ∞-Modus.</item>
         <item>• Laufruhe, Themen &amp; Akku: vollständiger Stopp der Grafikschleife im Leerlauf, in der Pause und nach Ablauf, sparsamere Bildrate während der Sitzung und ausgewogener Kontrast in allen saisonalen Farbthemen.</item>
+        <item>• Wear OS-Korrektur: Die Tasten − und + zum Einstellen der Dauer bleiben im Leerlauf konsistent, auch beim Wechsel in und aus dem ∞-Modus, und verhindern das versehentliche Speichern nicht gestarteter Kurzsitzungen.</item>
     </string-array>
 </resources>

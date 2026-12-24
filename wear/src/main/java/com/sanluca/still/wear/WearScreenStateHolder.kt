@@ -69,6 +69,49 @@ internal fun computeWearSessionDurationSeconds(
     }
 }
 
+internal fun isWearTimerInitialState(
+    isTimerRunning: Boolean,
+    isOvertime: Boolean,
+    hasSessionStartTime: Boolean,
+    isChainedMeditation: Boolean,
+    isGuidedCompleted: Boolean,
+    guidedActualElapsedMs: Long,
+    practiceMode: PracticeMode,
+    selectedTimeInSeconds: Int,
+    timeLeftInSeconds: Int
+): Boolean = !isTimerRunning &&
+    !isOvertime &&
+    !hasSessionStartTime &&
+    !isChainedMeditation &&
+    !isGuidedCompleted &&
+    guidedActualElapsedMs == 0L &&
+    (practiceMode != PracticeMode.MEDITATION ||
+        timeLeftInSeconds == selectedTimeInSeconds ||
+        (selectedTimeInSeconds == -1 && timeLeftInSeconds == 0))
+
+internal fun resolveTimeLeftAfterMeditationSelection(
+    practiceMode: PracticeMode,
+    wasInitialState: Boolean,
+    newSelectedTimeInSeconds: Int,
+    currentTimeLeftInSeconds: Int
+): Int = if (practiceMode == PracticeMode.MEDITATION && wasInitialState) {
+    if (newSelectedTimeInSeconds == -1) 0 else newSelectedTimeInSeconds
+} else {
+    currentTimeLeftInSeconds
+}
+
+internal fun hasStartedWearSession(
+    hasSessionStartTime: Boolean,
+    isOvertime: Boolean,
+    isChainedMeditation: Boolean,
+    isGuidedCompleted: Boolean,
+    guidedActualElapsedMs: Long
+): Boolean = hasSessionStartTime ||
+    isOvertime ||
+    isChainedMeditation ||
+    isGuidedCompleted ||
+    guidedActualElapsedMs > 0L
+
 private class PendingAmbientTick {
     var hasPending: Boolean = false
     var snapshot: WearTimerSnapshot = WearTimerSnapshot()
@@ -199,15 +242,17 @@ internal class WearScreenStateHolder(
         }
 
     val isInitialState: Boolean
-        get() = !isTimerRunning &&
-            !isOvertime &&
-            sessionStartTime == null &&
-            !isChainedMeditation &&
-            !isGuidedCompleted &&
-            guidedActualElapsedMs == 0L &&
-            (practiceMode != PracticeMode.MEDITATION ||
-                timeLeftInSeconds == selectedTimeInSeconds ||
-                (selectedTimeInSeconds == -1 && timeLeftInSeconds == 0))
+        get() = isWearTimerInitialState(
+            isTimerRunning = isTimerRunning,
+            isOvertime = isOvertime,
+            hasSessionStartTime = sessionStartTime != null,
+            isChainedMeditation = isChainedMeditation,
+            isGuidedCompleted = isGuidedCompleted,
+            guidedActualElapsedMs = guidedActualElapsedMs,
+            practiceMode = practiceMode,
+            selectedTimeInSeconds = selectedTimeInSeconds,
+            timeLeftInSeconds = timeLeftInSeconds
+        )
 
     val showSettingsPage: Boolean
         get() = !isTimerRunning && !isOvertime && sessionStartTime == null
@@ -408,11 +453,15 @@ internal class WearScreenStateHolder(
     }
 
     fun updateTimeSelection(newTime: Int) {
+        val wasInitial = isInitialState
         selectedTimeInSeconds = newTime
         saveSelectedTime(context, newTime)
-        if (practiceMode == PracticeMode.MEDITATION && isInitialState) {
-            timeLeftInSeconds = if (newTime == -1) 0 else newTime
-        }
+        timeLeftInSeconds = resolveTimeLeftAfterMeditationSelection(
+            practiceMode = practiceMode,
+            wasInitialState = wasInitial,
+            newSelectedTimeInSeconds = newTime,
+            currentTimeLeftInSeconds = timeLeftInSeconds
+        )
         requestTileRefresh()
     }
 
@@ -561,6 +610,17 @@ internal class WearScreenStateHolder(
     }
 
     fun saveAndFinishSession(includeExtra: Boolean) {
+        if (!hasStartedWearSession(
+                hasSessionStartTime = sessionStartTime != null,
+                isOvertime = isOvertime,
+                isChainedMeditation = isChainedMeditation,
+                isGuidedCompleted = isGuidedCompleted,
+                guidedActualElapsedMs = guidedActualElapsedMs
+            )
+        ) {
+            resetTimerState()
+            return
+        }
         val totalSec = computeWearSessionDurationSeconds(
             practiceMode = practiceMode,
             isChainedMeditation = isChainedMeditation,
