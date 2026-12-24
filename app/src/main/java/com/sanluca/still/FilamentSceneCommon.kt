@@ -30,6 +30,7 @@ import com.google.android.filament.Box as FilamentBox
 import com.google.android.filament.Camera
 import com.google.android.filament.ColorGrading
 import com.google.android.filament.Engine
+import com.google.android.filament.Entity
 import com.google.android.filament.EntityManager
 import com.google.android.filament.IndexBuffer
 import com.google.android.filament.IndirectLight
@@ -52,6 +53,24 @@ import kotlin.math.sqrt
 
 internal interface FilamentSceneController {
     fun destroy()
+
+    /**
+     * Indica se l'ultimo tentativo di rendering è stato effettivamente accettato da `Renderer.beginFrame(...)`.
+     * Permette a [FilamentTextureHost] di ritentare un frame statico finale se il VSync corrente era già occupato.
+     */
+    fun didLastFramePresent(): Boolean = true
+}
+
+/**
+ * Mostra o nasconde un renderable Filament tramite layer mask (`0x01` visibile, `0x00` nascosto),
+ * evitando matrici singolari `scale(0, 0, 0)` su mesh illuminate o che proiettano ombre.
+ */
+internal fun setRenderableVisible(engine: Engine, @Entity entity: Int, visible: Boolean) {
+    val rm = engine.renderableManager
+    val instance = rm.getInstance(entity)
+    if (instance != 0) {
+        rm.setLayerMask(instance, 0xFF, if (visible) 0x01 else 0x00)
+    }
 }
 
 /**
@@ -463,8 +482,8 @@ internal fun rememberAccelerometerTilt(
 
 /**
  * Host Compose condiviso per tutte le scene 3D Filament su `TextureView` trasparente:
- * gestisce ciclo di vita/distruzione nativa, loop GPU throttled a ~40 fps (`25_000_000L` ns),
- * ridisegno a frame singolo negli stati statici e fallback automatico a Canvas 2D su errore.
+ * gestisce ciclo di vita/distruzione nativa, loop GPU throttled configurabile (default ~40 fps,
+ * `25_000_000L` ns), ridisegno a frame singolo negli stati statici e fallback automatico a Canvas 2D su errore.
  */
 @Composable
 internal fun <C : FilamentSceneController, I> FilamentTextureHost(
@@ -472,6 +491,7 @@ internal fun <C : FilamentSceneController, I> FilamentTextureHost(
     isAnimating: Boolean,
     isRenderingPaused: Boolean,
     modifier: Modifier = Modifier,
+    minFrameIntervalNanos: Long = 25_000_000L,
     createController: (Context, TextureView) -> C,
     renderStaticFrame: (controller: C, input: I, frameNanos: Long) -> Unit,
     renderAnimatedFrame: (controller: C, input: I, deltaNanos: Long, frameNanos: Long) -> Unit,
@@ -482,7 +502,7 @@ internal fun <C : FilamentSceneController, I> FilamentTextureHost(
     val latestRenderStatic = rememberUpdatedState(renderStaticFrame)
     val latestRenderAnimated = rememberUpdatedState(renderAnimatedFrame)
 
-    LaunchedEffect(controller, isAnimating) {
+    LaunchedEffect(controller, isAnimating, minFrameIntervalNanos) {
         val activeController = controller ?: return@LaunchedEffect
         if (!isAnimating) return@LaunchedEffect
 
@@ -497,7 +517,7 @@ internal fun <C : FilamentSceneController, I> FilamentTextureHost(
                         0L,
                         frameNanos
                     )
-                } else if (frameNanos - lastFrameNanos >= 25_000_000L) {
+                } else if (frameNanos - lastFrameNanos >= minFrameIntervalNanos) {
                     val deltaNanos = (frameNanos - lastFrameNanos).coerceAtLeast(0L)
                     lastFrameNanos = frameNanos
                     latestRenderAnimated.value(
@@ -514,11 +534,19 @@ internal fun <C : FilamentSceneController, I> FilamentTextureHost(
     LaunchedEffect(controller, currentInput, isAnimating, isRenderingPaused) {
         val activeController = controller ?: return@LaunchedEffect
         if (!isAnimating && !isRenderingPaused) {
-            latestRenderStatic.value(
-                activeController,
-                currentInput,
-                System.nanoTime()
-            )
+            // Allinea il frame statico finale al VSync e riprova per pochi VSync se beginFrame scarta il frame
+            var attempts = 0
+            while (attempts < 3) {
+                attempts++
+                withFrameNanos { frameNanos ->
+                    latestRenderStatic.value(
+                        activeController,
+                        latestInputState.value,
+                        frameNanos
+                    )
+                }
+                if (activeController.didLastFramePresent()) break
+            }
         }
     }
 

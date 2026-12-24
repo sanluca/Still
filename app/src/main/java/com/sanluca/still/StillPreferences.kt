@@ -36,7 +36,7 @@ private const val KEY_START_GONG_COUNT = "start_gong_count"
 private const val KEY_INTERVAL_GONG_COUNT = "interval_gong_count"
 private const val KEY_END_GONG_COUNT = "end_gong_count"
 private const val KEY_AUTO_DND = "auto_dnd_enabled"
-private const val KEY_TIMER_STYLE = "timer_visual_style" // 0 = Ruota Zen, 1 = Clessidra, 2 = Candela, 3 = Essenziale
+private const val KEY_TIMER_STYLE = "timer_visual_style" // 0 = Ruota Zen, 1 = Clessidra, 2 = Candela, 3 = Essenziale, 4 = Incenso
 private const val KEY_COLOR_PALETTE = "color_palette"
 private const val KEY_HEALTH_CONNECTED = "health_connected"
 private const val KEY_AMBIENT_SOUND = "ambient_soundscape"
@@ -58,6 +58,7 @@ internal const val KEY_SESSION_HISTORY = "session_history_list"
 internal const val KEY_PENDING_HEALTH_SESSIONS = "pending_health_sessions"
 
 internal const val TIMER_STYLE_ESSENTIAL = 3
+internal const val TIMER_STYLE_INCENSE = 4
 
 internal fun saveSelectedTime(context: Context, timeInSeconds: Int) {
     val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)

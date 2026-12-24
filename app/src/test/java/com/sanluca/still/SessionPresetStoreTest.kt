@@ -34,7 +34,7 @@ class SessionPresetStoreTest {
             ambientVolumePercent = 150, // clamped to 100
             customAmbientUri = "   ", // blank -> null
             customAmbientName = "  ", // blank -> null
-            timerStyle = 7, // invalid (valid 0..3) -> null
+            timerStyle = 7, // invalid (valid 0..4) -> null
             colorPaletteId = "deep_space", // legacy -> winter
             autoDndEnabled = true
         )
@@ -105,5 +105,28 @@ class SessionPresetStoreTest {
         assertEquals(1, clamped.startGongCount)
         assertEquals(2, clamped.intervalGongCount)
         assertEquals(3, clamped.endGongCount)
+    }
+
+    @Test
+    fun normalizePreset_preservesIncenseTimerStyleAndRejectsOutOfRange() {
+        val incensePreset = normalizePreset(
+            MeditationPreset(
+                id = "preset-incense",
+                name = "Sera",
+                timerStyle = TIMER_STYLE_INCENSE
+            )
+        )
+        assertNotNull(incensePreset)
+        assertEquals(TIMER_STYLE_INCENSE, incensePreset!!.timerStyle)
+
+        val outOfRange = normalizePreset(
+            MeditationPreset(
+                id = "preset-invalid",
+                name = "Invalido",
+                timerStyle = TIMER_STYLE_INCENSE + 1
+            )
+        )
+        assertNotNull(outOfRange)
+        assertNull(outOfRange!!.timerStyle)
     }
 }

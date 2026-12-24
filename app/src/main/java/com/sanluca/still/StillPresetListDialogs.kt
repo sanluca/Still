@@ -65,6 +65,7 @@ private fun timerStyleNameRes(style: Int): Int = when (style) {
     0 -> R.string.settings_timer_style_circle
     1 -> R.string.settings_timer_style_hourglass
     2 -> R.string.settings_timer_style_candle
+    TIMER_STYLE_INCENSE -> R.string.settings_timer_style_incense
     else -> R.string.settings_timer_style_essential
 }
 

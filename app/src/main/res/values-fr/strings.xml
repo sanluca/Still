@@ -43,6 +43,7 @@
     <string name="settings_timer_style_circle">Roue Zen</string>
     <string name="settings_timer_style_hourglass">Sablier</string>
     <string name="settings_timer_style_candle">Bougie</string>
+    <string name="settings_timer_style_incense">Encens</string>
     <string name="settings_color_theme">Thème de couleurs :</string>
     <string name="theme_spring">Printemps</string>
     <string name="theme_summer">Été</string>
@@ -271,9 +272,8 @@
     <string name="guide_section_privacy_body">Sans compte, sans publicité et sans serveur externe. L\'application ne demande aucun accès à Internet : vos préférences, votre historique et vos séances restent strictement locaux sur votre téléphone et votre montre.</string>
     <string name="whats_new_dialog_title">Nouveautés de Still v%1$s</string>
     <string-array name="whats_new_items">
-        <item>• Respiration Guidée avec le Vase Kumbhaka 3D : verre fumé PBR avec lumière liquide calme, inclinaison physique et rythmes Cohérente (5-5), Carrée (4-4-4-4) ou Relaxation (4-7-8) avec méditation finale facultative.</item>
-        <item>• 5 Rites Tibétains et enchaînement 5 Rites + Méditation : fidèles à The Eye of Revelation avec calligraphie fluide Sumi-e (3–21 répétitions impaires, Rite 1 en rép./chrono/passer et pause mains sur les hanches).</item>
-        <item>• Guidage vocal hors ligne (TTS) et sélecteur de pratique intégré : passez de Méditation à Respiration, 5 Rites ou 5 Rites + Méditation dans Réglages → Style, 100 % hors ligne et sans aucune nouvelle autorisation.</item>
-        <item>• Wear OS 5.0.0 et nouvelle Tuile OLED : les quatre pratiques au poignet avec Vase Kumbhaka et silhouettes Sumi-e, ainsi qu\'une nouvelle Tuile noir pur avec changement de pratique en un geste.</item>
+        <item>• Nouveau style visuel Encens : bâtonnet horizontal sur lit de cendre en 3D (avec bascule 2D automatique), combustion linéaire sur toute la durée, braise chaude, traînée de cendre et fumée légère ; disponible dans Réglages et presets.</item>
+        <item>• Bougie renouvelée : fonte organique unique à chaque séance (bord asymétrique, coulures et bassin de cire conservés après pause, reprise, rotation et retour dans l\'app), cire éteinte froide et mate sans reflets brillants sur le bord, combustion linéaire jusqu\'à 00:00 avec extinction complète et fumée finale, et démarrage fluide en mode ∞.</item>
+        <item>• Fluidité, thèmes et batterie : arrêt complet de la boucle graphique à l\'arrêt, en pause et en fin de séance, cadence plus légère pendant la session et contraste équilibré sur tous les thèmes saisonniers.</item>
     </string-array>
 </resources>

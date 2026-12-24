@@ -49,6 +49,7 @@ internal data class FilamentCandleRenderState(
     val smokeProgress: Float,
     val isOvertime: Boolean,
     val isPreparing: Boolean,
+    val sessionSeed: Long = 0L,
     val flameOuterColor: Color,
     val flameMidColor: Color,
     val woodColor: Color,
@@ -169,37 +170,45 @@ internal object FilamentCandleMaterialCache {
                     float3 wp = getWorldPosition();
                     float2 uv = getUV0();
 
-                    // Micro-grana organica della cera d'api naturale (zero effetto plastica)
+                    float lit = clamp(materialParams.litFactor, 0.0, 1.0);
+
+                    // Micro-grana organica della cera d'api naturale (da spenta: fredda, asciutta e opaca)
                     float grainCoarse = noise3(wp * 14.0);
                     float grainFine = noise3(wp * 42.0);
                     float waxGrain = grainCoarse * 0.65 + grainFine * 0.35;
 
-                    float3 waxAlbedo = materialParams.baseColor.rgb * (0.93 + 0.11 * waxGrain);
-                    float roughness = 0.44 + 0.18 * waxGrain;
-                    float thickness = 0.68;
+                    float3 waxAlbedo = materialParams.baseColor.rgb * (0.93 + 0.10 * waxGrain);
+                    float roughness = mix(0.68, 0.48, lit) + 0.16 * waxGrain;
+                    float reflectance = mix(0.22, 0.34, lit);
+                    float thickness = 1.0;
 
-                    // Pozzetto superiore di cera liquida fusa (poolMode == 1.0) vs colature/gocce lucide (poolMode == 2.0)
+                    // Pozzetto superiore di cera fusa (poolMode == 1.0) vs colature solidificate (poolMode == 2.0)
                     float meltPoolMask = 0.0;
                     float dripGlossMask = 0.0;
                     if (materialParams.poolMode > 1.5) {
-                        // Cera colata e solidificata: leggermente più chiara, cremosa e lucida rispetto al fusto opaco
+                        // Cera colata: opaco-satinata da fredda, più lucida quando la fiamma la scalda
                         dripGlossMask = 1.0;
-                        waxAlbedo = materialParams.baseColor.rgb * (1.02 + 0.07 * waxGrain);
-                        roughness = 0.16 + 0.09 * waxGrain;
-                        thickness = 0.22;
+                        waxAlbedo = materialParams.baseColor.rgb * (0.99 + 0.07 * waxGrain);
+                        roughness = mix(0.48, 0.20, lit) + 0.10 * waxGrain;
+                        reflectance = mix(0.26, 0.56, lit);
+                        thickness = mix(1.0, 0.24, lit);
                     } else if (materialParams.poolMode > 0.5) {
                         float radial = uv.x;
                         meltPoolMask = 1.0 - smoothstep(0.36, 0.76, radial);
-                        float wetFactor = meltPoolMask * (0.25 + 0.75 * materialParams.litFactor);
-                        // Cera liquida più scura, profonda e lucida al centro del pozzetto
-                        float3 liquidAmber = mix(float3(0.32, 0.16, 0.05), materialParams.flameColor * 0.72, materialParams.litFactor);
+                        // Da spenta (lit == 0): nessun effetto bagnato né riflesso lucido sul labbro o nella conca
+                        float wetFactor = meltPoolMask * lit;
+                        float coldCavityAO = mix(1.0, 0.86, meltPoolMask * (1.0 - lit));
+                        waxAlbedo *= coldCavityAO;
+                        float3 liquidAmber = mix(float3(0.32, 0.16, 0.05), materialParams.flameColor * 0.72, lit);
                         waxAlbedo = mix(waxAlbedo, liquidAmber, wetFactor * 0.68);
-                        roughness = mix(roughness, 0.07, wetFactor);
-                        thickness = mix(0.24, 0.16, meltPoolMask);
+                        roughness = mix(roughness, 0.08, wetFactor);
+                        reflectance = mix(reflectance, 0.58, wetFactor);
+                        thickness = mix(1.0, mix(0.26, 0.16, meltPoolMask), lit);
                     } else {
-                        // Bordo alto del fusto più sottile e traslucido vicino alla cima
+                        // Bordo alto del fusto traslucido solo quando illuminato dalla fiamma
                         float depthBelowTop = clamp(materialParams.topY - wp.y, 0.0, 0.75);
-                        thickness = mix(0.24, 0.85, smoothstep(0.0, 0.42, depthBelowTop));
+                        float litThickness = mix(0.26, 0.85, smoothstep(0.0, 0.42, depthBelowTop));
+                        thickness = mix(1.0, litThickness, lit);
                         // Leggero scurimento naturale verso la base a contatto con il piattino
                         float baseAO = smoothstep(0.0, 0.14, wp.y);
                         waxAlbedo *= mix(0.74, 1.0, baseAO);
@@ -207,25 +216,33 @@ internal object FilamentCandleMaterialCache {
 
                     material.baseColor = float4(waxAlbedo, 1.0);
                     material.metallic = 0.0;
-                    material.roughness = clamp(roughness, 0.06, 0.88);
-                    material.reflectance = mix(mix(0.36, 0.62, meltPoolMask), 0.68, dripGlossMask);
-                    material.subsurfaceColor = materialParams.subsurfaceColor;
+                    material.roughness = clamp(roughness, 0.07, 0.90);
+                    material.reflectance = reflectance;
+                    // Da spenta azzera il subsurface wrap direzionale così rimLight non genera aloni caldi sul bordo
+                    material.subsurfaceColor = materialParams.subsurfaceColor * lit;
                     material.subsurfacePower = mix(7.5, 5.5, dripGlossMask);
                     material.thickness = thickness;
 
-                    // Subsurface Scattering volumetrico interno guidato dalla distanza 3D reale dalla fiamma
+                    // Subsurface Scattering volumetrico interno guidato dalla distanza 3D reale dalla fiamma (solo da accesa)
                     float distToFlame = length(wp - materialParams.flamePos);
                     float depthFromRim = max(0.0, materialParams.topY - wp.y);
-                    float sssFalloff = exp(-distToFlame * 4.35) * exp(-depthFromRim * 3.10);
-                    float rimHighlight = exp(-abs(wp.y - materialParams.topY) * 14.0) * 0.48;
+                    float sssFalloff = exp(-distToFlame * 4.20) * exp(-depthFromRim * 3.00);
+                    float rimHighlight = exp(-abs(wp.y - materialParams.topY) * 13.0) * 0.52;
+                    float crestTranslucent = (materialParams.poolMode > 0.5 && materialParams.poolMode < 1.5)
+                        ? smoothstep(0.55, 0.96, uv.x) * exp(-distToFlame * 3.6) * 0.36
+                        : 0.0;
                     float poolGlow = meltPoolMask * 0.62;
-                    float internalGlow = (sssFalloff * 1.15 + rimHighlight * sssFalloff + poolGlow * exp(-distToFlame * 2.4))
-                        * materialParams.litFactor * materialParams.flicker;
+                    float internalGlow = (
+                        sssFalloff * 1.15 +
+                        rimHighlight * sssFalloff +
+                        crestTranslucent +
+                        poolGlow * exp(-distToFlame * 2.4)
+                    ) * lit * materialParams.flicker;
 
                     float3 scatterHue = mix(
                         float3(0.95, 0.34, 0.05),
                         materialParams.flameColor,
-                        clamp(sssFalloff * 0.85 + poolGlow * 0.5, 0.0, 1.0)
+                        clamp(sssFalloff * 0.85 + poolGlow * 0.5 + crestTranslucent * 0.4, 0.0, 1.0)
                     );
                     material.emissive = float4(scatterHue * internalGlow * 1.35, 0.0);
                 }
@@ -927,15 +944,18 @@ private object FilamentCandleMeshBuilder {
      * 3. Corona superiore scolpita + pozzetto concavo di cera fusa.
      * Si sposta verso il basso al consumo della candela mantenendo intatta la profondità 3D della conca.
      */
-    fun createSculptedWaxCrown(engine: Engine): CandleMeshData {
-        // Profilo dal raccordo con il fusto esterno -> labbro arrotondato -> parete interna -> fondo del pozzetto liquido
+    fun createSculptedWaxCrown(
+        engine: Engine,
+        crown: CandleCrownProfile = CandleCrownProfile.CLEAN
+    ): CandleMeshData {
+        // Profilo continuo senza gradino esterno: gonna verticale a filo del fusto (0.2580f) -> bevel dolce -> conca
         val profileR = floatArrayOf(
-            0.258f, 0.264f, 0.260f, 0.244f, 0.215f, 0.175f, 0.125f, 0.068f, 0.001f
+            0.2581f, 0.2580f, 0.2545f, 0.2420f, 0.2160f, 0.1750f, 0.1250f, 0.0680f, 0.0010f
         )
         val profileY = floatArrayOf(
-            -0.050f, -0.006f, 0.016f, 0.022f, 0.002f, -0.026f, -0.044f, -0.052f, -0.055f
+            -0.016f, 0.000f, 0.015f, 0.025f, 0.007f, -0.022f, -0.042f, -0.051f, -0.054f
         )
-        // uv.x codifica il raggio normalizzato (0 al centro dello stoppino, 1 sul bordo esterno) per il shader del pozzetto liquido
+        // uv.x codifica il raggio normalizzato (0 al centro dello stoppino, 1 sul bordo esterno) per lo shader del pozzetto
         val profileU = floatArrayOf(
             1.0f, 1.0f, 0.96f, 0.88f, 0.74f, 0.56f, 0.36f, 0.18f, 0.0f
         )
@@ -946,20 +966,15 @@ private object FilamentCandleMeshBuilder {
             profileY = profileY,
             profileU = profileU,
             heightModulation = { theta, ringIdx ->
-                // Il bordo superiore (ring 1..4) ha una lieve ondulazione naturale più bassa verso la camera (+Z, sin(theta) > 0)
-                // così lo sguardo entra nella conca liquida lucida e illumina la parete posteriore come una culla
+                // Ring 0..1 restano coassiali al fusto per continuità di normali; il labbro (ring 2..5) è scolpito dal seed
                 val rimWeight = when (ringIdx) {
-                    1 -> 0.55f
-                    2 -> 1.00f
-                    3 -> 0.92f
-                    4 -> 0.52f
-                    5 -> 0.18f
+                    2 -> 0.38f
+                    3 -> 0.65f
+                    4 -> 0.42f
+                    5 -> 0.14f
                     else -> 0f
                 }
-                val organicRim = -0.022f * sin(theta) +
-                    0.011f * cos(theta * 2f + 0.5f) +
-                    0.007f * sin(theta * 3f - 0.8f)
-                organicRim * rimWeight
+                if (rimWeight == 0f) 0f else evalCrownRimOffsetY(crown, theta) * rimWeight
             }
         )
     }
@@ -1216,43 +1231,8 @@ internal class FilamentCandleController(
     context: Context,
     private val textureView: TextureView
 ) : FilamentSceneController {
-    private data class DripSpec(
-        val angleRad: Float,
-        val reach: Float,
-        val scaleWidth: Float,
-        val threshold: Float
-    )
-
-    private data class WaxSpeckSpec(
-        val x: Float,
-        val z: Float,
-        val radius: Float,
-        val threshold: Float
-    )
-
-    // 10 colature frontali con le stesse soglie e progressione della candela originale
-    private val dripSpecs = listOf(
-        DripSpec(angleRad = 2.08f, reach = 1.00f, scaleWidth = 1.16f, threshold = 0.02f),
-        DripSpec(angleRad = 1.12f, reach = 1.00f, scaleWidth = 1.06f, threshold = 0.07f),
-        DripSpec(angleRad = 1.66f, reach = 0.62f, scaleWidth = 0.92f, threshold = 0.13f),
-        DripSpec(angleRad = 2.48f, reach = 1.00f, scaleWidth = 1.12f, threshold = 0.20f),
-        DripSpec(angleRad = 0.72f, reach = 1.00f, scaleWidth = 1.04f, threshold = 0.28f),
-        DripSpec(angleRad = 1.40f, reach = 0.78f, scaleWidth = 0.90f, threshold = 0.36f),
-        DripSpec(angleRad = 1.88f, reach = 1.00f, scaleWidth = 1.08f, threshold = 0.45f),
-        DripSpec(angleRad = 0.94f, reach = 0.58f, scaleWidth = 0.94f, threshold = 0.54f),
-        DripSpec(angleRad = 2.28f, reach = 1.00f, scaleWidth = 1.10f, threshold = 0.63f),
-        DripSpec(angleRad = 1.24f, reach = 1.00f, scaleWidth = 0.98f, threshold = 0.72f)
-    )
-
-    // 6 gocce di cera sul piattino con le stesse soglie della candela originale
-    private val waxSpeckSpecs = listOf(
-        WaxSpeckSpec(x = -0.28f, z = 0.28f, radius = 0.026f, threshold = 0.10f),
-        WaxSpeckSpec(x = 0.26f, z = 0.29f, radius = 0.023f, threshold = 0.22f),
-        WaxSpeckSpec(x = -0.10f, z = 0.36f, radius = 0.020f, threshold = 0.38f),
-        WaxSpeckSpec(x = 0.12f, z = 0.34f, radius = 0.025f, threshold = 0.50f),
-        WaxSpeckSpec(x = -0.35f, z = 0.16f, radius = 0.021f, threshold = 0.62f),
-        WaxSpeckSpec(x = 0.35f, z = 0.17f, radius = 0.022f, threshold = 0.78f)
-    )
+    private var appliedSessionSeed: Long = 0L
+    private var meltProfile: CandleMeltProfile = generateCandleMeltProfile(0L)
 
     private val engine: Engine
     private val renderer: Renderer
@@ -1282,20 +1262,21 @@ internal class FilamentCandleController(
     private val flameInstance: MaterialInstance
     private val smokeInstance: MaterialInstance
 
-    // Mesh
+    // Mesh statiche (fusto, bugia, colata condivisa, ecc.) + corona ricostruita una sola volta al cambio sessionSeed
     private val allMeshes = mutableListOf<CandleMeshData>()
+    private var waxCrownMesh: CandleMeshData
 
     // Entità della scena
     @Entity private val saucerEntity: Int
     @Entity private val handleEntity: Int
     @Entity private val waxShaftEntity: Int
-    @Entity private val waxCrownEntity: Int
+    @Entity private var waxCrownEntity: Int
     @Entity private val waxFootEntity: Int
     @Entity private val wickEntity: Int
     @Entity private val flameEntity: Int
     @Entity private val smokeEntity: Int
-    private val dripEntities = IntArray(dripSpecs.size)
-    private val waxSpeckEntities = IntArray(waxSpeckSpecs.size)
+    private val dripEntities = IntArray(MAX_CANDLE_DRIPS)
+    private val waxSpeckEntities = IntArray(MAX_CANDLE_SPECKS)
 
     // Luci 3D
     @Entity private val flamePointLightEntity: Int
@@ -1307,7 +1288,10 @@ internal class FilamentCandleController(
     private var lastViewportWidth = 0
     private var lastViewportHeight = 0
     private var latestState: FilamentCandleRenderState? = null
+    private var lastFramePresented = true
     private var isDestroyed = false
+
+    override fun didLastFramePresent(): Boolean = lastFramePresented
 
     init {
         val packages = FilamentCandleMaterialCache.getOrCompilePackages()
@@ -1345,17 +1329,17 @@ internal class FilamentCandleController(
             saucerInstance.setParameter("isHandle", 0.0f)
             handleInstance.setParameter("isHandle", 1.0f)
 
-            // Parametri fissi per distinguere fusto (0), pozzetto liquido (1) e colature/gocce lucide (2)
-            waxShaftInstance.setParameter("baseColor", 0.86f, 0.77f, 0.60f, 1.0f)
+            // Parametri uniformi tra fusto (0) e corona (1) per eliminare qualsiasi cucitura cromatica sul labbro superiore
+            waxShaftInstance.setParameter("baseColor", 0.84f, 0.75f, 0.58f, 1.0f)
             waxShaftInstance.setParameter("subsurfaceColor", 0.96f, 0.34f, 0.06f)
             waxShaftInstance.setParameter("poolMode", 0.0f)
 
-            waxCrownInstance.setParameter("baseColor", 0.89f, 0.80f, 0.63f, 1.0f)
-            waxCrownInstance.setParameter("subsurfaceColor", 1.0f, 0.42f, 0.08f)
+            waxCrownInstance.setParameter("baseColor", 0.84f, 0.75f, 0.58f, 1.0f)
+            waxCrownInstance.setParameter("subsurfaceColor", 0.96f, 0.34f, 0.06f)
             waxCrownInstance.setParameter("poolMode", 1.0f)
 
-            waxDripInstance.setParameter("baseColor", 0.95f, 0.89f, 0.74f, 1.0f)
-            waxDripInstance.setParameter("subsurfaceColor", 1.0f, 0.45f, 0.10f)
+            waxDripInstance.setParameter("baseColor", 0.89f, 0.81f, 0.65f, 1.0f)
+            waxDripInstance.setParameter("subsurfaceColor", 1.0f, 0.42f, 0.08f)
             waxDripInstance.setParameter("poolMode", 2.0f)
 
             // Costruisce le mesh 3D procedurali
@@ -1365,7 +1349,7 @@ internal class FilamentCandleController(
             val saucerMesh = addMesh(FilamentCandleMeshBuilder.createSaucer(engine))
             val handleMesh = addMesh(FilamentCandleMeshBuilder.createChamberstickHandle(engine))
             val waxShaftMesh = addMesh(FilamentCandleMeshBuilder.createWaxShaft(engine))
-            val waxCrownMesh = addMesh(FilamentCandleMeshBuilder.createSculptedWaxCrown(engine))
+            waxCrownMesh = guard.trackMesh(FilamentCandleMeshBuilder.createSculptedWaxCrown(engine, meltProfile.crown))
             val waxDripMesh = addMesh(FilamentCandleMeshBuilder.createWaxDrip(engine))
             val waxFootMesh = addMesh(FilamentCandleMeshBuilder.createWaxFootPuddle(engine))
             val waxDropletMesh = addMesh(FilamentCandleMeshBuilder.createWaxDroplet(engine))
@@ -1397,7 +1381,7 @@ internal class FilamentCandleController(
             flameEntity = guard.trackEntity(buildRenderable(flameMesh, flameInstance, castShadows = false, receiveShadows = false, priority = 6))
             smokeEntity = guard.trackEntity(buildRenderable(smokeMesh, smokeInstance, castShadows = false, receiveShadows = false, priority = 7))
 
-            for (i in dripSpecs.indices) {
+            for (i in dripEntities.indices) {
                 dripEntities[i] = guard.trackEntity(
                     buildRenderable(
                         waxDripMesh,
@@ -1410,7 +1394,7 @@ internal class FilamentCandleController(
                 scene.addEntity(dripEntities[i])
             }
 
-            for (i in waxSpeckSpecs.indices) {
+            for (i in waxSpeckEntities.indices) {
                 waxSpeckEntities[i] = guard.trackEntity(
                     buildRenderable(
                         waxDropletMesh,
@@ -1444,9 +1428,9 @@ internal class FilamentCandleController(
 
             rimLightEntity = guard.trackEntity(entityManager.create())
             LightManager.Builder(LightManager.Type.DIRECTIONAL)
-                .color(0.76f, 0.84f, 1.0f)
-                .intensity(0.95f)
-                .direction(0.42f, -0.68f, -0.60f)
+                .color(0.78f, 0.84f, 0.96f)
+                .intensity(0.55f)
+                .direction(0.70f, -0.28f, -0.65f)
                 .castShadows(true)
                 .build(engine, rimLightEntity)
             scene.addEntity(rimLightEntity)
@@ -1454,27 +1438,27 @@ internal class FilamentCandleController(
             fillLightEntity = guard.trackEntity(entityManager.create())
             LightManager.Builder(LightManager.Type.DIRECTIONAL)
                 .color(1.0f, 0.90f, 0.78f)
-                .intensity(0.38f)
-                .direction(-0.55f, -0.35f, -0.76f)
+                .intensity(0.36f)
+                .direction(-0.66f, -0.22f, -0.72f)
                 .castShadows(false)
                 .build(engine, fillLightEntity)
             scene.addEntity(fillLightEntity)
 
-            // Luce indiretta ambientale a 3 bande Spherical Harmonics (stanza da meditazione soffusa)
+            // Luce indiretta ambientale a 3 bande Spherical Harmonics (stanza da meditazione soffusa, componente zenitale contenuta)
             val shIrradiance = floatArrayOf(
-                0.34f, 0.30f, 0.27f,
+                0.30f, 0.27f, 0.25f,
                 0.02f, 0.02f, 0.03f,
-                0.14f, 0.13f, 0.12f,
+                0.07f, 0.065f, 0.06f,
                 0.03f, 0.02f, 0.01f,
                 0.00f, 0.00f, 0.00f,
                 0.02f, 0.01f, 0.01f,
-                0.05f, 0.04f, 0.03f,
+                0.04f, 0.035f, 0.03f,
                 0.01f, 0.01f, 0.01f,
-                0.03f, 0.02f, 0.01f
+                0.02f, 0.015f, 0.01f
             )
             indirectLight = IndirectLight.Builder()
                 .irradiance(3, shIrradiance)
-                .intensity(0.68f)
+                .intensity(0.62f)
                 .build(engine)
                 .also {
                     guard.trackIndirectLight(it)
@@ -1594,39 +1578,77 @@ internal class FilamentCandleController(
         renderFrame(frameTimeNanos)
     }
 
+    /**
+     * Rigenera il profilo di scioglimento e la mesh della corona UNA SOLA VOLTA quando cambia `sessionSeed`
+     * (es. avvio di una nuova sessione o ritorno in idle), evitando qualsiasi ricostruzione per frame.
+     */
+    private fun applySessionSeedIfNeeded(sessionSeed: Long) {
+        if (appliedSessionSeed == sessionSeed) return
+        val newProfile = generateCandleMeltProfile(sessionSeed)
+        val newCrownMesh = FilamentCandleMeshBuilder.createSculptedWaxCrown(engine, newProfile.crown)
+        val newCrownEntity = buildRenderable(
+            newCrownMesh,
+            waxCrownInstance,
+            castShadows = true,
+            receiveShadows = true,
+            priority = 4
+        )
+        scene.addEntity(newCrownEntity)
+
+        val oldEntity = waxCrownEntity
+        val oldMesh = waxCrownMesh
+        waxCrownEntity = newCrownEntity
+        waxCrownMesh = newCrownMesh
+        meltProfile = newProfile
+        appliedSessionSeed = sessionSeed
+
+        scene.removeEntity(oldEntity)
+        engine.destroyEntity(oldEntity)
+        EntityManager.get().destroy(oldEntity)
+        engine.destroyVertexBuffer(oldMesh.vertexBuffer)
+        engine.destroyIndexBuffer(oldMesh.indexBuffer)
+    }
+
     private fun applyStateToScene(state: FilamentCandleRenderState) {
-        val effectiveWax = if (state.isOvertime) 0.10f else state.waxFraction.coerceIn(0.10f, 1.0f)
-        val burnProgress = ((1f - effectiveWax) / 0.90f).coerceIn(0f, 1f)
+        applySessionSeedIfNeeded(state.sessionSeed)
+
+        val remainingWax = if (state.isOvertime) 0f else state.waxFraction.coerceIn(0f, 1.0f)
+        val burnProgress = (1f - remainingWax).coerceIn(0f, 1f)
         val lit = state.litFactor.coerceIn(0f, 1f)
 
         val minTopY = 0.16f
         val maxTopY = 0.78f
-        val candleTopY = minTopY + (maxTopY - minTopY) * ((effectiveWax - 0.10f) / 0.90f)
+        val candleTopY = minTopY + (maxTopY - minTopY) * remainingWax
 
-        val wickBaseY = candleTopY - 0.050f
+        // La corona evolve progressivamente da bordo fresco quasi piano (0.24) a conca asimmetrica scolpita (1.16)
+        val crownMorph = (burnProgress / 0.80f).coerceIn(0f, 1f)
+        val crownEase = crownMorph * crownMorph * (3f - 2f * crownMorph)
+        val crownScaleY = 0.24f + 0.92f * crownEase
+
+        val shaftHeightY = (candleTopY - 0.0155f * crownScaleY).coerceAtLeast(0.05f)
+
+        val wickBaseY = candleTopY - 0.050f * crownScaleY
         val wickTipX = 0.014f
         val wickTipY = wickBaseY + 0.098f
         val wickTipZ = 0.006f
 
         val combinedSway = (state.swayWave * state.motionIntensity + state.tiltX * 0.85f).coerceIn(-1.5f, 1.5f)
         val flicker = 0.92f + 0.10f * state.stretchWave * state.motionIntensity
-        val flameScale = when {
-            state.isPreparing -> 0.78f
-            state.isOvertime -> 1.12f
-            else -> 1.0f
-        }
+        val baseFlameScale = if (state.isPreparing) 0.78f else 1.0f
+        val flameScale = baseFlameScale * (0.55f + 0.45f * lit)
         val smokeT = state.smokeProgress.coerceIn(0f, 1f)
 
         val tm = engine.transformManager
         tm.openLocalTransformTransaction()
         try {
-            // 1. Scala verticale del fusto cera + traslazione della corona concava superiore
+            // 1. Scala verticale del fusto cera a filo della gonna della corona (zero sovrapposizione/cucitura)
             Matrix.setIdentityM(tempMatrix, 0)
-            Matrix.scaleM(tempMatrix, 0, 1f, candleTopY, 1f)
+            Matrix.scaleM(tempMatrix, 0, 1f, shaftHeightY, 1f)
             setEntityTransform(waxShaftEntity, tempMatrix)
 
             Matrix.setIdentityM(tempMatrix, 0)
             Matrix.translateM(tempMatrix, 0, 0f, candleTopY, 0f)
+            Matrix.scaleM(tempMatrix, 0, 1f, crownScaleY, 1f)
             setEntityTransform(waxCrownEntity, tempMatrix)
 
             // 2. Stoppino 3D nel centro del pozzetto fuso
@@ -1634,95 +1656,124 @@ internal class FilamentCandleController(
             Matrix.translateM(tempMatrix, 0, 0f, wickBaseY, 0f)
             setEntityTransform(wickEntity, tempMatrix)
 
-            // 3. Colature 3D progressive lungo la parete esterna della candela (identiche alla candela originale)
+            // 3. 6..8 colature 3D procedurali guidate dal seed della sessione (aderenti al profilo reale del fusto)
             var groundedSum = 0f
             var groundedCount = 0
-            for (i in dripSpecs.indices) {
-                val spec = dripSpecs[i]
-                val raw = ((burnProgress - spec.threshold) / 0.28f).coerceIn(0f, 1f)
-                val growth = raw * raw * (3f - 2f * raw)
-                if (spec.reach >= 0.95f) {
-                    groundedCount++
-                    groundedSum += growth
-                }
-
-                val birthTopY = maxTopY - (maxTopY - minTopY) * spec.threshold
-                val dripTopY = minOf(birthTopY, candleTopY - 0.004f)
-                val dripBottomY = (birthTopY - birthTopY * spec.reach * growth).coerceAtLeast(0.056f)
-                val dripLen = (dripTopY - dripBottomY).coerceAtLeast(0f)
-
-                Matrix.setIdentityM(tempMatrix, 0)
-                if (dripLen > 0.015f) {
-                    val shaftRadius = 0.264f - 0.006f * (dripTopY / maxTopY).coerceIn(0f, 1f)
-                    val dx = shaftRadius * cos(spec.angleRad)
-                    val dz = shaftRadius * sin(spec.angleRad)
-                    val rotYDeg = Math.toDegrees((PI * 0.5 - spec.angleRad)).toFloat()
-                    Matrix.translateM(tempMatrix, 0, dx, dripTopY, dz)
-                    Matrix.rotateM(tempMatrix, 0, rotYDeg, 0f, 1f, 0f)
-                    val wScale = spec.scaleWidth * (0.68f + 0.32f * growth)
-                    Matrix.scaleM(tempMatrix, 0, wScale, dripLen, wScale)
-                } else {
-                    Matrix.scaleM(tempMatrix, 0, 0f, 0f, 0f)
-                }
-                setEntityTransform(dripEntities[i], tempMatrix)
-            }
-
-            // 4. Piede di cera fusa nella conca della bugia attorno alla boccola man mano che la candela brucia
-            val footFrac = if (groundedCount > 0) (groundedSum / groundedCount).coerceIn(0f, 1f) else 0f
-            Matrix.setIdentityM(tempMatrix, 0)
-            if (footFrac > 0.01f) {
-                val xzScale = 0.92f + 0.12f * footFrac
-                val yScale = 0.30f + 0.85f * footFrac
-                Matrix.translateM(tempMatrix, 0, 0f, 0.001f, 0f)
-                Matrix.scaleM(tempMatrix, 0, xzScale, yScale, xzScale)
-            } else {
-                Matrix.scaleM(tempMatrix, 0, 0f, 0f, 0f)
-            }
-            setEntityTransform(waxFootEntity, tempMatrix)
-
-            // 4b. Gocce di cera cadute nella bacinella della bugia
-            for (i in waxSpeckSpecs.indices) {
-                val speck = waxSpeckSpecs[i]
-                val sRaw = ((burnProgress - speck.threshold) / 0.14f).coerceIn(0f, 1f)
-                val sGrow = sRaw * sRaw * (3f - 2f * sRaw)
-                Matrix.setIdentityM(tempMatrix, 0)
-                if (sGrow > 0.02f) {
-                    val distFromCenter = hypot(speck.x, speck.z)
-                    // Segue esattamente la curvatura interna della bacinella in ottone
-                    val dishY = when {
-                        distFromCenter <= 0.345f -> -0.005f
-                        distFromCenter <= 0.400f -> -0.005f + ((distFromCenter - 0.345f) / 0.055f) * 0.006f
-                        else -> 0.001f + ((distFromCenter - 0.400f) / 0.045f) * 0.021f
+            val activeDrips = meltProfile.drips
+            for (i in dripEntities.indices) {
+                var showDrip = false
+                if (i < activeDrips.size && burnProgress > 0.001f) {
+                    val spec = activeDrips[i]
+                    val raw = ((burnProgress - spec.threshold) / spec.growthSpan).coerceIn(0f, 1f)
+                    val growth = raw * raw * (3f - 2f * raw)
+                    if (spec.reach >= 0.95f) {
+                        groundedCount++
+                        groundedSum += growth
                     }
-                    val rScale = speck.radius * sGrow
-                    Matrix.translateM(tempMatrix, 0, speck.x, dishY, speck.z)
-                    Matrix.scaleM(tempMatrix, 0, rScale, rScale * 0.72f, rScale)
-                } else {
-                    Matrix.scaleM(tempMatrix, 0, 0f, 0f, 0f)
+
+                    val birthTopY = maxTopY - (maxTopY - minTopY) * spec.threshold
+                    val birthMorph = (spec.threshold / 0.80f).coerceIn(0f, 1f)
+                    val birthCrownScaleY = 0.24f + 0.92f * (birthMorph * birthMorph * (3f - 2f * birthMorph))
+                    val rimOffsetY = evalCrownRimOffsetY(meltProfile.crown, spec.angleRad)
+                    val birthRimY = birthTopY + (0.012f + rimOffsetY * 0.38f) * birthCrownScaleY
+                    val currentRimY = candleTopY + (0.012f + rimOffsetY * 0.38f) * crownScaleY
+
+                    val dripTopY = minOf(birthRimY, currentRimY - 0.004f)
+                    val dripBottomY = (birthRimY - birthRimY * spec.reach * growth).coerceAtLeast(0.056f)
+                    val dripLen = (dripTopY - dripBottomY).coerceAtLeast(0f)
+
+                    if (dripLen > 0.014f && growth > 0.01f) {
+                        showDrip = true
+                        val localT = (dripTopY / shaftHeightY).coerceIn(0f, 1f)
+                        val handPourWave = (
+                            0.0038f * sin(spec.angleRad * 3f + 0.7f) +
+                                0.0024f * cos(spec.angleRad * 5f - 1.1f)
+                            ) * sin(localT * PI.toFloat())
+                        val shaftRadius = (0.264f - 0.006f * localT) + handPourWave - 0.002f
+                        val dx = shaftRadius * cos(spec.angleRad)
+                        val dz = shaftRadius * sin(spec.angleRad)
+                        val rotYDeg = Math.toDegrees((PI * 0.5 - spec.angleRad)).toFloat()
+                        Matrix.setIdentityM(tempMatrix, 0)
+                        Matrix.translateM(tempMatrix, 0, dx, dripTopY, dz)
+                        Matrix.rotateM(tempMatrix, 0, rotYDeg, 0f, 1f, 0f)
+                        val wScale = spec.scaleWidth * (0.68f + 0.32f * growth)
+                        Matrix.scaleM(tempMatrix, 0, wScale, dripLen, wScale)
+                        setEntityTransform(dripEntities[i], tempMatrix)
+                    }
                 }
-                setEntityTransform(waxSpeckEntities[i], tempMatrix)
+                setRenderableVisible(engine, dripEntities[i], showDrip)
+            }
+
+            // 4. Pozza di cera fusa sul fondo nella conca della bugia (orientamento ed eccentricità dal seed)
+            val footFrac = if (groundedCount > 0) (groundedSum / groundedCount).coerceIn(0f, 1f) else 0f
+            val burnPuddleRaw = ((burnProgress - 0.12f) / 0.84f).coerceIn(0f, 1f)
+            val burnPuddleEase = burnPuddleRaw * burnPuddleRaw * (3f - 2f * burnPuddleRaw)
+            val puddleFrac = if (appliedSessionSeed != 0L && burnProgress > 0.01f) {
+                (0.45f * burnPuddleEase + 0.55f * footFrac).coerceIn(0f, 1f)
+            } else {
+                0f
+            }
+            val showPuddle = puddleFrac > 0.01f
+            if (showPuddle) {
+                val baseXz = 0.88f + 0.16f * puddleFrac
+                val xScale = baseXz * meltProfile.puddle.eccentricityX
+                val zScale = baseXz * meltProfile.puddle.eccentricityZ
+                val yScale = 0.28f + 0.87f * puddleFrac
+                Matrix.setIdentityM(tempMatrix, 0)
+                Matrix.translateM(tempMatrix, 0, 0f, 0.001f, 0f)
+                Matrix.rotateM(tempMatrix, 0, meltProfile.puddle.rotationDeg, 0f, 1f, 0f)
+                Matrix.scaleM(tempMatrix, 0, xScale, yScale, zScale)
+                setEntityTransform(waxFootEntity, tempMatrix)
+            }
+            setRenderableVisible(engine, waxFootEntity, showPuddle)
+
+            // 4b. Goccioline di cera nel piattino in ottone guidate dal seed della sessione
+            val activeSpecks = meltProfile.specks
+            for (i in waxSpeckEntities.indices) {
+                var showSpeck = false
+                if (i < activeSpecks.size && burnProgress > 0.01f) {
+                    val speck = activeSpecks[i]
+                    val sRaw = ((burnProgress - speck.threshold) / 0.14f).coerceIn(0f, 1f)
+                    val sGrow = sRaw * sRaw * (3f - 2f * sRaw)
+                    if (sGrow > 0.02f) {
+                        showSpeck = true
+                        val distFromCenter = hypot(speck.x, speck.z)
+                        // Segue esattamente la curvatura interna della bacinella in ottone
+                        val dishY = when {
+                            distFromCenter <= 0.345f -> -0.005f
+                            distFromCenter <= 0.400f -> -0.005f + ((distFromCenter - 0.345f) / 0.055f) * 0.006f
+                            else -> 0.001f + ((distFromCenter - 0.400f) / 0.045f) * 0.021f
+                        }
+                        val rScale = speck.radius * sGrow
+                        Matrix.setIdentityM(tempMatrix, 0)
+                        Matrix.translateM(tempMatrix, 0, speck.x, dishY, speck.z)
+                        Matrix.scaleM(tempMatrix, 0, rScale, rScale * 0.72f, rScale)
+                        setEntityTransform(waxSpeckEntities[i], tempMatrix)
+                    }
+                }
+                setRenderableVisible(engine, waxSpeckEntities[i], showSpeck)
             }
 
             // 5. Fiamma volumetrica 3D centrata sulla punta dello stoppino (allineata al pitch della camera)
-            Matrix.setIdentityM(tempMatrix, 0)
-            if (lit > 0.005f) {
+            val showFlame = lit > 0.005f
+            if (showFlame) {
+                Matrix.setIdentityM(tempMatrix, 0)
                 Matrix.translateM(tempMatrix, 0, wickTipX, wickTipY - 0.014f, wickTipZ + 0.008f)
                 Matrix.rotateM(tempMatrix, 0, -6.2f, 1f, 0f, 0f)
                 Matrix.scaleM(tempMatrix, 0, flameScale, flameScale, 1f)
-            } else {
-                Matrix.scaleM(tempMatrix, 0, 0f, 0f, 0f)
+                setEntityTransform(flameEntity, tempMatrix)
             }
-            setEntityTransform(flameEntity, tempMatrix)
+            setRenderableVisible(engine, flameEntity, showFlame)
 
             // 6. Pennacchio di fumo volumetrico allo spegnimento
-            Matrix.setIdentityM(tempMatrix, 0)
-            if (smokeT in 0.002f..0.998f && lit < 0.25f) {
+            val showSmoke = smokeT in 0.002f..0.998f && lit < 0.25f
+            if (showSmoke) {
+                Matrix.setIdentityM(tempMatrix, 0)
                 Matrix.translateM(tempMatrix, 0, wickTipX, wickTipY - 0.005f, wickTipZ + 0.01f)
                 Matrix.rotateM(tempMatrix, 0, -6.2f, 1f, 0f, 0f)
-            } else {
-                Matrix.scaleM(tempMatrix, 0, 0f, 0f, 0f)
+                setEntityTransform(smokeEntity, tempMatrix)
             }
-            setEntityTransform(smokeEntity, tempMatrix)
+            setRenderableVisible(engine, smokeEntity, showSmoke)
         } finally {
             tm.commitLocalTransformTransaction()
         }
@@ -1743,24 +1794,25 @@ internal class FilamentCandleController(
         val flamePosX = wickTipX + combinedSway * 0.032f
         val flamePosY = wickTipY + 0.14f * flameScale
         val flamePosZ = wickTipZ + 0.015f
+        val rimGlowTopY = candleTopY + 0.012f * crownScaleY
 
         waxShaftInstance.setParameter("flamePos", flamePosX, flamePosY, flamePosZ)
         waxShaftInstance.setParameter("flameColor", flameLightR, flameLightG, flameLightB)
         waxShaftInstance.setParameter("litFactor", lit)
         waxShaftInstance.setParameter("flicker", flicker)
-        waxShaftInstance.setParameter("topY", candleTopY)
+        waxShaftInstance.setParameter("topY", rimGlowTopY)
 
         waxCrownInstance.setParameter("flamePos", flamePosX, flamePosY, flamePosZ)
         waxCrownInstance.setParameter("flameColor", flameLightR, flameLightG, flameLightB)
         waxCrownInstance.setParameter("litFactor", lit)
         waxCrownInstance.setParameter("flicker", flicker)
-        waxCrownInstance.setParameter("topY", candleTopY)
+        waxCrownInstance.setParameter("topY", rimGlowTopY)
 
         waxDripInstance.setParameter("flamePos", flamePosX, flamePosY, flamePosZ)
         waxDripInstance.setParameter("flameColor", flameLightR, flameLightG, flameLightB)
         waxDripInstance.setParameter("litFactor", lit)
         waxDripInstance.setParameter("flicker", flicker)
-        waxDripInstance.setParameter("topY", candleTopY)
+        waxDripInstance.setParameter("topY", rimGlowTopY)
 
         val woodR = srgbToLinear(state.woodColor.red)
         val woodG = srgbToLinear(state.woodColor.green)
@@ -1814,19 +1866,31 @@ internal class FilamentCandleController(
 
         val rimInst = lm.getInstance(rimLightEntity)
         if (rimInst != 0) {
-            // Quando è spenta, leggero boost alla luce di taglio per far risaltare comunque i volumi 3D
-            lm.setIntensity(rimInst, if (lit < 0.1f) 1.25f else 0.72f)
+            // Luce radente discreta da spenta (stacco pulito dallo sfondo scuro senza accendere il labbro superiore)
+            lm.setIntensity(rimInst, 0.55f + 0.17f * lit)
         }
     }
 
     private fun renderFrame(frameTimeNanos: Long) {
-        if (isDestroyed || !uiHelper.isReadyToRender) return
-        val activeSwapChain = swapChain ?: return
-        if (lastViewportWidth <= 0 || lastViewportHeight <= 0) return
+        if (isDestroyed || !uiHelper.isReadyToRender) {
+            lastFramePresented = true
+            return
+        }
+        val activeSwapChain = swapChain ?: run {
+            lastFramePresented = true
+            return
+        }
+        if (lastViewportWidth <= 0 || lastViewportHeight <= 0) {
+            lastFramePresented = true
+            return
+        }
 
         if (renderer.beginFrame(activeSwapChain, frameTimeNanos)) {
             renderer.render(view)
             renderer.endFrame()
+            lastFramePresented = true
+        } else {
+            lastFramePresented = false
         }
     }
 
@@ -1866,6 +1930,8 @@ internal class FilamentCandleController(
             engine.destroyIndexBuffer(mesh.indexBuffer)
         }
         allMeshes.clear()
+        engine.destroyVertexBuffer(waxCrownMesh.vertexBuffer)
+        engine.destroyIndexBuffer(waxCrownMesh.indexBuffer)
 
         engine.destroyMaterialInstance(waxShaftInstance)
         engine.destroyMaterialInstance(waxCrownInstance)

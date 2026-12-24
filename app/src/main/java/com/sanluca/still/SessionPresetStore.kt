@@ -67,7 +67,7 @@ internal fun normalizePreset(preset: MeditationPreset): MeditationPreset? {
         ambientVolumePercent = preset.ambientVolumePercent?.coerceIn(10, 100),
         customAmbientUri = preset.customAmbientUri?.takeIf { it.isNotBlank() },
         customAmbientName = preset.customAmbientName?.takeIf { it.isNotBlank() },
-        timerStyle = preset.timerStyle?.takeIf { it in 0..3 },
+        timerStyle = preset.timerStyle?.takeIf { it in 0..TIMER_STYLE_INCENSE },
         colorPaletteId = preset.colorPaletteId?.let { StillColorPalette.fromId(it).id },
         startGongCount = preset.startGongCount?.coerceIn(1, 3),
         intervalGongCount = preset.intervalGongCount?.coerceIn(1, 3),

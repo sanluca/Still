@@ -86,7 +86,7 @@ dependencies {
     // Jetpack Media3 ExoPlayer per sottofondi ambientali .ogg/.mp3 in loop continuo
     implementation(libs.androidx.media3.exoplayer)
 
-    // Google Filament 3D PBR per i 4 stili visivi del timer
+    // Google Filament 3D PBR per gli stili visivi del timer
     implementation(libs.filament.android)
     implementation(libs.filamat.android)
 

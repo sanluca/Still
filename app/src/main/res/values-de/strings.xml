@@ -43,6 +43,7 @@
     <string name="settings_timer_style_circle">Zen-Rad</string>
     <string name="settings_timer_style_hourglass">Sanduhr</string>
     <string name="settings_timer_style_candle">Kerze</string>
+    <string name="settings_timer_style_incense">Räucherstäbchen</string>
     <string name="settings_color_theme">Farbthema:</string>
     <string name="theme_spring">Frühling</string>
     <string name="theme_summer">Sommer</string>
@@ -271,9 +272,8 @@
     <string name="guide_section_privacy_body">Kein Konto, keine Werbung und keine externen Server. Die App benötigt keinen Internetzugang: Einstellungen, Verlauf und Sitzungen bleiben strikt lokal auf Smartphone und Uhr.</string>
     <string name="whats_new_dialog_title">Neu in Still v%1$s</string>
     <string-array name="whats_new_items">
-        <item>• Geführte Atmung mit dem 3D-Kumbhaka-Gefäß: PBR-Rauchglas mit ruhigem Flüssiglicht, Neigungsreaktion und den Rhythmen Kohärent (5-5), Box (4-4-4-4) oder Entspannung (4-7-8) samt optionaler stiller Meditation.</item>
-        <item>• Die 5 Tibeter &amp; Ablauf 5 Tibeter + Meditation: getreu The Eye of Revelation mit fließender Sumi-e-Kalligrafie (3–21 ungerade Wiederholungen, Ritus 1 nach Wdh./Zeit/Aus und Pause mit Händen an den Hüften).</item>
-        <item>• Offline-Sprachführung (TTS) &amp; einheitliche Praxiswahl: wechsle zwischen Meditation, Atmung, 5 Tibeter und 5 Tibeter + Meditation direkt unter Optionen → Stil, 100 % offline ohne neue Berechtigungen.</item>
-        <item>• Wear OS 5.0.0 &amp; neue OLED-Kachel: alle vier Praktiken am Handgelenk mit Kumbhaka-Gefäß und Sumi-e-Figuren sowie eine neue tiefschwarze Kachel mit Praxiswechsel per Fingertipp.</item>
+        <item>• Neuer visueller Stil Räucherstäbchen: waagerechtes Stäbchen auf Aschebett in 3D (mit automatischem 2D-Fallback), linearer Abbrand über die gesamte Dauer, ruhige Glut, Aschespur und feiner Rauch; wählbar in den Optionen und Presets.</item>
+        <item>• Überarbeitete Kerze: einzigartiges organisches Schmelzen je Sitzung (asymmetrischer Rand, Wachstropfen und Wachssee bleiben bei Pause, Fortsetzen, Drehung und Rückkehr erhalten), kühles mattes Wachs im ausgeschalteten Zustand ohne helle Randreflexe, linearer Abbrand bis 00:00 mit vollständigem Erlöschen und kurzem Rauch sowie ruhiger Start im ∞-Modus.</item>
+        <item>• Laufruhe, Themen &amp; Akku: vollständiger Stopp der Grafikschleife im Leerlauf, in der Pause und nach Ablauf, sparsamere Bildrate während der Sitzung und ausgewogener Kontrast in allen saisonalen Farbthemen.</item>
     </string-array>
 </resources>

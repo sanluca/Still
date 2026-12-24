@@ -282,6 +282,9 @@ internal class StillScreenStateHolder(
     val isInitialState: Boolean
         get() = !isTimerRunning && !isOvertime && sessionStartTime == null
 
+    val candleSessionSeed: Long
+        get() = sessionStartTime?.toEpochMilli() ?: 0L
+
     val keepScreenAwake: Boolean
         get() = isTimerRunning || isOvertime
 

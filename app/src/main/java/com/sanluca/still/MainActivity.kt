@@ -639,7 +639,8 @@ private fun MeditationTimerScreen(
                     fiveRitesConfig = stateHolder.fiveRitesConfig,
                     breathingSnapshot = stateHolder.breathingSnapshot,
                     fiveRitesSnapshot = stateHolder.fiveRitesSnapshot,
-                    isChainedMeditation = stateHolder.isChainedMeditation
+                    isChainedMeditation = stateHolder.isChainedMeditation,
+                    sessionSeed = stateHolder.candleSessionSeed
                 ),
                 actions = centerStageActions,
                 modifier = Modifier

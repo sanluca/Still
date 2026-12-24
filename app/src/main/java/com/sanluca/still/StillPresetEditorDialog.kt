@@ -1107,7 +1107,8 @@ private fun PresetEditorAppearanceCard(
                     TIMER_STYLE_ESSENTIAL to R.string.settings_timer_style_essential,
                     0 to R.string.settings_timer_style_circle,
                     1 to R.string.settings_timer_style_hourglass,
-                    2 to R.string.settings_timer_style_candle
+                    2 to R.string.settings_timer_style_candle,
+                    TIMER_STYLE_INCENSE to R.string.settings_timer_style_incense
                 ).forEach { (styleVal, labelRes) ->
                     FilterChip(
                         selected = timerStyle == styleVal,

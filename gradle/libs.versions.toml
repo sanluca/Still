@@ -1,6 +1,6 @@
 [versions]
-appVersion = "5.0.0"
-appVersionCode = "500"
+appVersion = "5.1.0"
+appVersionCode = "510"
 agp = "9.5.3"
 coreKtx = "1.10.1"
 junit = "4.13.2"

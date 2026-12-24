@@ -86,7 +86,8 @@ internal data class StillTimerCenterStageUiState(
     val fiveRitesConfig: FiveRitesConfig = FiveRitesConfig(),
     val breathingSnapshot: BreathingSnapshot? = null,
     val fiveRitesSnapshot: FiveRitesSnapshot? = null,
-    val isChainedMeditation: Boolean = false
+    val isChainedMeditation: Boolean = false,
+    val sessionSeed: Long = 0L
 )
 
 @Immutable
@@ -136,7 +137,18 @@ internal fun StillTimerCenterStage(
         null
     }
 
-    val ambientGlowAlpha = if (isTimerRunning && !isPreparing) {
+    val isExtinguishableStyleActive = (timerStyle == 2 || timerStyle == TIMER_STYLE_INCENSE) &&
+        (uiState.practiceMode == PracticeMode.MEDITATION || uiState.isChainedMeditation)
+    val isExtinguishedInOvertime = isExtinguishableStyleActive && isOvertime
+    val candleOvertimeGlowMultiplier by animateFloatAsState(
+        targetValue = if (isExtinguishedInOvertime) 0f else 1f,
+        animationSpec = tween(
+            durationMillis = if (isExtinguishedInOvertime && overtimeSeconds > 3) 0 else 280,
+            easing = LinearEasing
+        ),
+        label = "candle_overtime_glow_fade"
+    )
+    val baseAmbientGlowAlpha = if (isTimerRunning && !isPreparing && !isExtinguishedInOvertime) {
         val glowTransition = rememberInfiniteTransition(label = "ambient_glow")
         val animatedAlpha by glowTransition.animateFloat(
             initialValue = 0.07f,
@@ -151,7 +163,8 @@ internal fun StillTimerCenterStage(
     } else {
         0.08f
     }
-    val ambientGlowColor = if (isOvertime) overtimeColor else MaterialTheme.colorScheme.primary
+    val ambientGlowAlpha = baseAmbientGlowAlpha * candleOvertimeGlowMultiplier
+    val ambientGlowColor = if (isOvertime && !isExtinguishableStyleActive) overtimeColor else MaterialTheme.colorScheme.primary
 
     BoxWithConstraints(
         modifier = modifier,
@@ -163,22 +176,24 @@ internal fun StillTimerCenterStage(
             maxHeight * 0.92f
         ).coerceAtLeast(120.dp)
 
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val glowRadius = size.minDimension * 0.62f
-            if (glowRadius > 0f) {
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            ambientGlowColor.copy(alpha = ambientGlowAlpha),
-                            ambientGlowColor.copy(alpha = ambientGlowAlpha * 0.35f),
-                            Color.Transparent
+        if (ambientGlowAlpha > 0.001f) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val glowRadius = size.minDimension * 0.62f
+                if (glowRadius > 0f) {
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                ambientGlowColor.copy(alpha = ambientGlowAlpha),
+                                ambientGlowColor.copy(alpha = ambientGlowAlpha * 0.35f),
+                                Color.Transparent
+                            ),
+                            center = center,
+                            radius = glowRadius
                         ),
-                        center = center,
-                        radius = glowRadius
-                    ),
-                    radius = glowRadius,
-                    center = center
-                )
+                        radius = glowRadius,
+                        center = center
+                    )
+                }
             }
         }
         if (uiState.practiceMode == PracticeMode.BREATHING && !uiState.isChainedMeditation) {
@@ -255,7 +270,7 @@ internal fun StillTimerCenterStage(
                     isEssentialTypography = true
                 )
             }
-        } else if (timerStyle == 1 || timerStyle == 2) {
+        } else if (timerStyle == 1 || timerStyle == 2 || timerStyle == TIMER_STYLE_INCENSE) {
             val digitsAutoSize = TextAutoSize.StepBased(
                 minFontSize = 24.sp,
                 maxFontSize = 45.sp,
@@ -279,15 +294,26 @@ internal fun StillTimerCenterStage(
                         onToggleHideTimerNumbers()
                     }
             ) {
-                val remainingFraction = when {
-                    isPreparing -> 1f
-                    isOvertime -> if (timerStyle == 2) 0.10f else 0f
-                    selectedTimeInSeconds == -1 -> when {
-                        isInitialState -> 1f
-                        timerStyle == 2 -> 0.75f
-                        else -> (1f - (timeLeftInSeconds.coerceAtMost(60) / 120f))
+                val remainingFraction = if (timerStyle == 2) {
+                    computeCandleRemainingFraction(
+                        isPreparing = isPreparing,
+                        isInitialState = isInitialState,
+                        isOvertime = isOvertime,
+                        selectedTimeInSeconds = selectedTimeInSeconds,
+                        timeLeftInSeconds = timeLeftInSeconds,
+                        progress = progress
+                    )
+                } else {
+                    when {
+                        isPreparing -> 1f
+                        isOvertime -> 0f
+                        selectedTimeInSeconds == -1 -> if (isInitialState) {
+                            1f
+                        } else {
+                            (1f - (timeLeftInSeconds.coerceAtMost(60) / 120f))
+                        }
+                        else -> progress.coerceIn(0f, 1f)
                     }
-                    else -> progress.coerceIn(0f, 1f)
                 }
                 val isActiveFlow = isTimerRunning && !isPreparing && !isOvertime
 
@@ -312,7 +338,7 @@ internal fun StillTimerCenterStage(
                             isRenderingPaused = isRenderingPaused,
                             onFlipToStart = if (isInitialState) onStartTimer else null
                         )
-                    } else {
+                    } else if (timerStyle == 2) {
                         CandleTimerGraphic(
                             waxFraction = remainingFraction,
                             isRunning = isTimerRunning,
@@ -321,6 +347,38 @@ internal fun StillTimerCenterStage(
                             modifier = Modifier.size(width = graphicWidth, height = graphicHeight),
                             isInitialState = isInitialState,
                             isRenderingPaused = isRenderingPaused,
+                            overtimeSeconds = overtimeSeconds,
+                            sessionSeed = uiState.sessionSeed,
+                            onLightToStart = if (isInitialState) onStartTimer else null
+                        )
+                    } else {
+                        val incenseBurnProgress = computeIncenseBurnProgress(
+                            isPreparing = isPreparing,
+                            isInitialState = isInitialState,
+                            isOvertime = isOvertime,
+                            selectedTimeInSeconds = selectedTimeInSeconds,
+                            timeLeftInSeconds = timeLeftInSeconds,
+                            progress = progress
+                        )
+                        val incenseWidth = minOf(
+                            maxWidth * 0.90f,
+                            if (isCompactHeight) 280.dp else 330.dp
+                        ).coerceAtLeast(160.dp)
+                        val incenseHeight = minOf(
+                            preferredGraphicHeight,
+                            maxHeight,
+                            incenseWidth * 0.68f
+                        ).coerceAtLeast(96.dp)
+
+                        IncenseTimerGraphic(
+                            burnProgress = incenseBurnProgress,
+                            isRunning = isTimerRunning,
+                            isOvertime = isOvertime,
+                            isPreparing = isPreparing,
+                            modifier = Modifier.size(width = incenseWidth, height = incenseHeight),
+                            isInitialState = isInitialState,
+                            isRenderingPaused = isRenderingPaused,
+                            overtimeSeconds = overtimeSeconds,
                             onLightToStart = if (isInitialState) onStartTimer else null
                         )
                     }

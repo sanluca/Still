@@ -43,6 +43,7 @@
     <string name="settings_timer_style_circle">Zen Wheel</string>
     <string name="settings_timer_style_hourglass">Hourglass</string>
     <string name="settings_timer_style_candle">Candle</string>
+    <string name="settings_timer_style_incense">Incense</string>
     <string name="settings_color_theme">Color Theme:</string>
     <string name="theme_spring">Spring</string>
     <string name="theme_summer">Summer</string>
@@ -271,9 +272,8 @@
     <string name="guide_section_privacy_body">No account, no ads, and no external servers. The app requires no Internet access: your preferences, history, and sessions stay strictly local on your phone and watch.</string>
     <string name="whats_new_dialog_title">What\'s New in Still v%1$s</string>
     <string-array name="whats_new_items">
-        <item>• Guided Breathing with the 3D Kumbhaka Vessel: PBR smoked-glass vessel with calm liquid light, accelerometer tilt, and Coherent (5-5), Box (4-4-4-4), or Relax (4-7-8) rhythms plus optional silent meditation.</item>
-        <item>• Five Tibetan Rites &amp; chained 5 Rites + Meditation: faithful to The Eye of Revelation with fluid Sumi-e calligraphy (3–21 odd reps, Rite 1 Reps/Timed/Skip, and hands-on-hips rest).</item>
-        <item>• Offline Voice Guidance (TTS) &amp; unified practice selector: switch between Meditation, Breathing, 5 Rites, and 5 Rites + Meditation directly in Settings → Style, 100% offline with zero new permissions.</item>
-        <item>• Wear OS 5.0.0 &amp; redesigned OLED Tile: all four practices on your wrist with Kumbhaka Vessel and Sumi-e visuals, plus a new pure-black Tile with one-tap practice switching.</item>
+        <item>• New Incense visual style: horizontal stick on an ash bed in 3D (with automatic 2D fallback), linear burn for the full duration, glowing ember, ash trail, and soft smoke; available in Settings and presets.</item>
+        <item>• Renewed Candle: unique organic melting each session (asymmetric rim, wax drips, and molten pool preserved across pause, resume, rotation, and background return), cold matte unlit wax without bright rim reflections, linear burn to 00:00 with full extinguishment and smoke, and smooth startup in ∞ mode.</item>
+        <item>• Smoothness, themes &amp; battery: full render-loop pause while idle, paused, or finished, lighter frame pacing during sessions, and balanced contrast across all seasonal themes.</item>
     </string-array>
 </resources>

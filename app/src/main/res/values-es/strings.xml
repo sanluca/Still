@@ -43,6 +43,7 @@
     <string name="settings_timer_style_circle">Rueda Zen</string>
     <string name="settings_timer_style_hourglass">Reloj arena</string>
     <string name="settings_timer_style_candle">Vela</string>
+    <string name="settings_timer_style_incense">Incienso</string>
     <string name="settings_color_theme">Tema de color:</string>
     <string name="theme_spring">Primavera</string>
     <string name="theme_summer">Verano</string>
@@ -271,9 +272,8 @@
     <string name="guide_section_privacy_body">Sin cuenta, sin anuncios y sin servidores externos. La app no requiere acceso a Internet: tus preferencias, historial y sesiones se guardan solo localmente en tu teléfono y reloj.</string>
     <string name="whats_new_dialog_title">Novedades de Still v%1$s</string>
     <string-array name="whats_new_items">
-        <item>• Respiración Guiada con el Vaso Kumbhaka 3D: vidrio ahumado PBR con luz líquida en calma, inclinación física y ritmos Coherente (5-5), Cuadrada (4-4-4-4) o Relajación (4-7-8) con meditación final opcional.</item>
-        <item>• 5 Ritos Tibetanos y flujo 5 Ritos + Meditación: fiel a The Eye of Revelation con caligrafía fluida Sumi-e (3–21 repeticiones impares, Rito 1 por rep./tiempo/saltar y pausa con manos en las caderas).</item>
-        <item>• Guía de voz sin conexión (TTS) y selector de práctica integrado: cambia entre Meditación, Respiración, 5 Ritos y 5 Ritos + Meditación en Ajustes → Estilo, 100 % sin conexión y sin nuevos permisos.</item>
-        <item>• Wear OS 5.0.0 y nuevo Tile OLED: las cuatro prácticas en tu muñeca con Vaso Kumbhaka y siluetas Sumi-e, además de un nuevo Tile negro puro con cambio de práctica en un toque.</item>
+        <item>• Nuevo estilo visual Incienso: varilla horizontal sobre lecho de ceniza en 3D (con modo 2D automático), consumo lineal durante toda la duración, brasa cálida, estela de ceniza y humo ligero; disponible en Ajustes y presets.</item>
+        <item>• Vela renovada: derretimiento orgánico único en cada sesión (borde asimétrico, gotas y charco de cera constantes tras pausa, reanudación, rotación y vuelta a la app), cera apagada fría y mate sin brillos en el borde, consumo lineal hasta 00:00 con apagado completo y humo final, e inicio fluido en modo ∞.</item>
+        <item>• Fluidez, temas y batería: detención completa del bucle gráfico en reposo, pausa y al finalizar, actualización más ligera durante la sesión y contraste equilibrado en todos los temas estacionales.</item>
     </string-array>
 </resources>

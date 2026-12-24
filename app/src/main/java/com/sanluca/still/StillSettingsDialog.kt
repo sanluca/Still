@@ -1192,6 +1192,11 @@ private fun SettingsStyleTabContent(
                         onClick = { onTimerStyleChange(2) },
                         label = { Text(stringResource(R.string.settings_timer_style_candle)) }
                     )
+                    FilterChip(
+                        selected = timerStyle == TIMER_STYLE_INCENSE,
+                        onClick = { onTimerStyleChange(TIMER_STYLE_INCENSE) },
+                        label = { Text(stringResource(R.string.settings_timer_style_incense)) }
+                    )
                 }
 
                 Spacer(modifier = Modifier.height(10.dp))
