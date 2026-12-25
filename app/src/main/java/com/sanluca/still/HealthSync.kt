@@ -41,7 +41,12 @@ internal suspend fun syncPendingSessionsToHealthConnect(context: Context, health
             for (session in validPending) {
                 val start = Instant.ofEpochSecond(session.startEpochSec)
                 val end = Instant.ofEpochSecond(session.endEpochSec)
-                val saved = healthConnectManager.saveMeditationSession(start, end, session.practiceMode)
+                val saved = healthConnectManager.saveMeditationSession(
+                    startTime = start,
+                    endTime = end,
+                    practiceMode = session.practiceMode,
+                    source = session.source
+                )
                 if (saved) {
                     rawsToClear.add(session.rawString)
                 }
@@ -57,15 +62,25 @@ internal suspend fun resyncHistoryToHealthConnect(context: Context, healthConnec
     return pendingSyncMutex.withLock {
         if (!healthConnectManager.hasAllPermissions()) return@withLock false
         val history = getLocalSessionHistory(context)
+        val resyncVersion = System.currentTimeMillis().coerceAtLeast(1L)
         var allSaved = true
         val syncedKeys = mutableSetOf<Pair<Long, Long>>()
         for (session in history) {
             if (session.endEpochSec <= session.startEpochSec) continue
             val start = Instant.ofEpochSecond(session.startEpochSec)
             val end = Instant.ofEpochSecond(session.endEpochSec)
-            // Cancella+reinserisce: evita duplicati anche per i record vecchi senza clientRecordId
-            healthConnectManager.deleteMeditationSession(start, end)
-            val saved = healthConnectManager.saveMeditationSession(start, end, session.practiceMode)
+            // Upsert deterministico: evita TimeRangeFilter (nessun rischio sui segmenti contigui r1.end == r2.start).
+            // Cancella l'eventuale record con lo stesso clientRecordId (innocuo se assente) e inserisce con
+            // `clientRecordVersion` crescente, così `Device` (es. TYPE_PHONE -> TYPE_WATCH), titolo e tipo
+            // vengono sempre aggiornati anche se un record precedente aveva clientRecordVersion = 0.
+            healthConnectManager.deleteMeditationSessionByClientRecordId(start, end)
+            val saved = healthConnectManager.saveMeditationSession(
+                startTime = start,
+                endTime = end,
+                practiceMode = session.practiceMode,
+                source = session.source,
+                clientRecordVersion = resyncVersion
+            )
             if (saved) {
                 syncedKeys.add(session.startEpochSec to session.endEpochSec)
             } else {

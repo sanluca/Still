@@ -283,25 +283,93 @@ private fun ZenWheelPreviewFallback(
     Canvas(modifier = modifier) {
         val ringR = size.minDimension * 0.422f
         val pondR = ringR * 0.96f
+
+        // 1. Specchio d'acqua profondo al centro (massimo contrasto per i numeri) con bordo morbido
         drawCircle(
             brush = Brush.radialGradient(
-                colors = listOf(skyBottom.copy(alpha = 0.78f), skyTop.copy(alpha = 0.45f), Color.Transparent),
+                colorStops = arrayOf(
+                    0.0f to skyBottom.copy(alpha = 0.86f),
+                    0.58f to skyBottom.copy(alpha = 0.72f),
+                    0.84f to skyTop.copy(alpha = 0.42f),
+                    1.0f to Color.Transparent
+                ),
                 center = center,
                 radius = pondR
             ),
             radius = pondR,
             center = center
         )
+
+        // 2. 3 cerchi d'acqua sfumati nella corona medio-esterna (chiaroscuro cresta + riflesso liquido)
+        val rippleFractions = floatArrayOf(0.46f, 0.68f, 0.86f)
+        val rippleAlphas = floatArrayOf(0.28f, 0.22f, 0.14f)
+        val rippleWidths = floatArrayOf(2.2.dp.toPx(), 1.8.dp.toPx(), 1.4.dp.toPx())
+        for (i in rippleFractions.indices) {
+            val rWave = pondR * rippleFractions[i]
+            val a = rippleAlphas[i]
+            // Avvallamento leggermente scuro all'interno della cresta
+            drawCircle(
+                color = Color.Black.copy(alpha = a * 0.42f),
+                radius = (rWave - rippleWidths[i] * 1.1f).coerceAtLeast(1f),
+                center = center,
+                style = Stroke(width = rippleWidths[i] * 1.4f)
+            )
+            // Cresta riflettente modulata direzionalmente (luce in alto-sinistra + goccia alle ore 12)
+            drawCircle(
+                brush = Brush.sweepGradient(
+                    colorStops = arrayOf(
+                        0.00f to glassOutline.copy(alpha = a * 0.55f),
+                        0.22f to glassOutline.copy(alpha = a * 0.28f),
+                        0.55f to Color.White.copy(alpha = a * 0.85f),
+                        0.75f to mainLightColor.copy(alpha = a * 1.15f),
+                        0.88f to Color.White.copy(alpha = a * 0.65f),
+                        1.00f to glassOutline.copy(alpha = a * 0.55f)
+                    ),
+                    center = center
+                ),
+                radius = rWave,
+                center = center,
+                style = Stroke(width = rippleWidths[i])
+            )
+        }
+
+        // 3. Menisco riflettente lungo il bordo e anello esterno in cristallo satinato
         drawCircle(
-            color = glassOutline.copy(alpha = 0.35f),
+            brush = Brush.sweepGradient(
+                colorStops = arrayOf(
+                    0.00f to glassOutline.copy(alpha = 0.24f),
+                    0.58f to Color.White.copy(alpha = 0.34f),
+                    0.75f to mainLightColor.copy(alpha = 0.42f),
+                    1.00f to glassOutline.copy(alpha = 0.24f)
+                ),
+                center = center
+            ),
+            radius = pondR * 0.965f,
+            center = center,
+            style = Stroke(width = 1.4.dp.toPx())
+        )
+        drawCircle(
+            color = glassOutline.copy(alpha = 0.38f),
             radius = ringR,
             center = center,
             style = Stroke(width = 2.dp.toPx())
         )
+
+        // 4. Goccia di luce alle ore 12 con tenue riflesso
+        val dropCenter = center.copy(y = center.y - ringR)
         drawCircle(
-            color = mainLightColor.copy(alpha = 0.85f),
-            radius = 5.dp.toPx(),
-            center = center.copy(y = center.y - ringR)
+            brush = Brush.radialGradient(
+                colors = listOf(mainLightColor.copy(alpha = 0.42f), Color.Transparent),
+                center = dropCenter,
+                radius = 12.dp.toPx()
+            ),
+            radius = 12.dp.toPx(),
+            center = dropCenter
+        )
+        drawCircle(
+            color = mainLightColor.copy(alpha = 0.90f),
+            radius = 4.5.dp.toPx(),
+            center = dropCenter
         )
     }
 }

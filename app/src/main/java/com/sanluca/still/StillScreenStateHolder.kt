@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.util.Log
 import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -23,6 +24,7 @@ import com.sanluca.still.core.BreathingConfig
 import com.sanluca.still.core.FiveRitesConfig
 import com.sanluca.still.core.PracticeMode
 import com.sanluca.still.core.cancelGongVibration
+import com.sanluca.still.core.splitChainedSessionSegments
 import com.sanluca.still.ui.theme.StillColorPalette
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -120,8 +122,11 @@ internal class StillScreenStateHolder(
     var showPresetManagerDialog by mutableStateOf(false)
     var showReminderDialog by mutableStateOf(false)
     var showStatsDialog by mutableStateOf(false)
+    var statsPracticeFilter by mutableStateOf(HistoryPracticeFilter.ALL)
     var selectedCalendarDate by mutableStateOf<LocalDate?>(null)
     var sessionToDelete by mutableStateOf<SessionLogEntry?>(null)
+    var chainedSessionToDelete by mutableStateOf<HistoryDisplayItem.Chained?>(null)
+    var sessionForNoteEdit by mutableStateOf<SessionLogEntry?>(null)
 
     var isHealthConnected by mutableStateOf(isHealthConnectedStateSaved(context))
     var isResyncing by mutableStateOf(false)
@@ -669,44 +674,84 @@ internal class StillScreenStateHolder(
             guidedActualElapsedMs = guidedActualElapsedMs,
             chainedMeditationPlannedSeconds = chainedMeditationPlannedSeconds
         )
+        val meditationElapsedSec = if (sessionPracticeMode == PracticeMode.FIVE_RITES && isChainedMeditation) {
+            val extraSec = if (includeExtra && isOvertime) overtimeSeconds.coerceAtLeast(0) else 0
+            val baseMedSec = if (chainedMeditationPlannedSeconds > 0) {
+                if (isOvertime) {
+                    chainedMeditationPlannedSeconds
+                } else {
+                    (chainedMeditationPlannedSeconds - timeLeftInSeconds).coerceAtLeast(0)
+                }
+            } else if (activeSessionPlannedSeconds > 0) {
+                val realGuidedSec = (guidedActualElapsedMs / 1000L).toInt().coerceAtLeast(0)
+                (totalSec - realGuidedSec - extraSec).coerceAtLeast(0)
+            } else {
+                timeLeftInSeconds.coerceAtLeast(0)
+            }
+            (baseMedSec + extraSec).coerceAtLeast(0)
+        } else {
+            0
+        }
         val end = Instant.now()
-        val start = end.minusSeconds(totalSec.toLong())
+        val segments = splitChainedSessionSegments(
+            practiceMode = sessionPracticeMode,
+            isChainedMeditation = isChainedMeditation,
+            totalDurationSec = totalSec,
+            guidedActualElapsedMs = guidedActualElapsedMs,
+            meditationElapsedSec = meditationElapsedSec,
+            endEpochSec = end.epochSecond
+        )
 
-        if (totalSec >= 10) {
-            addSessionToLocalHistory(
-                context = appContext,
-                durationSeconds = totalSec,
-                startInstant = start,
-                endInstant = end,
-                practiceMode = sessionPracticeMode
-            )
+        if (segments.isNotEmpty()) {
+            if (BuildConfig.DEBUG) {
+                Log.d(
+                    "StillScreenStateHolder",
+                    "Saving ${segments.size} session segment(s): " +
+                        segments.joinToString {
+                            "${it.practiceMode.id}[${it.startEpochSec}..${it.endEpochSec}](${it.durationSec}s)"
+                        }
+                )
+            }
+            for (segment in segments) {
+                val segStart = Instant.ofEpochSecond(segment.startEpochSec)
+                val segEnd = Instant.ofEpochSecond(segment.endEpochSec)
+                addSessionToLocalHistory(
+                    context = appContext,
+                    durationSeconds = segment.durationSec,
+                    startInstant = segStart,
+                    endInstant = segEnd,
+                    practiceMode = segment.practiceMode,
+                    source = SessionSource.PHONE
+                )
+                savePendingWatchSession(
+                    context = appContext,
+                    durationSec = segment.durationSec,
+                    startInstant = segStart,
+                    endInstant = segEnd,
+                    practiceMode = segment.practiceMode,
+                    source = SessionSource.PHONE
+                )
+            }
             sessionHistoryList = getLocalSessionHistory(appContext)
-            savePendingWatchSession(
-                context = appContext,
-                durationSec = totalSec,
-                startInstant = start,
-                endInstant = end,
-                practiceMode = sessionPracticeMode
-            )
 
-            val savedStartEpochSec = start.epochSecond
-            val savedEndEpochSec = end.epochSecond
+            val savedKeys = segments.map { it.startEpochSec to it.endEpochSec }.toSet()
+            val savedTotalSec = segments.sumOf { it.durationSec }
             CoroutineScope(Dispatchers.IO).launch {
                 syncPendingSessionsToHealthConnect(appContext, healthConnectManager)
                 val stillPending = getPendingWatchSessions(appContext).any {
-                    it.startEpochSec == savedStartEpochSec && it.endEpochSec == savedEndEpochSec
+                    (it.startEpochSec to it.endEpochSec) in savedKeys
                 }
                 withContext(Dispatchers.Main) {
                     if (!stillPending) {
                         Toast.makeText(
                             appContext,
-                            appContext.getString(R.string.toast_session_saved_health, totalSec),
+                            appContext.getString(R.string.toast_session_saved_health, savedTotalSec),
                             Toast.LENGTH_LONG
                         ).show()
                     } else {
                         Toast.makeText(
                             appContext,
-                            appContext.getString(R.string.toast_session_saved_history, totalSec),
+                            appContext.getString(R.string.toast_session_saved_history, savedTotalSec),
                             Toast.LENGTH_SHORT
                         ).show()
                     }
@@ -718,29 +763,55 @@ internal class StillScreenStateHolder(
     }
 
     fun deleteLoggedSession(session: SessionLogEntry) {
+        deleteLoggedSessions(listOf(session))
+    }
+
+    fun deleteLoggedSessions(sessions: List<SessionLogEntry>) {
+        if (sessions.isEmpty()) return
         coroutineScope.launch {
-            healthConnectManager.deleteMeditationSession(
-                Instant.ofEpochSecond(session.startEpochSec),
-                Instant.ofEpochSecond(session.endEpochSec)
-            )
-            deleteSessionFromLocalHistory(context, session.rawString)
-            clearPendingWatchSessions(
-                context,
-                getPendingWatchSessions(context)
+            val pending = getPendingWatchSessions(context)
+            val pendingToClear = mutableListOf<String>()
+            val currentHistorySnapshot = sessionHistoryList
+            for (session in sessions) {
+                healthConnectManager.deleteMeditationSession(
+                    startTime = Instant.ofEpochSecond(session.startEpochSec),
+                    endTime = Instant.ofEpochSecond(session.endEpochSec),
+                    allowTimeRangeFallback = shouldAllowLegacyTimeRangeDeleteFallback(
+                        session = session,
+                        allSessions = currentHistorySnapshot
+                    )
+                )
+                deleteSessionFromLocalHistory(context, session.rawString)
+                pending
                     .filter {
                         it.startEpochSec == session.startEpochSec &&
                             it.endEpochSec == session.endEpochSec
                     }
-                    .map { it.rawString }
-            )
+                    .mapTo(pendingToClear) { it.rawString }
+            }
+            if (pendingToClear.isNotEmpty()) {
+                clearPendingWatchSessions(context, pendingToClear.distinct())
+            }
             sessionHistoryList = getLocalSessionHistory(appContext)
             sessionToDelete = null
+            chainedSessionToDelete = null
             Toast.makeText(
                 appContext,
                 appContext.getString(R.string.toast_session_deleted),
                 Toast.LENGTH_SHORT
             ).show()
         }
+    }
+
+    fun saveSessionNote(session: SessionLogEntry, newNote: String?) {
+        updateSessionNote(
+            context = appContext,
+            startEpochSec = session.startEpochSec,
+            endEpochSec = session.endEpochSec,
+            newNote = newNote
+        )
+        sessionHistoryList = getLocalSessionHistory(appContext)
+        sessionForNoteEdit = null
     }
 
     fun sendAmbientUpdateToService(
@@ -832,10 +903,11 @@ internal class StillScreenStateHolder(
                 val updatedHistory = getLocalSessionHistory(appContext)
                 withContext(Dispatchers.Main) {
                     sessionHistoryList = updatedHistory
-                    val msg = if (result.importedCount > 0) {
+                    val appliedCount = result.importedCount + result.updatedCount
+                    val msg = if (appliedCount > 0) {
                         appContext.getString(
                             R.string.toast_backup_import_success,
-                            result.importedCount,
+                            appliedCount,
                             result.skippedDuplicates
                         )
                     } else {

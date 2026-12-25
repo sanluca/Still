@@ -1,6 +1,7 @@
 package com.sanluca.still
 
 import android.net.Uri
+import android.util.Log
 import com.google.android.gms.tasks.Tasks
 import com.google.android.gms.wearable.DataEvent
 import com.google.android.gms.wearable.DataEventBuffer
@@ -109,6 +110,12 @@ class WearListenerService : WearableListenerService() {
                     }
 
                     if (!alreadyExists) {
+                        if (BuildConfig.DEBUG) {
+                            Log.d(
+                                "WearListenerService",
+                                "Received watch session mode=${practiceMode.id} source=watch [$startEpochSec..$endEpochSec] (${durationSec}s)"
+                            )
+                        }
                         // 1. Aggiungiamo la sessione allo storico interno dell'app (inclusi eventuali BPM dall'orologio)
                         addSessionToLocalHistory(
                             applicationContext,
@@ -118,7 +125,8 @@ class WearListenerService : WearableListenerService() {
                             startBpm = startBpm,
                             endBpm = endBpm,
                             avgBpm = avgBpm,
-                            practiceMode = practiceMode
+                            practiceMode = practiceMode,
+                            source = SessionSource.WATCH
                         )
 
                         // 2. Accodiamo sempre per Health Connect: si sincronizzerà appena Google Salute viene collegato
@@ -127,7 +135,8 @@ class WearListenerService : WearableListenerService() {
                             durationSec,
                             startInstant,
                             endInstant,
-                            practiceMode = practiceMode
+                            practiceMode = practiceMode,
+                            source = SessionSource.WATCH
                         )
                     }
                 }

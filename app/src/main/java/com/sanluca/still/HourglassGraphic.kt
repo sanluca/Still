@@ -18,7 +18,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -26,6 +25,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.unit.dp
@@ -350,8 +350,9 @@ private data class HourglassRenderInput(
 }
 
 /**
- * Fallback statico leggero usato esclusivamente in Android Studio Compose Preview o se Filament non è disponibile.
+ * Fallback statico leggero solo vetro usato esclusivamente in Android Studio Compose Preview o se Filament non è disponibile.
  */
+@Suppress("UNUSED_PARAMETER")
 @Composable
 private fun HourglassPreviewFallback(
     topSandFraction: Float,
@@ -367,52 +368,140 @@ private fun HourglassPreviewFallback(
         val w = size.width
         val h = size.height
         val cx = w * 0.5f
-        val midY = h * 0.5f
-        val capH = 12.dp.toPx()
-        val neckHalf = 4.dp.toPx()
-        val sandColor = if (isOvertime) overtimeColor else sandLight
+        val midY = h * 0.50f
+        val topY = h * 0.09f
+        val botY = h * 0.90f
+        val bulbSpan = botY - midY
+        val flatHalf = w * 0.16f
+        val bellyHalf = w * 0.34f
+        val neckHalf = (w * 0.036f).coerceAtLeast(3.dp.toPx())
 
+        val sandPrimary = if (isOvertime) overtimeColor else sandLight
+        val sandSecondary = if (isOvertime) sandLight else sandDeep
+        val glassRim = if (isOvertime) overtimeColor else glassOutline
+        val topFrac = topSandFraction.coerceIn(0f, 1f)
+        val bottomFrac = if (isOvertime) 1f else (1f - topFrac).coerceIn(0f, 1f)
+
+        // 1. Ombra morbida di appoggio sotto la base in vetro
+        val shadowRx = w * 0.33f
+        val shadowRy = h * 0.045f
+        drawOval(
+            brush = Brush.radialGradient(
+                colorStops = arrayOf(
+                    0.0f to Color.Black.copy(alpha = 0.38f),
+                    0.55f to glassRim.copy(alpha = 0.10f),
+                    1.0f to Color.Transparent
+                ),
+                center = Offset(cx, botY + shadowRy * 0.35f),
+                radius = shadowRx
+            ),
+            topLeft = Offset(cx - shadowRx, botY - shadowRy * 0.65f),
+            size = Size(shadowRx * 2f, shadowRy * 2f)
+        )
+
+        // 2. Silhouette monolitica chiusa in vetro soffiato (calotte leggermente appiattite con raccordi morbidi)
         val bulbPath = Path().apply {
-            moveTo(w * 0.18f, capH)
-            lineTo(w * 0.82f, capH)
-            cubicTo(w * 0.86f, h * 0.28f, w * 0.82f, h * 0.42f, cx + neckHalf, midY)
-            cubicTo(w * 0.82f, h * 0.58f, w * 0.86f, h * 0.72f, w * 0.82f, h - capH)
-            lineTo(w * 0.18f, h - capH)
-            cubicTo(w * 0.14f, h * 0.72f, w * 0.18f, h * 0.58f, cx - neckHalf, midY)
-            cubicTo(w * 0.18f, h * 0.42f, w * 0.14f, h * 0.28f, w * 0.18f, capH)
+            moveTo(cx - flatHalf, topY)
+            lineTo(cx + flatHalf, topY)
+            cubicTo(cx + bellyHalf, topY, cx + bellyHalf, topY + bulbSpan * 0.28f, cx + bellyHalf, topY + bulbSpan * 0.42f)
+            cubicTo(cx + bellyHalf, midY - bulbSpan * 0.22f, cx + neckHalf * 1.4f, midY - bulbSpan * 0.08f, cx + neckHalf, midY)
+            cubicTo(cx + neckHalf * 1.4f, midY + bulbSpan * 0.08f, cx + bellyHalf, midY + bulbSpan * 0.22f, cx + bellyHalf, botY - bulbSpan * 0.42f)
+            cubicTo(cx + bellyHalf, botY - bulbSpan * 0.28f, cx + bellyHalf, botY, cx + flatHalf, botY)
+            lineTo(cx - flatHalf, botY)
+            cubicTo(cx - bellyHalf, botY, cx - bellyHalf, botY - bulbSpan * 0.28f, cx - bellyHalf, botY - bulbSpan * 0.42f)
+            cubicTo(cx - bellyHalf, midY + bulbSpan * 0.22f, cx - neckHalf * 1.4f, midY + bulbSpan * 0.08f, cx - neckHalf, midY)
+            cubicTo(cx - neckHalf * 1.4f, midY - bulbSpan * 0.08f, cx - bellyHalf, midY - bulbSpan * 0.22f, cx - bellyHalf, topY + bulbSpan * 0.42f)
+            cubicTo(cx - bellyHalf, topY + bulbSpan * 0.28f, cx - bellyHalf, topY, cx - flatHalf, topY)
             close()
         }
 
-        drawPath(
-            path = bulbPath,
-            brush = Brush.verticalGradient(listOf(sandColor.copy(alpha = 0.22f), sandDeep.copy(alpha = 0.28f)))
-        )
-        drawPath(
-            path = bulbPath,
-            color = glassOutline.copy(alpha = 0.75f),
-            style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
-        )
-
-        val bottomFrac = (1f - topSandFraction).coerceIn(0f, 1f)
-        if (bottomFrac > 0.02f) {
-            drawOval(
-                color = sandColor,
-                topLeft = Offset(w * 0.24f, h - capH - h * 0.26f * bottomFrac),
-                size = Size(w * 0.52f, h * 0.24f * bottomFrac)
+        // 3. Interno vetro + sabbia superiore e inferiore clippati esattamente dentro l'ampolla
+        clipPath(bulbPath) {
+            drawPath(
+                path = bulbPath,
+                brush = Brush.horizontalGradient(
+                    colorStops = arrayOf(
+                        0.0f to glassRim.copy(alpha = 0.16f),
+                        0.28f to Color.Transparent,
+                        0.72f to Color.Transparent,
+                        1.0f to glassRim.copy(alpha = 0.14f)
+                    )
+                )
             )
+
+            if (topFrac > 0.02f) {
+                val upperHeight = bulbSpan * (0.12f + 0.68f * topFrac)
+                val sandTopY = (midY - upperHeight).coerceAtLeast(topY + bulbSpan * 0.16f)
+                val funnelDip = bulbSpan * 0.055f * topFrac
+                val upperSandPath = Path().apply {
+                    moveTo(cx - bellyHalf, sandTopY)
+                    quadraticTo(cx, sandTopY + funnelDip, cx + bellyHalf, sandTopY)
+                    lineTo(cx + bellyHalf, midY)
+                    lineTo(cx - bellyHalf, midY)
+                    close()
+                }
+                drawPath(
+                    path = upperSandPath,
+                    brush = Brush.verticalGradient(
+                        colors = listOf(sandPrimary, sandSecondary),
+                        startY = sandTopY,
+                        endY = midY
+                    )
+                )
+            }
+
+            if (bottomFrac > 0.02f) {
+                val sideY = botY - bulbSpan * (0.58f * bottomFrac)
+                val peakY = (sideY - bulbSpan * (0.20f * bottomFrac)).coerceAtLeast(midY + bulbSpan * 0.10f)
+                val lowerSandPath = Path().apply {
+                    moveTo(cx - bellyHalf, botY)
+                    lineTo(cx - bellyHalf, sideY)
+                    quadraticTo(cx, peakY, cx + bellyHalf, sideY)
+                    lineTo(cx + bellyHalf, botY)
+                    close()
+                }
+                drawPath(
+                    path = lowerSandPath,
+                    brush = Brush.verticalGradient(
+                        colors = listOf(sandPrimary, sandSecondary),
+                        startY = peakY,
+                        endY = botY
+                    )
+                )
+            }
         }
 
-        drawRoundRect(
-            color = woodColor,
-            topLeft = Offset(w * 0.08f, 2.dp.toPx()),
-            size = Size(w * 0.84f, capH),
-            cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx())
+        // 4. Riflesso laterale morbido stile softbox lungo la curva sinistra di entrambe le ampolle
+        val highlightStroke = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round)
+        val upperHighlight = Path().apply {
+            moveTo(cx - bellyHalf * 0.68f, topY + bulbSpan * 0.22f)
+            cubicTo(
+                cx - bellyHalf * 0.80f, topY + bulbSpan * 0.42f,
+                cx - bellyHalf * 0.72f, midY - bulbSpan * 0.24f,
+                cx - neckHalf * 2.1f, midY - bulbSpan * 0.09f
+            )
+        }
+        val lowerHighlight = Path().apply {
+            moveTo(cx - neckHalf * 2.1f, midY + bulbSpan * 0.11f)
+            cubicTo(
+                cx - bellyHalf * 0.72f, midY + bulbSpan * 0.26f,
+                cx - bellyHalf * 0.80f, botY - bulbSpan * 0.40f,
+                cx - bellyHalf * 0.66f, botY - bulbSpan * 0.18f
+            )
+        }
+        drawPath(path = upperHighlight, color = Color.White.copy(alpha = 0.34f), style = highlightStroke)
+        drawPath(path = lowerHighlight, color = Color.White.copy(alpha = 0.28f), style = highlightStroke)
+
+        // 5. Profilo esterno del vetro cristallino
+        drawPath(
+            path = bulbPath,
+            color = glassRim.copy(alpha = 0.78f),
+            style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round)
         )
-        drawRoundRect(
-            color = woodColor,
-            topLeft = Offset(w * 0.08f, h - capH - 2.dp.toPx()),
-            size = Size(w * 0.84f, capH),
-            cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx())
+        drawPath(
+            path = bulbPath,
+            color = Color.White.copy(alpha = 0.22f),
+            style = Stroke(width = 0.9.dp.toPx(), cap = StrokeCap.Round)
         )
     }
 }

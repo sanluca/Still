@@ -31,10 +31,12 @@ internal fun buildFallbackGongTimings(repeatCount: Int): LongArray {
 enum class GuidedHapticCue {
     BREATH_INHALE,
     BREATH_HOLD,
+    BREATH_HOLD_OUT,
     BREATH_EXHALE,
     RITE_REP_BEAT,
     RITE_PHASE_PEAK,
     RITE_COMPLETE,
+    REST_PREPARE,
     REST_END
 }
 
@@ -57,6 +59,10 @@ internal fun buildGuidedHapticWaveform(
                 timings = longArrayOf(45L),
                 amplitudes = intArrayOf(65)
             )
+            GuidedHapticCue.BREATH_HOLD_OUT -> HapticWaveform(
+                timings = longArrayOf(28L, 55L, 28L),
+                amplitudes = intArrayOf(45, 0, 40)
+            )
             GuidedHapticCue.BREATH_EXHALE -> HapticWaveform(
                 timings = longArrayOf(70L, 70L, 50L, 55L, 65L),
                 amplitudes = intArrayOf(115, 70, 0, 55, 25)
@@ -73,6 +79,10 @@ internal fun buildGuidedHapticWaveform(
                 timings = longArrayOf(55L, 75L, 120L, 55L, 75L),
                 amplitudes = intArrayOf(70, 135, 0, 70, 135)
             )
+            GuidedHapticCue.REST_PREPARE -> HapticWaveform(
+                timings = longArrayOf(30L, 55L, 30L),
+                amplitudes = intArrayOf(55, 0, 75)
+            )
             GuidedHapticCue.REST_END -> HapticWaveform(
                 timings = longArrayOf(40L, 70L, 40L, 70L, 55L),
                 amplitudes = intArrayOf(65, 0, 90, 0, 120)
@@ -82,10 +92,12 @@ internal fun buildGuidedHapticWaveform(
         val fallbackTimings = when (cue) {
             GuidedHapticCue.BREATH_INHALE -> longArrayOf(0L, 140L)
             GuidedHapticCue.BREATH_HOLD -> longArrayOf(0L, 45L)
+            GuidedHapticCue.BREATH_HOLD_OUT -> longArrayOf(0L, 28L, 55L, 28L)
             GuidedHapticCue.BREATH_EXHALE -> longArrayOf(0L, 90L, 60L, 70L)
             GuidedHapticCue.RITE_REP_BEAT -> longArrayOf(0L, 75L)
             GuidedHapticCue.RITE_PHASE_PEAK -> longArrayOf(0L, 35L)
             GuidedHapticCue.RITE_COMPLETE -> longArrayOf(0L, 130L, 120L, 130L)
+            GuidedHapticCue.REST_PREPARE -> longArrayOf(0L, 35L, 60L, 35L)
             GuidedHapticCue.REST_END -> longArrayOf(0L, 45L, 70L, 45L, 70L, 60L)
         }
         HapticWaveform(timings = fallbackTimings, amplitudes = null)

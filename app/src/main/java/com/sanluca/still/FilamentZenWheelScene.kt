@@ -61,6 +61,130 @@ internal data class FilamentZenWheelRenderState(
 )
 
 /**
+ * Equazioni pure condivise per la fisica gravito-capillare dei cerchi d'acqua (allineate 1:1 allo shader).
+ * Permette wrapping continuo in Double senza deriva di fase e verifica analitica nei test unitari.
+ */
+internal object ZenWheelWaveProfile {
+    const val WAVE_PERIOD_SEC = 21.0
+    const val BREEZE_PERIOD_SEC = 42.0
+    const val WRAP_CYCLE_SEC = 420.0 // 20 * 21s = 10 * 42s (multiplo intero esatto di entrambi i periodi)
+    const val RADIAL_DECAY_OFFSET = 0.14
+    const val RADIAL_DECAY_SCALE = 0.42
+    const val PRIMARY_WAVE_AMP = 0.022
+
+    internal data class WaveSample(
+        val height: Double,
+        val dhdr: Double,
+        val crestFocus: Double
+    )
+
+    fun advanceWrappedTime(currentSec: Double, deltaSec: Double): Double {
+        if (!currentSec.isFinite() || !deltaSec.isFinite()) return 0.0
+        val next = currentSec + deltaSec.coerceAtLeast(0.0)
+        val wrapped = next % WRAP_CYCLE_SEC
+        return if (wrapped < 0.0) wrapped + WRAP_CYCLE_SEC else wrapped
+    }
+
+    fun smoothstep(edge0: Double, edge1: Double, x: Double): Double {
+        val t = ((x - edge0) / (edge1 - edge0)).coerceIn(0.0, 1.0)
+        return t * t * (3.0 - 2.0 * t)
+    }
+
+    /**
+     * Inviluppo temporale C1 che si annulla esattamente a phase = 0.0 e phase = 1.0 (zero scatti di loop).
+     */
+    fun waveTimeEnvelope(phase: Double): Double {
+        val p = phase.coerceIn(0.0, 1.0)
+        val fadeIn = smoothstep(0.0, 0.12, p)
+        val fadeOut = 1.0 - smoothstep(0.72, 1.0, p)
+        return fadeIn * fadeOut * (1.0 - 0.25 * p)
+    }
+
+    fun radialEnergyDecay(r: Double): Double {
+        val safeR = r.coerceAtLeast(0.0)
+        return RADIAL_DECAY_SCALE / sqrt(safeR + RADIAL_DECAY_OFFSET)
+    }
+
+    /**
+     * Valuta un singolo treno d'onda gravito-capillare radiale (pacchetto dispersivo asimmetrico +
+     * decadimento 1/sqrt(r + 0.14) + lieve eco sul bordo + anello elastico di rimbalzo centrale)
+     * con la derivata analitica esatta dh/dr.
+     */
+    fun evaluatePrimaryTrain(rInput: Double, phaseInput: Double): WaveSample {
+        val r = rInput.coerceIn(0.0, 1.0)
+        val phase = phaseInput.coerceIn(0.0, 1.0)
+        val timeEnv = waveTimeEnvelope(phase)
+
+        val eased = phase * (1.35 - 0.35 * phase)
+        val waveR = 0.02 + 0.94 * eased
+
+        // Frequenza spaziale moderata e band-limited (lambda ~ 0.185..0.251 in UV) -> anti-moiré a 180dp
+        val k = 34.0 - 9.0 * phase
+        val w = 0.056 + 0.034 * phase
+        val invW2 = 1.0 / (w * w)
+        val envShift = 0.024 + 0.010 * phase
+
+        val d = r - waveR
+        val dEnv = d + envShift
+        val g = kotlin.math.exp(-(dEnv * dEnv) * invW2)
+        val cosKd = cos(k * d)
+        val sinKd = sin(k * d)
+        val packet = cosKd * g
+        val dPacketDr = (-k * sinKd - 2.0 * dEnv * invW2 * cosKd) * g
+
+        val decay = radialEnergyDecay(r)
+        val dDecayDr = -0.5 * decay / (r + RADIAL_DECAY_OFFSET)
+
+        var h = timeEnv * decay * packet
+        var dhdr = timeEnv * (dDecayDr * packet + decay * dPacketDr)
+        var crestFocus = (timeEnv * decay * packet).coerceAtLeast(0.0)
+
+        // Lieve eco riflessa smorzata vicino all'anello di confine (metodo delle immagini a r = 0.98)
+        val echoR = 1.96 - waveR
+        val dEcho = r - echoR
+        val wEcho = w * 1.12
+        val invWEcho2 = 1.0 / (wEcho * wEcho)
+        val kEcho = k * 0.92
+        val gEcho = kotlin.math.exp(-(dEcho * dEcho) * invWEcho2)
+        val cosEcho = cos(kEcho * dEcho)
+        val sinEcho = sin(kEcho * dEcho)
+        val echoPacket = cosEcho * gEcho
+        val dEchoPacketDr = (-kEcho * sinEcho - 2.0 * dEcho * invWEcho2 * cosEcho) * gEcho
+
+        val tMask = ((r - 0.60) / 0.34).coerceIn(0.0, 1.0)
+        val echoMask = tMask * tMask * (3.0 - 2.0 * tMask)
+        val dEchoMaskDr = if (r > 0.60 && r < 0.94) (6.0 * tMask * (1.0 - tMask) / 0.34) else 0.0
+        val echoScale = timeEnv * 0.18
+        h += echoScale * echoMask * echoPacket
+        dhdr += echoScale * (dEchoMaskDr * echoPacket + echoMask * dEchoPacketDr)
+        crestFocus += (echoScale * echoMask * echoPacket).coerceAtLeast(0.0) * 0.5
+
+        // Anello elastico di rimbalzo all'impatto centrale (phase < 0.14)
+        if (phase < 0.14) {
+            val impPhase = phase / 0.14
+            val impEnv = smoothstep(0.0, 0.18, impPhase) * (1.0 - smoothstep(0.18, 1.0, impPhase))
+            val impR = 0.015 + 0.11 * impPhase
+            val dImp = r - impR
+            val wImp = 0.032 + 0.020 * impPhase
+            val invWImp2 = 1.0 / (wImp * wImp)
+            val kImp = 42.0
+            val gImp = kotlin.math.exp(-(dImp * dImp) * invWImp2)
+            val cosImp = cos(kImp * dImp)
+            val sinImp = sin(kImp * dImp)
+            val impScale = impEnv * 0.52
+            h += impScale * cosImp * gImp
+            dhdr += impScale * (-kImp * sinImp - 2.0 * dImp * invWImp2 * cosImp) * gImp
+        }
+
+        return WaveSample(
+            height = h * PRIMARY_WAVE_AMP,
+            dhdr = dhdr * PRIMARY_WAVE_AMP,
+            crestFocus = crestFocus
+        )
+    }
+}
+
+/**
  * Cache process-wide dei pacchetti binari .filamat della Ruota Zen compilati una sola volta.
  */
 internal object FilamentZenWheelMaterialCache {
@@ -106,84 +230,240 @@ internal object FilamentZenWheelMaterialCache {
             .require(MaterialBuilder.VertexAttribute.UV0)
             .uniformParameter(MaterialBuilder.UniformType.FLOAT3, "skyBottom")
             .uniformParameter(MaterialBuilder.UniformType.FLOAT3, "skyTop")
+            .uniformParameter(MaterialBuilder.UniformType.FLOAT3, "glassOutline")
             .uniformParameter(MaterialBuilder.UniformType.FLOAT3, "mainLight")
-            .uniformParameter(MaterialBuilder.UniformType.FLOAT, MaterialBuilder.ParameterPrecision.HIGH, "pulseSeconds")
+            .uniformParameter(MaterialBuilder.UniformType.FLOAT3, "localCamPos")
+            .uniformParameter(MaterialBuilder.UniformType.FLOAT2, "dropletXY")
+            .uniformParameter(MaterialBuilder.UniformType.FLOAT, "dropletIntensity")
+            .uniformParameter(MaterialBuilder.UniformType.FLOAT, MaterialBuilder.ParameterPrecision.HIGH, "waveTime")
+            .uniformParameter(MaterialBuilder.UniformType.FLOAT, MaterialBuilder.ParameterPrecision.HIGH, "breezeTime")
             .uniformParameter(MaterialBuilder.UniformType.FLOAT, "awake")
             .uniformParameter(MaterialBuilder.UniformType.FLOAT, "breathWave")
             .uniformParameter(MaterialBuilder.UniformType.FLOAT, "startWave")
             .uniformParameter(MaterialBuilder.UniformType.FLOAT, "isInitial")
+            .uniformParameter(MaterialBuilder.UniformType.FLOAT, "overtimeMix")
             .material(
                 """
                 void material(inout MaterialInputs material) {
-                    // uv in [-1, 1] centrato sullo stagno circolare
+                    // uv in [-1, 1] centrato sullo stagno circolare (allineato 1:1 al tangent frame T=+X, B=+Y, N=+Z)
                     float2 p = getUV0();
                     float r = length(p);
-                    float2 dir = p / max(r, 0.0001);
+                    float safeR = max(r, 1e-4);
+                    float2 radialDir = (r > 1e-4) ? (p / safeR) : float2(0.0, 0.0);
 
                     float awake = clamp(materialParams.awake, 0.0, 1.0);
+                    float waveH = 0.0;
                     float dhdr = 0.0;
-                    float rippleGlow = 0.0;
-                    float centerDropGlow = 0.0;
+                    float crestFocus = 0.0;
+                    float reboundRing = 0.0;
 
-                    // 2 onde concentriche d'acqua lente (periodo 22s) che partono dal centro esatto e si allargano fino al bordo
+                    // 1. 3 treni d'onda gravito-capillari radiali sfalsati (periodo 21s, band-limited anti-moiré)
                     if (materialParams.isInitial < 0.5 && awake > 0.005) {
-                        for (int i = 0; i < 2; i++) {
-                            float phase = fract(materialParams.pulseSeconds / 22.0 + float(i) * 0.5);
-                            float eased = 1.0 - (1.0 - phase) * (1.0 - phase);
-                            float rippleR = 0.02 + 0.93 * eased;
-                            float env = sin(phase * 3.14159265) * (1.0 - 0.32 * phase) * awake;
+                        float decay = 0.42 * inversesqrt(r + 0.14);
+                        float dDecayDr = -0.5 * decay / (r + 0.14);
+                        float tMask = clamp((r - 0.60) / 0.34, 0.0, 1.0);
+                        float echoMask = tMask * tMask * (3.0 - 2.0 * tMask);
+                        float dEchoMaskDr = (r > 0.60 && r < 0.94) ? (6.0 * tMask * (1.0 - tMask) / 0.34) : 0.0;
 
-                            float d = r - rippleR;
-                            float width = 0.036 + 0.024 * phase;
-                            float gauss = exp(-(d * d) / (width * width));
-                            // Derivata della cresta d'onda per inclinare realmente la normale 3D dell'acqua
-                            dhdr += (-2.0 * d / width) * gauss * env * 0.42;
-                            rippleGlow += gauss * env * 0.34;
+                        for (int i = 0; i < 3; i++) {
+                            float phase = fract(materialParams.waveTime / 21.0 + float(i) * 0.33333334);
+                            float fadeIn = smoothstep(0.0, 0.12, phase);
+                            float fadeOut = 1.0 - smoothstep(0.72, 1.0, phase);
+                            float timeEnv = fadeIn * fadeOut * (1.0 - 0.25 * phase) * awake;
 
-                            // Goccia iniziale che cade al centro esatto (phase < 0.08)
-                            if (phase < 0.08) {
-                                float dropEnv = (1.0 - phase / 0.08) * awake;
-                                centerDropGlow += exp(-(r * r) / 0.0014) * dropEnv * 0.65;
+                            float eased = phase * (1.35 - 0.35 * phase);
+                            float waveR = 0.02 + 0.94 * eased;
+                            float k = 34.0 - 9.0 * phase;
+                            float w = 0.056 + 0.034 * phase;
+                            float invW2 = 1.0 / (w * w);
+                            float d = r - waveR;
+                            float dEnv = d + (0.024 + 0.010 * phase);
+
+                            float g = exp(-(dEnv * dEnv) * invW2);
+                            float cosKd = cos(k * d);
+                            float sinKd = sin(k * d);
+                            float packet = cosKd * g;
+                            float dPacketDr = (-k * sinKd - 2.0 * dEnv * invW2 * cosKd) * g;
+
+                            waveH += timeEnv * decay * packet * 0.022;
+                            dhdr += timeEnv * (dDecayDr * packet + decay * dPacketDr) * 0.022;
+                            crestFocus += max(timeEnv * decay * packet, 0.0);
+
+                            // Lieve eco riflessa smorzata dal menisco del bordo (r -> 1.0)
+                            float echoR = 1.96 - waveR;
+                            float dEcho = r - echoR;
+                            float wEcho = w * 1.12;
+                            float invWEcho2 = 1.0 / (wEcho * wEcho);
+                            float kEcho = k * 0.92;
+                            float gEcho = exp(-(dEcho * dEcho) * invWEcho2);
+                            float cosEcho = cos(kEcho * dEcho);
+                            float sinEcho = sin(kEcho * dEcho);
+                            float echoPacket = cosEcho * gEcho;
+                            float dEchoPacketDr = (-kEcho * sinEcho - 2.0 * dEcho * invWEcho2 * cosEcho) * gEcho;
+
+                            float echoScale = timeEnv * 0.18 * 0.022;
+                            waveH += echoScale * echoMask * echoPacket;
+                            dhdr += echoScale * (dEchoMaskDr * echoPacket + echoMask * dEchoPacketDr);
+                            crestFocus += max(timeEnv * 0.18 * echoMask * echoPacket, 0.0) * 0.5;
+
+                            // Impatto centrale con anello elastico di rimbalzo (phase < 0.14)
+                            if (phase < 0.14) {
+                                float impPhase = phase / 0.14;
+                                float impEnv = smoothstep(0.0, 0.18, impPhase) * (1.0 - smoothstep(0.18, 1.0, impPhase)) * awake;
+                                float impR = 0.015 + 0.11 * impPhase;
+                                float dImp = r - impR;
+                                float wImp = 0.032 + 0.020 * impPhase;
+                                float invWImp2 = 1.0 / (wImp * wImp);
+                                float kImp = 42.0;
+                                float gImp = exp(-(dImp * dImp) * invWImp2);
+                                float cosImp = cos(kImp * dImp);
+                                float sinImp = sin(kImp * dImp);
+                                float impScale = impEnv * 0.52 * 0.022;
+                                waveH += impScale * cosImp * gImp;
+                                dhdr += impScale * (-kImp * sinImp - 2.0 * dImp * invWImp2 * cosImp) * gImp;
+                                reboundRing += impEnv * max(cosImp, 0.0) * gImp;
                             }
                         }
                     }
 
-                    // Onda di risveglio generata dal tocco / avvio della meditazione
+                    // 2. Onda di risveglio generata dal tocco / avvio della meditazione
                     float sw = materialParams.startWave;
                     if (sw > 0.005 && sw < 0.995) {
-                        float eased = 1.0 - (1.0 - sw) * (1.0 - sw);
-                        float waveR = 0.02 + 0.96 * eased;
-                        float d = r - waveR;
-                        float width = 0.044;
-                        float gauss = exp(-(d * d) / (width * width));
-                        float env = (1.0 - sw);
-                        dhdr += (-2.0 * d / width) * gauss * env * 0.72;
-                        rippleGlow += gauss * env * 0.68;
+                        float swFade = smoothstep(0.0, 0.08, sw) * (1.0 - smoothstep(0.70, 1.0, sw));
+                        float swEased = sw * (1.38 - 0.38 * sw);
+                        float swR = 0.02 + 0.95 * swEased;
+                        float swK = 36.0 - 8.0 * sw;
+                        float swW = 0.062 + 0.030 * sw;
+                        float invSwW2 = 1.0 / (swW * swW);
+                        float dSw = r - swR;
+                        float dSwEnv = dSw + 0.022;
+                        float gSw = exp(-(dSwEnv * dSwEnv) * invSwW2);
+                        float cosSw = cos(swK * dSw);
+                        float sinSw = sin(swK * dSw);
+                        float swDecay = 0.48 * inversesqrt(r + 0.14);
+                        float dSwDecay = -0.5 * swDecay / (r + 0.14);
+                        float swPacket = cosSw * gSw;
+                        float dSwPacket = (-swK * sinSw - 2.0 * dSwEnv * invSwW2 * cosSw) * gSw;
+                        float swAmp = swFade * 0.032;
+                        waveH += swAmp * swDecay * swPacket;
+                        dhdr += swAmp * (dSwDecay * swPacket + swDecay * dSwPacket);
+                        crestFocus += max(swFade * swDecay * swPacket, 0.0) * 1.15;
                     }
 
-                    // Perturbazione delle normali 3D in tangent space PRIMA di prepareMaterial
-                    float edgeDamp = 1.0 - smoothstep(0.85, 1.0, r);
-                    material.normal = normalize(float3(-dhdr * dir.x * edgeDamp, -dhdr * dir.y * edgeDamp, 1.0));
+                    // 3. Micro-brezza organica bassissima (3 onde piane con armoniche intere su 42s -> loop perfetto)
+                    float breezeScale = (materialParams.isInitial > 0.5) ? (0.18 + 0.35 * awake) : (0.28 + 0.72 * awake);
+                    float bt = materialParams.breezeTime;
+                    float2 dirA = float2(0.86, 0.51);
+                    float phA = dot(p, dirA) * 5.4 - bt * 0.44879895; // 2*pi*3 / 42
+                    float2 dirB = float2(-0.42, 0.91);
+                    float phB = dot(p, dirB) * 7.1 + bt * 0.74799825; // 2*pi*5 / 42
+                    float2 dirC = float2(0.28, -0.96);
+                    float phC = dot(p, dirC) * 8.8 - bt * 0.59839860; // 2*pi*4 / 42
+
+                    float breezeH = (0.0020 * cos(phA) + 0.0014 * cos(phB) + 0.0010 * cos(phC)) * breezeScale;
+                    float2 breezeGrad = (
+                        -0.0020 * 5.4 * sin(phA) * dirA
+                        -0.0014 * 7.1 * sin(phB) * dirB
+                        -0.0010 * 8.8 * sin(phC) * dirC
+                    ) * breezeScale;
+                    waveH += breezeH;
+
+                    // 4. Normale analitica esatta in tangent space con guardia singolarità a r = 0 e smorzamento bordo
+                    float centerSlopeDamp = smoothstep(0.0, 0.06, r);
+                    float edgeSlopeDamp = 1.0 - smoothstep(0.88, 1.0, r);
+                    float2 gradH = radialDir * (dhdr * centerSlopeDamp * edgeSlopeDamp) + breezeGrad * edgeSlopeDamp;
+                    // Scala pendenza per rilievo liquido naturale (~16°-28° sulle creste principali) senza saturare N.z
+                    float2 normalSlope = gradH * 1.45;
+                    float3 localN = normalize(float3(-normalSlope.x, -normalSlope.y, 1.0));
+                    material.normal = localN;
                     prepareMaterial(material);
 
-                    // Specchio d'acqua profondo dietro ai numeri con bordo morbido trasparente
-                    float diskMask = 1.0 - smoothstep(0.90, 1.0, r);
-                    float3 waterDepth = mix(materialParams.skyBottom, materialParams.skyTop, smoothstep(0.0, 0.78, r));
-                    float rimBreath = smoothstep(0.76, 0.96, r) * (0.06 + 0.07 * (0.5 + 0.5 * materialParams.breathWave)) * awake;
+                    // 5. Vettore vista coerente nello spazio locale dello stagno (include tilt respiro/accelerometro)
+                    float3 localP = float3(p.x * 0.728, p.y * 0.728, -0.020);
+                    float3 localV = normalize(materialParams.localCamPos - localP);
+                    float ndotv = clamp(dot(localN, localV), 0.0, 1.0);
+                    float fresnel = pow(1.0 - ndotv, 3.2);
+                    float3 reflDir = reflect(-localV, localN);
 
-                    float baseAlpha = mix(0.68, 0.42, smoothstep(0.0, 0.82, r)) * diskMask;
-                    float totalAlpha = clamp(baseAlpha + (rippleGlow * 0.32 + centerDropGlow * 0.45 + rimBreath) * diskMask, 0.0, 0.88);
+                    // Maschera di leggibilità centrale: attenua picchi speculari/caustiche sotto i numeri (r < 0.35)
+                    float centerReadability = smoothstep(0.14, 0.42, r);
+                    float causticBand = smoothstep(0.28, 0.46, r) * (1.0 - smoothstep(0.84, 0.96, r));
+                    float diskMask = 1.0 - smoothstep(0.91, 1.0, r);
 
-                    float3 rgb = waterDepth * baseAlpha;
-                    material.baseColor = float4(rgb, totalAlpha);
+                    // 6. Corpo d'acqua profondo + fondale scuro rifratto (coerente anche su Autumn senza toni fangosi)
+                    float2 pRefract = p - gradH * 0.045;
+                    float rRefract = length(pRefract);
+                    float3 deepAbyss = materialParams.skyBottom * 0.74;
+                    float3 coolWaterTint = mix(materialParams.skyBottom, materialParams.glassOutline * 0.26, 0.34);
+                    float3 waterBody = mix(deepAbyss, coolWaterTint, smoothstep(0.10, 0.85, rRefract));
+
+                    // Chiaroscuro fisico cresta illuminata / valle in ombra
+                    float chiaroscuro = clamp(1.0 + waveH * 17.5, 0.72, 1.24);
+                    waterBody *= chiaroscuro;
+
+                    // 7. Caustiche subacquee morbide guidate dalla convergenza delle creste nella corona medio-esterna
+                    float causticLattice = 0.5 + 0.5 * sin(pRefract.x * 13.5 + pRefract.y * 11.0 + bt * 0.44879895)
+                        * cos(pRefract.y * 14.0 - pRefract.x * 9.5 - bt * 0.29919930);
+                    float causticNet = smoothstep(0.45, 0.96, causticLattice);
+                    float causticStrength = (crestFocus * 0.26 + causticNet * 0.045 * awake) * causticBand;
+                    float3 causticColor = mix(materialParams.glassOutline, materialParams.mainLight, 0.48 + 0.32 * materialParams.overtimeMix);
+
+                    // 8. Riflesso cielo/softbox Fresnel analitico calibrato + speculare dinamico della goccia orbitante
+                    float3 horizonTint = mix(coolWaterTint * 1.35, materialParams.skyTop * 0.95, 0.16);
+                    float3 skyReflCol = mix(
+                        horizonTint,
+                        mix(materialParams.glassOutline, float3(0.88, 0.94, 1.0), 0.58),
+                        smoothstep(-0.15, 0.78, reflDir.y)
+                    );
+                    float3 keyDir = normalize(float3(-0.38, 0.50, 0.78));
+                    float3 hKey = normalize(keyDir + localV);
+                    float specKey = pow(max(dot(localN, hKey), 0.0), 120.0) * 0.46;
+
+                    float3 toDrop = float3(materialParams.dropletXY.x - localP.x, materialParams.dropletXY.y - localP.y, 0.18);
+                    float dropDist = length(toDrop);
+                    float3 dropDir = toDrop / max(dropDist, 1e-4);
+                    float3 hDrop = normalize(dropDir + localV);
+                    float dropAtten = 1.0 / (1.0 + dropDist * dropDist * 2.6);
+                    float specDrop = pow(max(dot(localN, hDrop), 0.0), 76.0) * dropAtten * materialParams.dropletIntensity * 0.58;
+
+                    // Sottile menisco riflettente lungo il confine con l'anello in cristallo
+                    float meniscus = smoothstep(0.85, 0.96, r) * (1.0 - smoothstep(0.96, 1.0, r));
+                    float meniscusBreath = meniscus * (0.14 + 0.10 * (0.5 + 0.5 * materialParams.breathWave)) * (0.35 + 0.65 * awake);
+
+                    // Tocco discreto in idle sullo stagno (touchGlow -> awake quando isInitial > 0.5)
+                    float idleTouchShimmer = 0.0;
+                    if (materialParams.isInitial > 0.5 && awake > 0.005) {
+                        float tr = (r - 0.34) / 0.18;
+                        float touchRing = exp(-(tr * tr)) * 0.22;
+                        float touchSoft = exp(-(r * r) / 0.26) * 0.10;
+                        idleTouchShimmer = (touchRing + touchSoft) * awake;
+                    }
+
+                    // Composizione finale con centro pulito per la leggibilità delle cifre (anche su Autumn e Overtime)
+                    float readabilityDamp = mix(0.30, 1.0, centerReadability);
+                    float3 liquidColor = mix(waterBody, skyReflCol, clamp(fresnel * 0.62, 0.0, 0.62));
+                    liquidColor += causticColor * (causticStrength * 0.55);
+
+                    float baseAlpha = mix(0.76, 0.46, smoothstep(0.0, 0.86, r)) * diskMask;
+                    float opticalBoost = (fresnel * 0.26 + (specKey + specDrop) * 0.35 * readabilityDamp + meniscusBreath * 0.45 + idleTouchShimmer * 0.35) * diskMask;
+                    float totalAlpha = clamp(baseAlpha + opticalBoost, 0.0, 0.92);
+
+                    material.baseColor = float4(liquidColor * totalAlpha, totalAlpha);
                     material.metallic = 0.0;
-                    material.roughness = 0.05;
-                    material.reflectance = 0.85;
+                    material.roughness = 0.06;
+                    material.reflectance = 0.88;
                     material.clearCoat = 1.0;
-                    material.clearCoatRoughness = 0.03;
+                    material.clearCoatRoughness = 0.035;
 
-                    float3 glowCol = materialParams.mainLight * (rippleGlow + centerDropGlow + rimBreath * 1.4) * diskMask;
-                    material.emissive = float4(glowCol, 0.0);
+                    // Emissive drasticamente ridotto: solo accenti ottici calibrati (nessun anello neon piatto)
+                    float3 crestTint = mix(float3(0.92, 0.96, 1.0), materialParams.mainLight, 0.42 + 0.38 * materialParams.overtimeMix);
+                    float3 specEmissive = crestTint * (specKey * 0.52)
+                        + materialParams.mainLight * (specDrop * 0.58)
+                        + causticColor * (causticStrength * 0.42)
+                        + materialParams.mainLight * (reboundRing * 0.16 * mix(0.18, 0.85, centerReadability));
+                    float3 rimEmissive = mix(materialParams.glassOutline, materialParams.mainLight, 0.45) * (meniscusBreath * 0.55 + idleTouchShimmer * 0.48);
+
+                    material.emissive = float4((specEmissive * readabilityDamp + rimEmissive) * diskMask, 0.0);
                 }
                 """.trimIndent()
             )
@@ -828,6 +1108,8 @@ internal class FilamentZenWheelController(
     @Entity private val dropletPointLightEntity: Int
 
     private val tempMatrix = FloatArray(16)
+    private var continuousWaveTimeSec = 0.0
+    private var lastPulseSeconds = -1f
     private var lastArcStart = Float.NaN
     private var lastArcSweep = -1f
     private var lastArcTaper = false
@@ -1267,14 +1549,50 @@ internal class FilamentZenWheelController(
         val olG = srgbToLinear(state.glassOutlineColor.green)
         val olB = srgbToLinear(state.glassOutlineColor.blue)
 
+        // Avanzamento continuo del tempo in Double con wrapping esatto su 420s (nessuno scatto dopo ore di sessione)
+        if (lastPulseSeconds < 0f) {
+            continuousWaveTimeSec = ZenWheelWaveProfile.advanceWrappedTime(0.0, state.pulseSeconds.toDouble())
+        } else {
+            var deltaPulse = state.pulseSeconds - lastPulseSeconds
+            if (deltaPulse < -1800f) deltaPulse += 3600f
+            if (deltaPulse > 0f && deltaPulse < 2.0f) {
+                continuousWaveTimeSec = ZenWheelWaveProfile.advanceWrappedTime(continuousWaveTimeSec, deltaPulse.toDouble())
+            }
+        }
+        lastPulseSeconds = state.pulseSeconds
+
+        // Calcola la posizione camera nello spazio locale non scalato dello stagno (inverso di R_x(pitch) * R_y(yaw) * S(breath))
+        val pitchRad = Math.toRadians(pitchDeg.toDouble())
+        val yawRad = Math.toRadians(yawDeg.toDouble())
+        val camDistLocal = 2.96 / breathScale.toDouble().coerceAtLeast(0.5)
+        val camY1 = camDistLocal * sin(pitchRad)
+        val camZ1 = camDistLocal * cos(pitchRad)
+        val localCamX = (-camZ1 * sin(yawRad)).toFloat()
+        val localCamY = camY1.toFloat()
+        val localCamZ = (camZ1 * cos(yawRad)).toFloat()
+
+        // Intensità speculare della goccia sullo stagno: 0 in idle/spenta, attenuata in pausa, piena in sessione attiva
+        val dropletSpecularIntensity = if (state.isInitialState || awake <= 0.01f) {
+            0.0f
+        } else {
+            val pauseScale = if (state.isRunning) 1.0f else 0.45f
+            (awake * state.activeGlowBoost * pauseScale).coerceIn(0f, 1.35f)
+        }
+
         pondInstance.setParameter("skyBottom", sbR, sbG, sbB)
         pondInstance.setParameter("skyTop", stR, stG, stB)
+        pondInstance.setParameter("glassOutline", olR, olG, olB)
         pondInstance.setParameter("mainLight", mlR, mlG, mlB)
-        pondInstance.setParameter("pulseSeconds", state.pulseSeconds % 22f)
+        pondInstance.setParameter("localCamPos", localCamX, localCamY, localCamZ)
+        pondInstance.setParameter("dropletXY", dropletX, dropletY)
+        pondInstance.setParameter("dropletIntensity", dropletSpecularIntensity)
+        pondInstance.setParameter("waveTime", (continuousWaveTimeSec % ZenWheelWaveProfile.WAVE_PERIOD_SEC).toFloat())
+        pondInstance.setParameter("breezeTime", (continuousWaveTimeSec % ZenWheelWaveProfile.BREEZE_PERIOD_SEC).toFloat())
         pondInstance.setParameter("awake", awake)
         pondInstance.setParameter("breathWave", breathWave)
         pondInstance.setParameter("startWave", state.startWave)
         pondInstance.setParameter("isInitial", if (state.isInitialState) 1.0f else 0.0f)
+        pondInstance.setParameter("overtimeMix", if (state.isOvertime) 1.0f else 0.0f)
 
         ringInstance.setParameter("outlineColor", olR, olG, olB)
         ringInstance.setParameter("mainLight", mlR, mlG, mlB)
@@ -1303,13 +1621,13 @@ internal class FilamentZenWheelController(
         haloInstance.setParameter("deepLight", dlR, dlG, dlB)
         haloInstance.setParameter("intensity", awake * state.activeGlowBoost)
 
-        // La luce puntuale 3D segue la goccia e accende riflessi vivi sulle creste delle onde dello stagno
+        // La luce puntuale 3D segue la goccia e si bilancia con lo speculare analitico senza creare hot-spot bruciati
         val lm = engine.lightManager
         val pointInst = lm.getInstance(dropletPointLightEntity)
         if (pointInst != 0) {
             lm.setPosition(pointInst, dropletX * breathScale, dropletY * breathScale, dropletZ + 0.16f)
             lm.setColor(pointInst, mlR, mlG, mlB)
-            lm.setIntensity(pointInst, 3.2f * awake * state.activeGlowBoost * dropletPulse)
+            lm.setIntensity(pointInst, 2.15f * dropletSpecularIntensity * dropletPulse)
         }
     }
 

@@ -1,11 +1,11 @@
 <resources>
     <string name="app_name">Still</string>
-    <string name="toast_health_connected">Google Salute collegata!</string>
+    <string name="toast_health_connected">Connessione Salute collegata!</string>
     <string name="toast_health_permission_denied">Permesso Connessione Salute non concesso</string>
     <string name="toast_health_install">Apertura Play Store per installare/aggiornare Connessione Salute…</string>
     <string name="toast_health_unsupported">Connessione Salute non è supportata su questo dispositivo.</string>
     <string name="toast_health_mindfulness_unsupported">Le sessioni Mindfulness richiedono un aggiornamento di Android / Connessione Salute su questo dispositivo.</string>
-    <string name="toast_session_saved_health">Sessione di %1$d sec salvata su Google Salute!</string>
+    <string name="toast_session_saved_health">Sessione di %1$d sec salvata in Connessione Salute!</string>
     <string name="toast_session_saved_history">Sessione di %1$d sec salvata nello storico!</string>
     <string name="toast_session_deleted">Sessione eliminata!</string>
     <string name="still_title">Still</string>
@@ -56,13 +56,13 @@
     <string name="settings_dnd_active">Non Disturbare in Meditazione: Attivo</string>
     <string name="settings_dnd_inactive">Non Disturbare in Meditazione: Disattivato</string>
     <string name="settings_dnd_authorize">Autorizza \'Non Disturbare\' nel sistema</string>
-    <string name="settings_health_status">Stato Google Salute:</string>
+    <string name="settings_health_status">Stato Connessione Salute:</string>
     <string name="settings_health_connected">Collegato e Attivo</string>
     <string name="settings_health_disconnected">Non collegato</string>
     <string name="settings_health_reconnect">Riconnetti / Verifica Permessi</string>
-    <string name="settings_health_connect">Connetti a Google Salute</string>
-    <string name="settings_health_resync">Risincronizza storico con Google Salute</string>
-    <string name="toast_health_resync_done">Storico risincronizzato con Google Salute</string>
+    <string name="settings_health_connect">Connetti a Connessione Salute</string>
+    <string name="settings_health_resync">Risincronizza storico con Connessione Salute</string>
+    <string name="toast_health_resync_done">Storico risincronizzato con Connessione Salute</string>
     <string name="settings_app_version">Still v%1$s</string>
     <string name="button_close">Chiudi</string>
     <string name="dialog_stats_title">Statistiche e Storico</string>
@@ -77,11 +77,11 @@
     <string name="stats_day_total_summary">%1$d sessioni • %2$d min totali</string>
     <string name="stats_day_single_summary">1 sessione • %1$d min totali</string>
     <string name="dialog_delete_title">Elimina Meditazione</string>
-    <string name="dialog_delete_message">Vuoi davvero eliminare la sessione di %1$d min del %2$s sia dall\'app che da Google Salute?</string>
+    <string name="dialog_delete_message">Vuoi davvero eliminare la sessione di %1$d min del %2$s sia dall\'app che da Connessione Salute?</string>
     <string name="button_delete">Elimina</string>
     <string name="button_cancel">Annulla</string>
     <string name="privacy_dialog_title">Informativa Privacy &amp; Salute</string>
-    <string name="privacy_dialog_health_usage">Still si collega a Google Salute esclusivamente per salvare le sessioni completate di meditazione, respirazione e movimento consapevole come record MindfulnessSessionRecord (ora di inizio, ora di fine e durata totale).</string>
+    <string name="privacy_dialog_health_usage">Still si collega a Connessione Salute esclusivamente per salvare le sessioni completate di meditazione, respirazione e movimento consapevole come record MindfulnessSessionRecord (ora di inizio, ora di fine e durata totale).</string>
     <string name="privacy_dialog_health_guarantee">I tuoi dati sul benessere rimangono rigorosamente sul tuo dispositivo e in Connessione Salute. Still non legge, non raccoglie, non vende né condivide alcun dato personale o sanitario con terze parti o server esterni.</string>
     <string name="privacy_dialog_button_policy">Leggi Informativa sulla Privacy</string>
     <string name="privacy_dialog_button_understand">Ho capito</string>
@@ -267,14 +267,37 @@
     <string name="guide_section_meditate_title">Come meditare</string>
     <string name="guide_section_meditate_body">Scegli la durata, avvia il timer, chiudi gli occhi e segui il respiro naturale; se la mente si distrae, riportala lì con calma. Ricordati: tutto è impermanente.</string>
     <string name="guide_section_about_title">Cos\'è Still</string>
-    <string name="guide_section_about_body">Still è uno spazio essenziale e silenzioso per Meditazione, Respirazione Guidata e 5 Riti Tibetani. Offre campane tibetane reali, sottofondi locali e guida vocale offline, con sincronizzazione locale verso Wear OS e salvataggio opzionale su Google Salute.</string>
+    <string name="guide_section_about_body">Still è uno spazio essenziale e silenzioso per Meditazione, Respirazione Guidata e 5 Riti Tibetani. Offre campane tibetane reali, sottofondi locali e guida vocale offline, con sincronizzazione locale verso Wear OS e salvataggio opzionale su Connessione Salute.</string>
     <string name="guide_section_privacy_title">Privacy in breve</string>
     <string name="guide_section_privacy_body">Nessun account, nessuna pubblicità e nessun server esterno. L\'app non richiede accesso a Internet: preferenze, storico e sessioni restano salvati solo localmente sul tuo telefono e sul tuo orologio.</string>
     <string name="whats_new_dialog_title">Novità di Still v%1$s</string>
     <string-array name="whats_new_items">
-        <item>• Nuovo stile visivo Incenso: bastoncino orizzontale su letto di cenere in 3D (con modalità 2D automatica), consumo lineare per l\'intera durata, brace viva, scia di cenere e fumo leggero; selezionabile in Impostazioni e nei preset.</item>
-        <item>• Candela rinnovata: scioglimento organico unico a ogni sessione (bordo asimmetrico, colate e pozza di cera coerenti tra pausa, ripresa, rotazione e rientro in app), cera spenta fredda e opaca senza bordi lucidi, consumo lineare fino a 00:00 con spegnimento completo e fumo finale, e avvio fluido in modalità ∞.</item>
-        <item>• Fluidità, temi e batteria: arresto completo del ciclo grafico in attesa, pausa e a fine sessione, aggiornamento più leggero durante la meditazione e contrasto calibrato su tutti i temi stagionali.</item>
-        <item>• Correzione Wear OS: i tasti − e + per regolare la durata restano coerenti da fermo, inclusi i passaggi verso e da modalità ∞, evitando il salvataggio accidentale di sessioni brevi non avviate.</item>
+        <item>• Storico sessioni rinnovato: filtri per pratica (Tutte, Meditazione, Respirazione, 5 Riti), ripartizione dei minuti, grafico delle ultime 4 settimane, viste Calendario e Lista, note brevi modificabili per sessione, badge Orologio/Telefono per le nuove sessioni, card unificata per 5 Riti + Meditazione con eliminazione selettiva, backup CSV esteso retrocompatibile e icona orologio corretta su Connessione Salute per le sessioni Wear OS.</item>
+        <item>• Respirazione guidata: completamento automatico dell\'ultimo ciclo allo scadere del timer (fino a +10s, etichetta Ultimo ciclo), conteggio vocale negli ultimi 2–3 secondi prima del cambio fase su telefono quando la Guida Vocale Offline è attiva e vibrazione distinta per la pausa a polmoni vuoti su telefono e Wear OS.</item>
+        <item>• 5 Riti Tibetani: sotto-fase Preparati negli ultimi 4 secondi di pausa tra i riti (per pause da almeno 8s) con vibrazione dedicata e transizione animata, conteggio vocale da 1 con coda vocale affidabile su telefono e salvataggio di 5 Riti + Meditazione come due sessioni contigue collegate su telefono e Wear OS.</item>
+        <item>• Clessidra solo vetro: design minimalista senza montatura con fiala in vetro soffiato chiuso, riflessi morbidi e leggera ombra/caustica d\'appoggio (con fallback 2D coerente).</item>
+        <item>• Ruota Zen (cerchi d\'acqua) realistica: fisica ed estetica dell\'acqua rinnovate con onde gravito-capillari, riflessi della goccia e della luce, caustiche leggere sul bordo e centro scuro ad alto contrasto (con fallback 2D coerente).</item>
     </string-array>
+    <string name="stats_filter_all">Tutte</string>
+    <string name="stats_view_calendar">Calendario</string>
+    <string name="stats_view_list">Lista</string>
+    <string name="stats_source_watch">Orologio</string>
+    <string name="stats_source_phone">Telefono</string>
+    <string name="stats_steps_format">%1$d passi</string>
+    <string name="stats_breakdown_title">Per pratica</string>
+    <string name="stats_breakdown_item_format">%1$d min (%2$d%%)</string>
+    <string name="stats_chart_4weeks_title">Ultime 4 settimane</string>
+    <string name="stats_chart_empty">Nessuna sessione nelle ultime 4 settimane.</string>
+    <string name="stats_list_empty_filtered">Nessuna sessione per questo filtro.</string>
+    <string name="stats_note_add">Aggiungi nota</string>
+    <string name="stats_note_edit">Modifica nota</string>
+    <string name="stats_note_dialog_title">Nota sessione</string>
+    <string name="stats_note_placeholder">Scrivi una breve nota…</string>
+    <string name="stats_note_clear">Svuota</string>
+    <string name="stats_note_counter">%1$d / %2$d</string>
+    <string name="dialog_delete_chained_title">Elimina sessione concatenata</string>
+    <string name="dialog_delete_chained_message">Scegli quale parte eliminare dallo storico locale e da Connessione Salute.</string>
+    <string name="dialog_delete_only_part">Elimina solo %1$s (%2$d min)</string>
+    <string name="dialog_delete_both_parts">Elimina entrambi (%1$d min)</string>
+    <string name="breathing_last_cycle">Ultimo ciclo</string>
 </resources>

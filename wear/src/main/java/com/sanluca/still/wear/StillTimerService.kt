@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import android.os.SystemClock
+import android.util.Log
 import androidx.wear.tiles.TileService
 import com.sanluca.still.core.ALERT_MODE_BOTH
 import com.sanluca.still.core.ALERT_MODE_SOUND
@@ -18,6 +19,7 @@ import com.sanluca.still.core.BreathingConfig
 import com.sanluca.still.core.BreathingEngine
 import com.sanluca.still.core.BreathingPattern
 import com.sanluca.still.core.BreathingSnapshot
+import com.sanluca.still.core.computeEffectiveBreathingDurationMs
 import com.sanluca.still.core.FiveRitesConfig
 import com.sanluca.still.core.FiveRitesEngine
 import com.sanluca.still.core.FiveRitesEvent
@@ -838,6 +840,7 @@ class StillTimerService : Service() {
         val shouldVibrate = (alertMode == ALERT_MODE_BOTH || alertMode == ALERT_MODE_VIBRATION) || !hasAudioHardware
 
         val totalSec = normConfig.totalDurationSec
+        val effectiveTotalMs = computeEffectiveBreathingDurationMs(normConfig)
         val initialSnap = BreathingEngine.evaluate(normConfig, resumeElapsedMs)
         val initialTimeLeft = if (normConfig.isUnlimited) {
             (resumeElapsedMs / 1000L).toInt()
@@ -845,8 +848,20 @@ class StillTimerService : Service() {
             ((initialSnap.remainingMs + 999L) / 1000L).toInt()
         }
 
+        if (BuildConfig.DEBUG && !normConfig.isUnlimited && effectiveTotalMs > normConfig.totalDurationMs) {
+            Log.d(
+                "WearStillTimerService",
+                "Breathing last-cycle extension: planned=${normConfig.totalDurationMs}ms -> effective=${effectiveTotalMs}ms (${normConfig.pattern.id})"
+            )
+        }
+
+        val effectiveRemainingMs = if (normConfig.isUnlimited) {
+            0L
+        } else {
+            (effectiveTotalMs - resumeElapsedMs).coerceAtLeast(0L)
+        }
         val wakeLockTimeoutMs = if (!normConfig.isUnlimited && !isOvertimeStart) {
-            initialSnap.remainingMs + prepTimeSeconds.coerceAtLeast(0) * 1000L + WAKELOCK_MARGIN_MS
+            effectiveRemainingMs + prepTimeSeconds.coerceAtLeast(0) * 1000L + WAKELOCK_MARGIN_MS
         } else {
             WAKELOCK_MARGIN_MS
         }
@@ -925,6 +940,7 @@ class StillTimerService : Service() {
             val startRealtime = SystemClock.elapsedRealtime()
             var previousSnapshot: BreathingSnapshot? = if (prepTimeSeconds < 0) initialSnap else null
             var lastWakeLockRenewSec = 0
+            var loggedFinishingLastCycle = false
 
             while (isTimerRunning) {
                 val deltaMs = (SystemClock.elapsedRealtime() - startRealtime).coerceAtLeast(0L)
@@ -934,13 +950,23 @@ class StillTimerService : Service() {
                 val transition = BreathingEngine.detectTransition(previousSnapshot, currentSnapshot)
                 previousSnapshot = currentSnapshot
 
+                if (currentSnapshot.isFinishingLastCycle && !loggedFinishingLastCycle) {
+                    loggedFinishingLastCycle = true
+                    if (BuildConfig.DEBUG) {
+                        Log.d(
+                            "WearStillTimerService",
+                            "Breathing finishing last cycle at elapsed=${currentSnapshot.elapsedMs}ms (phase=${currentSnapshot.phase}, rem=${currentSnapshot.phaseRemainingSec}s)"
+                        )
+                    }
+                }
+
                 val elapsedSecNow = (deltaMs / 1000L).toInt()
                 if (normConfig.isUnlimited && elapsedSecNow - lastWakeLockRenewSec >= WAKELOCK_RENEW_SEC) {
                     lastWakeLockRenewSec = elapsedSecNow
                     acquireWakeLock(WAKELOCK_MARGIN_MS)
                 }
 
-                if (transition.sessionCompleted) {
+                if (currentSnapshot.isCompleted && !currentSnapshot.isFinishingLastCycle) {
                     ongoingActivityHelper.updateOngoingActivityStatus(
                         isTimerRunning = isTimerRunning,
                         status = ongoingActivityHelper.buildOvertimeOngoingStatus(0),

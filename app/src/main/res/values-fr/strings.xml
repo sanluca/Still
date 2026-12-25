@@ -81,7 +81,7 @@
     <string name="button_delete">Supprimer</string>
     <string name="button_cancel">Annuler</string>
     <string name="privacy_dialog_title">Confidentialité &amp; Santé</string>
-    <string name="privacy_dialog_health_usage">Still se connecte à Google Santé Connect uniquement pour enregistrer vos séances terminées de méditation, de respiration et de mouvement conscient en tant que MindfulnessSessionRecord (heure de début, heure de fin et durée).</string>
+    <string name="privacy_dialog_health_usage">Still se connecte à Santé Connect uniquement pour enregistrer vos séances terminées de méditation, de respiration et de mouvement conscient en tant que MindfulnessSessionRecord (heure de début, heure de fin et durée).</string>
     <string name="privacy_dialog_health_guarantee">Vos données de bien-être restent strictement sur votre appareil et dans Santé Connect. Still ne lit, ne collecte, ne vend ni ne partage aucune donnée personnelle ou de santé avec des tiers ou des serveurs externes.</string>
     <string name="privacy_dialog_button_policy">Lire la politique de confidentialité</string>
     <string name="privacy_dialog_button_understand">Compris</string>
@@ -267,14 +267,37 @@
     <string name="guide_section_meditate_title">Comment méditer</string>
     <string name="guide_section_meditate_body">Choisissez une durée, lancez le minuteur, fermez les yeux et suivez votre souffle naturel ; si votre esprit s\'égare, ramenez-le doucement. Souviens-toi : tout est impermanent.</string>
     <string name="guide_section_about_title">Qu\'est-ce que Still</string>
-    <string name="guide_section_about_body">Still est un espace sobre et silencieux pour la Méditation, la Respiration Guidée et les 5 Rites Tibétains. Il propose de vrais bols tibétains, des ambiances locales et un guidage vocal hors ligne, avec synchronisation locale Wear OS et journalisation facultative dans Google Santé Connect.</string>
+    <string name="guide_section_about_body">Still est un espace sobre et silencieux pour la Méditation, la Respiration Guidée et les 5 Rites Tibétains. Il propose de vrais bols tibétains, des ambiances locales et un guidage vocal hors ligne, avec synchronisation locale Wear OS et journalisation facultative dans Santé Connect.</string>
     <string name="guide_section_privacy_title">Confidentialité en bref</string>
     <string name="guide_section_privacy_body">Sans compte, sans publicité et sans serveur externe. L\'application ne demande aucun accès à Internet : vos préférences, votre historique et vos séances restent strictement locaux sur votre téléphone et votre montre.</string>
     <string name="whats_new_dialog_title">Nouveautés de Still v%1$s</string>
     <string-array name="whats_new_items">
-        <item>• Nouveau style visuel Encens : bâtonnet horizontal sur lit de cendre en 3D (avec bascule 2D automatique), combustion linéaire sur toute la durée, braise chaude, traînée de cendre et fumée légère ; disponible dans Réglages et presets.</item>
-        <item>• Bougie renouvelée : fonte organique unique à chaque séance (bord asymétrique, coulures et bassin de cire conservés après pause, reprise, rotation et retour dans l\'app), cire éteinte froide et mate sans reflets brillants sur le bord, combustion linéaire jusqu\'à 00:00 avec extinction complète et fumée finale, et démarrage fluide en mode ∞.</item>
-        <item>• Fluidité, thèmes et batterie : arrêt complet de la boucle graphique à l\'arrêt, en pause et en fin de séance, cadence plus légère pendant la session et contraste équilibré sur tous les thèmes saisonniers.</item>
-        <item>• Correctif Wear OS : les boutons − et + de réglage de durée restent cohérents à l\'arrêt, y compris lors du passage vers et depuis le mode ∞, évitant l\'enregistrement accidentel de courtes séances non lancées.</item>
+        <item>• Historique des séances renouvelé : filtres par pratique (Toutes, Méditation, Respiration, 5 Rites), répartition des minutes, graphique des 4 dernières semaines, vues Calendrier et Liste, courtes notes modifiables par séance, badges Montre/Téléphone sur les nouvelles séances, carte unifiée pour 5 Rites + Méditation avec suppression sélective, sauvegarde CSV étendue rétrocompatible et icône montre correcte dans Santé Connect pour les séances Wear OS.</item>
+        <item>• Respiration guidée : achèvement automatique du dernier cycle à la fin du minuteur (jusqu\'à +10 s, libellé Dernier cycle), décompte vocal sur les 2–3 dernières secondes avant chaque changement de phase sur téléphone lorsque le Guide vocal hors ligne est actif et vibration distincte pour la pause poumons vides sur téléphone et Wear OS.</item>
+        <item>• 5 Rites Tibétains : nouvelle sous-phase Préparation durant les 4 dernières secondes de pause entre les rites (pour les pauses d\'au moins 8 s) avec vibration dédiée et transition animée, comptage vocal à partir de 1 avec file fiable sur téléphone et enregistrement de 5 Rites + Méditation en deux séances contiguës liées sur téléphone et Wear OS.</item>
+        <item>• Sablier tout en verre : design minimaliste sans monture avec ampoule en verre soufflé fermé, reflets doux et légère ombre/caustique d\'appui (avec mode 2D cohérent).</item>
+        <item>• Roue Zen (ondes d\'eau) réaliste : physique et rendu de l\'eau renouvelés avec ondes gravito-capillaires, reflets de la goutte et de la lumière, caustiques légères sur le bord et centre sombre à fort contraste (avec mode 2D cohérent).</item>
     </string-array>
+    <string name="stats_filter_all">Toutes</string>
+    <string name="stats_view_calendar">Calendrier</string>
+    <string name="stats_view_list">Liste</string>
+    <string name="stats_source_watch">Montre</string>
+    <string name="stats_source_phone">Téléphone</string>
+    <string name="stats_steps_format">%1$d pas</string>
+    <string name="stats_breakdown_title">Par pratique</string>
+    <string name="stats_breakdown_item_format">%1$d min (%2$d%%)</string>
+    <string name="stats_chart_4weeks_title">4 dernières semaines</string>
+    <string name="stats_chart_empty">Aucune séance au cours des 4 dernières semaines.</string>
+    <string name="stats_list_empty_filtered">Aucune séance pour ce filtre.</string>
+    <string name="stats_note_add">Ajouter note</string>
+    <string name="stats_note_edit">Modifier note</string>
+    <string name="stats_note_dialog_title">Note de séance</string>
+    <string name="stats_note_placeholder">Écris une courte note…</string>
+    <string name="stats_note_clear">Effacer</string>
+    <string name="stats_note_counter">%1$d / %2$d</string>
+    <string name="dialog_delete_chained_title">Supprimer la séance enchaînée</string>
+    <string name="dialog_delete_chained_message">Choisis la partie à supprimer de l\'historique local et de Santé Connect.</string>
+    <string name="dialog_delete_only_part">Supprimer seulement %1$s (%2$d min)</string>
+    <string name="dialog_delete_both_parts">Supprimer les deux (%1$d min)</string>
+    <string name="breathing_last_cycle">Dernier cycle</string>
 </resources>

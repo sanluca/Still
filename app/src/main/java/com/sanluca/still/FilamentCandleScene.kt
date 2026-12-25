@@ -452,16 +452,18 @@ internal object FilamentCandleMaterialCache {
                     if (lit <= 0.004) {
                         material.baseColor = float4(0.0);
                     } else {
-                        // Coordinate della fiamma dentro il quad (uv.y = 0 in basso, uv.y = 1 in alto)
-                        // Margine superiore generoso così punta, alone e micro-scintille non vengono mai tagliati
+                        // Coordinate della fiamma dentro il quad (uv.y = 0 in basso, uv.y = 1 in alto).
+                        // Il quad è esteso in alto (0.80 vs 0.68) per dare più corsa alle scintille:
+                        // flameUvY rimappa la fiamma e l'alone sulle coordinate originali così non si spostano né si ridimensionano.
+                        float flameUvY = uv.y * (0.80 / 0.68);
                         float baseY = 0.19;
                         float flameH = (0.45 + 0.045 * materialParams.stretch) * (0.28 + 0.72 * lit);
-                        float h = (uv.y - baseY) / max(flameH, 0.05);
+                        float h = (flameUvY - baseY) / max(flameH, 0.05);
                         float hClamped = clamp(h, 0.0, 1.0);
 
                         // Domain-warped fBm per moti convettivi reali dell'aria calda (in highp per evitare overflow fp16 su Mali)
                         highp float t = materialParams.time;
-                        highp float2 flowUv = float2(uv.x * 5.2, uv.y * 4.4 - t * 3.1);
+                        highp float2 flowUv = float2(uv.x * 5.2, flameUvY * 4.4 - t * 3.1);
                         float warp = fbm(flowUv) - 0.5;
                         float turb = fbm(flowUv * 1.45 + float2(warp * 1.1, -t * 1.4)) - 0.5;
 
@@ -507,22 +509,22 @@ internal object FilamentCandleMaterialCache {
 
                         // 5) Alone atmosferico radiale soffuso (si azzera ben prima dei bordi del quad!)
                         float2 haloCenter = float2(0.5 + materialParams.sway * 0.05, baseY + flameH * 0.44);
-                        float haloDist = length((uv - haloCenter) * float2(1.0, 0.94));
+                        float haloDist = length((float2(uv.x, flameUvY) - haloCenter) * float2(1.0, 0.94));
                         float haloWindow = 1.0 - smoothstep(0.10, 0.45, haloDist);
                         float halo = exp(-haloDist * 7.0) * haloWindow * 0.56 * lit;
                         float3 haloCol = mix(amberOuter, goldenMid, 0.42);
 
-                        // 6) Micro-scintille calde ascendenti sopra la punta della fiamma (come la candela originale)
+                        // 6) Micro-scintille calde ascendenti sopra la punta della fiamma (dissolvenza completa entro uv.y = 0.96)
                         float sparkAlpha = 0.0;
-                        float sparkTopFade = 1.0 - smoothstep(0.90, 0.99, uv.y);
+                        float sparkTopFade = 1.0 - smoothstep(0.84, 0.96, uv.y);
                         for (int s = 0; s < 8; s++) {
                             float fs = float(s);
-                            highp float life = fract(t * (0.20 + 0.045 * fs) + fs * 0.371);
+                            highp float life = fract(t * (0.16 + 0.036 * fs) + fs * 0.371);
                             float sx = 0.5 + materialParams.sway * 0.14 * (0.6 + life * 0.65)
                                 + sin(life * 5.6 + fs * 2.4) * (0.030 + 0.055 * life);
-                            float sy = baseY + flameH * 0.72 + life * 0.43;
-                            float dSpark = length((uv - float2(sx, sy)) * float2(1.0, 1.12));
-                            float sparkFade = sin(life * 3.14159265) * (1.0 - life * 0.35);
+                            float sy = baseY + flameH * 0.72 + life * 0.62;
+                            float dSpark = length((float2(uv.x, flameUvY) - float2(sx, sy)) * float2(1.0, 1.12));
+                            float sparkFade = sin(life * 3.14159265) * (1.0 - life * 0.22);
                             sparkAlpha += (1.0 - smoothstep(0.002, 0.014, dSpark)) * sparkFade * 0.68 * lit;
                         }
                         sparkAlpha = clamp(sparkAlpha * sparkTopFade, 0.0, 0.85);
@@ -611,7 +613,7 @@ internal object FilamentCandleMaterialCache {
                         float wisps = 0.55 + 0.45 * fbm(float2((uv.x - centerX) * 9.0, h * 7.0 - p * 5.0));
                         float fadeIn = smoothstep(0.0, 0.08, p);
                         float fadeOut = pow(1.0 - p, 1.35);
-                        float edgeFade = smoothstep(0.0, 0.08, uv.x) * (1.0 - smoothstep(0.92, 1.0, uv.x)) * (1.0 - smoothstep(0.86, 1.0, h));
+                        float edgeFade = smoothstep(0.0, 0.08, uv.x) * (1.0 - smoothstep(0.92, 1.0, uv.x)) * (1.0 - smoothstep(0.70, 0.86, h));
 
                         float alpha = clamp(filament * envelope * wisps * fadeIn * fadeOut * edgeFade * 0.52, 0.0, 0.55);
                         float3 smokeCol = float3(0.76, 0.80, 0.86);
@@ -741,7 +743,7 @@ private object FilamentCandleMeshBuilder {
         )
         val profileY = floatArrayOf(
             -0.070f, -0.070f, -0.076f, -0.076f, -0.064f,
-            -0.044f, -0.012f, 0.028f, 0.050f, 0.062f, 0.064f, 0.052f,
+            -0.044f, -0.012f, 0.020f, 0.036f, 0.044f, 0.046f, 0.038f,
             0.022f, 0.000f, -0.006f,
             -0.002f, 0.010f, 0.018f, 0.026f, 0.050f,
             0.066f, 0.076f, 0.082f, 0.080f, 0.068f, -0.002f, -0.002f
@@ -948,12 +950,12 @@ private object FilamentCandleMeshBuilder {
         engine: Engine,
         crown: CandleCrownProfile = CandleCrownProfile.CLEAN
     ): CandleMeshData {
-        // Profilo continuo senza gradino esterno: gonna verticale a filo del fusto (0.2580f) -> bevel dolce -> conca
+        // Profilo continuo senza gradino esterno: gonna verticale estesa a filo del fusto (0.2580f) -> bevel dolce -> conca
         val profileR = floatArrayOf(
-            0.2581f, 0.2580f, 0.2545f, 0.2420f, 0.2160f, 0.1750f, 0.1250f, 0.0680f, 0.0010f
+            0.2582f, 0.2580f, 0.2545f, 0.2420f, 0.2160f, 0.1750f, 0.1250f, 0.0680f, 0.0010f
         )
         val profileY = floatArrayOf(
-            -0.016f, 0.000f, 0.015f, 0.025f, 0.007f, -0.022f, -0.042f, -0.051f, -0.054f
+            -0.088f, 0.000f, 0.015f, 0.028f, 0.008f, -0.022f, -0.042f, -0.051f, -0.054f
         )
         // uv.x codifica il raggio normalizzato (0 al centro dello stoppino, 1 sul bordo esterno) per lo shader del pozzetto
         val profileU = floatArrayOf(
@@ -966,15 +968,25 @@ private object FilamentCandleMeshBuilder {
             profileY = profileY,
             profileU = profileU,
             heightModulation = { theta, ringIdx ->
-                // Ring 0..1 restano coassiali al fusto per continuità di normali; il labbro (ring 2..5) è scolpito dal seed
+                // Ring 0 resta coassiale al fusto per continuità di normali; anelli 1..7 scolpiscono silhouette e conca dal seed
                 val rimWeight = when (ringIdx) {
-                    2 -> 0.38f
-                    3 -> 0.65f
-                    4 -> 0.42f
-                    5 -> 0.14f
+                    1 -> 1.45f
+                    2 -> 1.70f
+                    3 -> 1.85f
+                    4 -> 1.35f
+                    5 -> 0.65f
+                    6 -> 0.25f
+                    7 -> 0.06f
                     else -> 0f
                 }
                 if (rimWeight == 0f) 0f else evalCrownRimOffsetY(crown, theta) * rimWeight
+            },
+            radiusModulation = { theta, ringIdx ->
+                when (ringIdx) {
+                    2 -> -0.20f * evalCrownRimOffsetY(crown, theta)
+                    3 -> -0.12f * evalCrownRimOffsetY(crown, theta)
+                    else -> 0f
+                }
             }
         )
     }
@@ -1009,7 +1021,7 @@ private object FilamentCandleMeshBuilder {
                     waist + tipBulge
                 }
             }
-            val depthFront = profileWidth * 0.96f
+            val depthFront = profileWidth * 1.25f
             val depthBack = 0.006f
 
             for (c in 0 until cols) {
@@ -1069,7 +1081,7 @@ private object FilamentCandleMeshBuilder {
      */
     fun createWaxFootPuddle(engine: Engine): CandleMeshData {
         val profileR = floatArrayOf(0.405f, 0.382f, 0.354f, 0.328f, 0.304f)
-        val profileY = floatArrayOf(-0.003f, 0.004f, 0.012f, 0.018f, 0.016f)
+        val profileY = floatArrayOf(-0.006f, 0.008f, 0.020f, 0.028f, 0.024f)
         val profileU = floatArrayOf(1.0f, 1.0f, 1.0f, 1.0f, 1.0f)
         return createLatheMesh(
             engine = engine,
@@ -1338,7 +1350,7 @@ internal class FilamentCandleController(
             waxCrownInstance.setParameter("subsurfaceColor", 0.96f, 0.34f, 0.06f)
             waxCrownInstance.setParameter("poolMode", 1.0f)
 
-            waxDripInstance.setParameter("baseColor", 0.89f, 0.81f, 0.65f, 1.0f)
+            waxDripInstance.setParameter("baseColor", 0.94f, 0.87f, 0.72f, 1.0f)
             waxDripInstance.setParameter("subsurfaceColor", 1.0f, 0.42f, 0.08f)
             waxDripInstance.setParameter("poolMode", 2.0f)
 
@@ -1359,7 +1371,7 @@ internal class FilamentCandleController(
                     engine = engine,
                     width = 0.64f,
                     yBottom = -0.14f,
-                    yTop = 0.54f
+                    yTop = 0.66f
                 )
             )
             val smokeMesh = addMesh(
@@ -1565,8 +1577,8 @@ internal class FilamentCandleController(
         }
         camera.setProjection(verticalFov, aspect, 0.1, 12.0, Camera.Fov.VERTICAL)
         camera.lookAt(
-            0.0, 0.92, 2.90,
-            0.0, 0.60, 0.0,
+            0.0, 1.14, 3.00,
+            0.0, 0.58, 0.0,
             0.0, 1.0, 0.0
         )
     }
@@ -1620,12 +1632,12 @@ internal class FilamentCandleController(
         val maxTopY = 0.78f
         val candleTopY = minTopY + (maxTopY - minTopY) * remainingWax
 
-        // La corona evolve progressivamente da bordo fresco quasi piano (0.24) a conca asimmetrica scolpita (1.16)
-        val crownMorph = (burnProgress / 0.80f).coerceIn(0f, 1f)
+        // La corona evolve progressivamente da bordo fresco quasi piano (0.10) a conca asimmetrica scolpita (1.16)
+        val crownMorph = (burnProgress / 0.55f).coerceIn(0f, 1f)
         val crownEase = crownMorph * crownMorph * (3f - 2f * crownMorph)
-        val crownScaleY = 0.24f + 0.92f * crownEase
+        val crownScaleY = 0.10f + 1.06f * crownEase
 
-        val shaftHeightY = (candleTopY - 0.0155f * crownScaleY).coerceAtLeast(0.05f)
+        val shaftHeightY = (candleTopY - 0.085f * crownScaleY).coerceAtLeast(0.05f)
 
         val wickBaseY = candleTopY - 0.050f * crownScaleY
         val wickTipX = 0.014f
@@ -1665,21 +1677,21 @@ internal class FilamentCandleController(
                 if (i < activeDrips.size && burnProgress > 0.001f) {
                     val spec = activeDrips[i]
                     val raw = ((burnProgress - spec.threshold) / spec.growthSpan).coerceIn(0f, 1f)
-                    val growth = raw * raw * (3f - 2f * raw)
+                    val growth = 1f - (1f - raw) * (1f - raw)
                     if (spec.reach >= 0.95f) {
                         groundedCount++
                         groundedSum += growth
                     }
 
                     val birthTopY = maxTopY - (maxTopY - minTopY) * spec.threshold
-                    val birthMorph = (spec.threshold / 0.80f).coerceIn(0f, 1f)
-                    val birthCrownScaleY = 0.24f + 0.92f * (birthMorph * birthMorph * (3f - 2f * birthMorph))
+                    val birthMorph = (spec.threshold / 0.55f).coerceIn(0f, 1f)
+                    val birthCrownScaleY = 0.10f + 1.06f * (birthMorph * birthMorph * (3f - 2f * birthMorph))
                     val rimOffsetY = evalCrownRimOffsetY(meltProfile.crown, spec.angleRad)
-                    val birthRimY = birthTopY + (0.012f + rimOffsetY * 0.38f) * birthCrownScaleY
-                    val currentRimY = candleTopY + (0.012f + rimOffsetY * 0.38f) * crownScaleY
+                    val birthRimY = birthTopY + (0.012f + rimOffsetY * 1.65f) * birthCrownScaleY
+                    val currentRimY = candleTopY + (0.012f + rimOffsetY * 1.65f) * crownScaleY
 
-                    val dripTopY = minOf(birthRimY, currentRimY - 0.004f)
-                    val dripBottomY = (birthRimY - birthRimY * spec.reach * growth).coerceAtLeast(0.056f)
+                    val dripTopY = minOf(birthRimY, currentRimY)
+                    val dripBottomY = (birthRimY - (birthRimY - 0.056f) * spec.reach * growth).coerceAtLeast(0.056f)
                     val dripLen = (dripTopY - dripBottomY).coerceAtLeast(0f)
 
                     if (dripLen > 0.014f && growth > 0.01f) {
@@ -1689,7 +1701,7 @@ internal class FilamentCandleController(
                             0.0038f * sin(spec.angleRad * 3f + 0.7f) +
                                 0.0024f * cos(spec.angleRad * 5f - 1.1f)
                             ) * sin(localT * PI.toFloat())
-                        val shaftRadius = (0.264f - 0.006f * localT) + handPourWave - 0.002f
+                        val shaftRadius = (0.264f - 0.006f * localT) + handPourWave
                         val dx = shaftRadius * cos(spec.angleRad)
                         val dz = shaftRadius * sin(spec.angleRad)
                         val rotYDeg = Math.toDegrees((PI * 0.5 - spec.angleRad)).toFloat()
@@ -1747,7 +1759,7 @@ internal class FilamentCandleController(
                         val rScale = speck.radius * sGrow
                         Matrix.setIdentityM(tempMatrix, 0)
                         Matrix.translateM(tempMatrix, 0, speck.x, dishY, speck.z)
-                        Matrix.scaleM(tempMatrix, 0, rScale, rScale * 0.72f, rScale)
+                        Matrix.scaleM(tempMatrix, 0, rScale, rScale * 0.95f, rScale)
                         setEntityTransform(waxSpeckEntities[i], tempMatrix)
                     }
                 }

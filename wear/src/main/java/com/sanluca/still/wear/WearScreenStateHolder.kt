@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.text.format.DateFormat
+import android.util.Log
 import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -27,6 +28,7 @@ import com.sanluca.still.core.PracticeMode
 import com.sanluca.still.core.RiteOneMode
 import com.sanluca.still.core.TibetanRite
 import com.sanluca.still.core.cancelGongVibration
+import com.sanluca.still.core.splitChainedSessionSegments
 import java.text.SimpleDateFormat
 import java.time.Instant
 import java.util.Date
@@ -621,8 +623,9 @@ internal class WearScreenStateHolder(
             resetTimerState()
             return
         }
+        val sessionPracticeMode = practiceMode
         val totalSec = computeWearSessionDurationSeconds(
-            practiceMode = practiceMode,
+            practiceMode = sessionPracticeMode,
             isChainedMeditation = isChainedMeditation,
             chainedMeditationPlannedSeconds = chainedMeditationPlannedSeconds,
             selectedTimeInSeconds = selectedTimeInSeconds,
@@ -632,21 +635,54 @@ internal class WearScreenStateHolder(
             guidedActualElapsedMs = guidedActualElapsedMs,
             includeExtra = includeExtra
         )
+        val meditationElapsedSec = if (sessionPracticeMode == PracticeMode.FIVE_RITES && isChainedMeditation) {
+            val extraSec = if (includeExtra && isOvertime) overtimeSeconds.coerceAtLeast(0) else 0
+            val baseMedSec = if (chainedMeditationPlannedSeconds > 0) {
+                if (isOvertime) {
+                    chainedMeditationPlannedSeconds
+                } else {
+                    (chainedMeditationPlannedSeconds - timeLeftInSeconds).coerceAtLeast(0)
+                }
+            } else {
+                timeLeftInSeconds.coerceAtLeast(0)
+            }
+            (baseMedSec + extraSec).coerceAtLeast(0)
+        } else {
+            0
+        }
         val end = Instant.now()
-        val start = end.minusSeconds(totalSec.toLong())
+        val segments = splitChainedSessionSegments(
+            practiceMode = sessionPracticeMode,
+            isChainedMeditation = isChainedMeditation,
+            totalDurationSec = totalSec,
+            guidedActualElapsedMs = guidedActualElapsedMs,
+            meditationElapsedSec = meditationElapsedSec,
+            endEpochSec = end.epochSecond
+        )
 
-        if (totalSec >= 10) {
+        if (segments.isNotEmpty()) {
             val hrSummary = StillTimerService.getHeartRateSummary()
-            sendSessionToPhone(
-                context = context,
-                durationSec = totalSec,
-                startInstant = start,
-                endInstant = end,
-                startBpm = hrSummary.startBpm,
-                endBpm = hrSummary.endBpm,
-                avgBpm = hrSummary.avgBpm,
-                practiceMode = practiceMode
-            )
+            if (BuildConfig.DEBUG) {
+                Log.d(
+                    "WearScreenStateHolder",
+                    "Sending ${segments.size} session segment(s) to phone: " +
+                        segments.joinToString {
+                            "${it.practiceMode.id}[${it.startEpochSec}..${it.endEpochSec}](${it.durationSec}s)"
+                        }
+                )
+            }
+            for (segment in segments) {
+                sendSessionToPhone(
+                    context = context,
+                    durationSec = segment.durationSec,
+                    startInstant = Instant.ofEpochSecond(segment.startEpochSec),
+                    endInstant = Instant.ofEpochSecond(segment.endEpochSec),
+                    startBpm = hrSummary.startBpm,
+                    endBpm = hrSummary.endBpm,
+                    avgBpm = hrSummary.avgBpm,
+                    practiceMode = segment.practiceMode
+                )
+            }
             Toast.makeText(
                 context,
                 context.getString(R.string.toast_sync_success),

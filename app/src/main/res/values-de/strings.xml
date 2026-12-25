@@ -272,9 +272,32 @@
     <string name="guide_section_privacy_body">Kein Konto, keine Werbung und keine externen Server. Die App benötigt keinen Internetzugang: Einstellungen, Verlauf und Sitzungen bleiben strikt lokal auf Smartphone und Uhr.</string>
     <string name="whats_new_dialog_title">Neu in Still v%1$s</string>
     <string-array name="whats_new_items">
-        <item>• Neuer visueller Stil Räucherstäbchen: waagerechtes Stäbchen auf Aschebett in 3D (mit automatischem 2D-Fallback), linearer Abbrand über die gesamte Dauer, ruhige Glut, Aschespur und feiner Rauch; wählbar in den Optionen und Presets.</item>
-        <item>• Überarbeitete Kerze: einzigartiges organisches Schmelzen je Sitzung (asymmetrischer Rand, Wachstropfen und Wachssee bleiben bei Pause, Fortsetzen, Drehung und Rückkehr erhalten), kühles mattes Wachs im ausgeschalteten Zustand ohne helle Randreflexe, linearer Abbrand bis 00:00 mit vollständigem Erlöschen und kurzem Rauch sowie ruhiger Start im ∞-Modus.</item>
-        <item>• Laufruhe, Themen &amp; Akku: vollständiger Stopp der Grafikschleife im Leerlauf, in der Pause und nach Ablauf, sparsamere Bildrate während der Sitzung und ausgewogener Kontrast in allen saisonalen Farbthemen.</item>
-        <item>• Wear OS-Korrektur: Die Tasten − und + zum Einstellen der Dauer bleiben im Leerlauf konsistent, auch beim Wechsel in und aus dem ∞-Modus, und verhindern das versehentliche Speichern nicht gestarteter Kurzsitzungen.</item>
+        <item>• Erneuerter Sitzungsverlauf: Filter nach Praxis (Alle, Meditation, Atmung, 5 Tibeter), Minutenaufteilung, 4-Wochen-Diagramm, Kalender- und Listenansicht, bearbeitbare Kurznotizen je Sitzung, Uhr/Telefon-Abzeichen für neue Sitzungen, vereinte Karte für 5 Tibeter + Meditation mit gezieltem Löschen, erweitertes abwärtskompatibles CSV-Backup und korrektes Uhr-Symbol in Google Health Connect für Wear OS-Sitzungen.</item>
+        <item>• Geführte Atmung: automatischer Abschluss des letzten Zyklus bei Timer-Ablauf (bis +10 s, Anzeige Letzter Zyklus), optionaler Offline-Sprachcountdown in den letzten 2–3 Sekunden vor jedem Phasenwechsel auf dem Smartphone sowie klar unterscheidbare Vibration für die Pause bei leeren Lungen auf Smartphone und Wear OS.</item>
+        <item>• Fünf Tibeter: neue Phase Bereit in den letzten 4 Sekunden der Pause zwischen den Riten (ab 8 s Pause) mit eigener Vibration und animiertem Übergang, zuverlässige Sprachzählung ab 1 auf dem Smartphone sowie Speicherung von 5 Tibeter + Meditation als zwei verknüpfte aufeinanderfolgende Sitzungen auf Smartphone und Wear OS.</item>
+        <item>• Sanduhr aus reinem Glas: minimalistisches rahmenloses Design mit geschlossener mundgeblasener Glasampulle, weichen Lichtreflexen und feinem Schatten mit Kaustik (samt passendem 2D-Fallback).</item>
+        <item>• Realistisches Zen-Rad (Wasserwellen): überarbeitete Wasserphysik und -optik mit realistischen Gravitations-Kapillarwellen, Tropfen- und Lichtreflexen, dezenten Randkaustiken und kontrastreichem dunklem Zentrum (samt passendem 2D-Fallback).</item>
     </string-array>
+    <string name="stats_filter_all">Alle</string>
+    <string name="stats_view_calendar">Kalender</string>
+    <string name="stats_view_list">Liste</string>
+    <string name="stats_source_watch">Uhr</string>
+    <string name="stats_source_phone">Telefon</string>
+    <string name="stats_steps_format">%1$d Schritte</string>
+    <string name="stats_breakdown_title">Nach Praxis</string>
+    <string name="stats_breakdown_item_format">%1$d min (%2$d%%)</string>
+    <string name="stats_chart_4weeks_title">Letzte 4 Wochen</string>
+    <string name="stats_chart_empty">Keine Sitzungen in den letzten 4 Wochen.</string>
+    <string name="stats_list_empty_filtered">Keine Sitzungen für diesen Filter.</string>
+    <string name="stats_note_add">Notiz</string>
+    <string name="stats_note_edit">Notiz bearbeiten</string>
+    <string name="stats_note_dialog_title">Sitzungsnotiz</string>
+    <string name="stats_note_placeholder">Kurze Notiz eingeben…</string>
+    <string name="stats_note_clear">Leeren</string>
+    <string name="stats_note_counter">%1$d / %2$d</string>
+    <string name="dialog_delete_chained_title">Verknüpfte Sitzung löschen</string>
+    <string name="dialog_delete_chained_message">Wähle aus, welcher Teil aus dem lokalen Verlauf und Google Health Connect gelöscht werden soll.</string>
+    <string name="dialog_delete_only_part">Nur %1$s löschen (%2$d min)</string>
+    <string name="dialog_delete_both_parts">Beide löschen (%1$d min)</string>
+    <string name="breathing_last_cycle">Letzter Zyklus</string>
 </resources>

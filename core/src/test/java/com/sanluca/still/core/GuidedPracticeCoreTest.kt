@@ -170,6 +170,160 @@ class GuidedPracticeCoreTest {
         assertEquals(GuidedHapticCue.RITE_COMPLETE, tDone.suggestedHaptic)
     }
 
+    @Test
+    fun computeEffectiveBreathingDurationMs_andIsFinishingLastCycle_coverAllPatternsAndEdgeCases() {
+        // Coerente 5-5 (ciclo 10s): durate a minuti interi già allineate -> nessuna estensione
+        for (mins in 1..5) {
+            val cfg = BreathingConfig(BreathingPattern.COHERENT, mins * 60)
+            assertEquals(mins * 60_000L, computeEffectiveBreathingDurationMs(cfg))
+            val atPlanned = BreathingEngine.evaluate(cfg, mins * 60_000L)
+            assertTrue(atPlanned.isCompleted)
+            assertFalse(atPlanned.isFinishingLastCycle)
+        }
+
+        // Box 4-4-4-4 (ciclo 16s):
+        // 1m (60s -> rem 12s, manca 4s <= 10s) -> 64s
+        // 2m (120s -> rem 8s, manca 8s <= 10s) -> 128s
+        // 3m (180s -> rem 4s, manca 12s > 10s) -> 180s (nessuna estensione)
+        // 4m (240s -> allineato) -> 240s
+        // 5m (300s -> rem 12s, manca 4s <= 10s) -> 304s
+        assertEquals(64_000L, computeEffectiveBreathingDurationMs(BreathingConfig(BreathingPattern.BOX, 60)))
+        assertEquals(128_000L, computeEffectiveBreathingDurationMs(BreathingConfig(BreathingPattern.BOX, 120)))
+        assertEquals(180_000L, computeEffectiveBreathingDurationMs(BreathingConfig(BreathingPattern.BOX, 180)))
+        assertEquals(240_000L, computeEffectiveBreathingDurationMs(BreathingConfig(BreathingPattern.BOX, 240)))
+        assertEquals(304_000L, computeEffectiveBreathingDurationMs(BreathingConfig(BreathingPattern.BOX, 300)))
+
+        // 4-7-8 (ciclo 19s, inhale 4s):
+        // 1m (60s -> rem 3s < inhale 4s) -> 60s
+        // 2m (120s -> rem 6s, manca 13s > 10s) -> 120s
+        // 3m (180s -> rem 9s, manca 10s <= 10s) -> 190s
+        // 4m (240s -> rem 12s, manca 7s <= 10s) -> 247s
+        // 5m (300s -> rem 15s, manca 4s <= 10s) -> 304s
+        assertEquals(60_000L, computeEffectiveBreathingDurationMs(BreathingConfig(BreathingPattern.RELAX_4_7_8, 60)))
+        assertEquals(120_000L, computeEffectiveBreathingDurationMs(BreathingConfig(BreathingPattern.RELAX_4_7_8, 120)))
+        assertEquals(190_000L, computeEffectiveBreathingDurationMs(BreathingConfig(BreathingPattern.RELAX_4_7_8, 180)))
+        assertEquals(247_000L, computeEffectiveBreathingDurationMs(BreathingConfig(BreathingPattern.RELAX_4_7_8, 240)))
+        assertEquals(304_000L, computeEffectiveBreathingDurationMs(BreathingConfig(BreathingPattern.RELAX_4_7_8, 300)))
+
+        // Sessione più corta di 1 ciclo -> nessuna estensione
+        assertEquals(15_000L, computeEffectiveBreathingDurationMs(15_000L, BreathingPattern.RELAX_4_7_8))
+        assertEquals(12_000L, computeEffectiveBreathingDurationMs(12_000L, BreathingPattern.BOX))
+
+        // Sessione illimitata -> 0L e mai isFinishingLastCycle
+        val unlimited = BreathingConfig(BreathingPattern.RELAX_4_7_8, BREATHING_UNLIMITED_DURATION_SEC)
+        assertEquals(0L, computeEffectiveBreathingDurationMs(unlimited))
+        val unlimSnap = BreathingEngine.evaluate(unlimited, 300_000L)
+        assertFalse(unlimSnap.isFinishingLastCycle)
+        assertFalse(unlimSnap.isCompleted)
+
+        // Verifica transizione isFinishingLastCycle su 4-7-8 da 5m (300s -> 304s)
+        val relax5m = BreathingConfig(BreathingPattern.RELAX_4_7_8, 300)
+        val beforePlanned = BreathingEngine.evaluate(relax5m, 299_500L)
+        assertFalse(beforePlanned.isFinishingLastCycle)
+        assertFalse(beforePlanned.isCompleted)
+        assertEquals(500L, beforePlanned.remainingMs)
+
+        val atPlanned = BreathingEngine.evaluate(relax5m, 300_000L)
+        assertTrue(atPlanned.isFinishingLastCycle)
+        assertFalse(atPlanned.isCompleted)
+        assertEquals(0L, atPlanned.remainingMs)
+        assertEquals(BreathingPhase.EXHALE, atPlanned.phase)
+        assertEquals(4, atPlanned.phaseRemainingSec)
+        assertTrue(atPlanned.sessionProgress in 0.9f..0.999f)
+
+        val midFinish = BreathingEngine.evaluate(relax5m, 302_500L)
+        assertTrue(midFinish.isFinishingLastCycle)
+        assertFalse(midFinish.isCompleted)
+        assertEquals(0L, midFinish.remainingMs)
+        assertTrue(midFinish.sessionProgress > atPlanned.sessionProgress && midFinish.sessionProgress < 1f)
+
+        val finished = BreathingEngine.evaluate(relax5m, 304_000L)
+        assertFalse(finished.isFinishingLastCycle)
+        assertTrue(finished.isCompleted)
+        assertEquals(0L, finished.remainingMs)
+        assertEquals(1f, finished.sessionProgress, 1e-5f)
+        assertEquals(16, finished.completedCycles)
+    }
+
+    @Test
+    fun resolveBreathingCountdownNumber_respectsPhaseDurationThresholdsAndCeilSemantics() {
+        // Fasi < 4s (2s, 3s): nessun conteggio
+        for (dur in listOf(2, 3)) {
+            for (rem in 0..dur) {
+                assertNull("dur=$dur rem=$rem", resolveBreathingCountdownNumber(dur, rem))
+            }
+        }
+
+        // Fase 4s: conta solo 2, 1
+        assertNull(resolveBreathingCountdownNumber(4, 4))
+        assertNull(resolveBreathingCountdownNumber(4, 3))
+        assertEquals(2, resolveBreathingCountdownNumber(4, 2))
+        assertEquals(1, resolveBreathingCountdownNumber(4, 1))
+        assertNull(resolveBreathingCountdownNumber(4, 0))
+
+        // Fasi 5s, 6s, 7s, 8s: conta solo 3, 2, 1
+        for (dur in listOf(5, 6, 7, 8)) {
+            for (rem in 4..dur) {
+                assertNull("dur=$dur rem=$rem", resolveBreathingCountdownNumber(dur, rem))
+            }
+            assertEquals(3, resolveBreathingCountdownNumber(dur, 3))
+            assertEquals(2, resolveBreathingCountdownNumber(dur, 2))
+            assertEquals(1, resolveBreathingCountdownNumber(dur, 1))
+            assertNull(resolveBreathingCountdownNumber(dur, 0))
+        }
+
+        // Verifica semantica ceil sui millisecondi tramite BreathingEngine.evaluate (Coerente 5s)
+        val cfg = BreathingConfig(BreathingPattern.COHERENT, 60)
+        val s1999 = BreathingEngine.evaluate(cfg, 1_999L) // phaseRemainingMs = 3001ms -> ceil = 4s
+        assertEquals(4, s1999.phaseRemainingSec)
+        assertNull(resolveBreathingCountdownNumber(s1999.phaseDurationSec, s1999.phaseRemainingSec))
+
+        val s2000 = BreathingEngine.evaluate(cfg, 2_000L) // phaseRemainingMs = 3000ms -> ceil = 3s
+        assertEquals(3, s2000.phaseRemainingSec)
+        assertEquals(3, resolveBreathingCountdownNumber(s2000.phaseDurationSec, s2000.phaseRemainingSec))
+
+        val s2999 = BreathingEngine.evaluate(cfg, 2_999L) // phaseRemainingMs = 2001ms -> ceil = 3s
+        assertEquals(3, s2999.phaseRemainingSec)
+        assertEquals(3, resolveBreathingCountdownNumber(s2999.phaseDurationSec, s2999.phaseRemainingSec))
+
+        val s3000 = BreathingEngine.evaluate(cfg, 3_000L) // phaseRemainingMs = 2000ms -> ceil = 2s
+        assertEquals(2, s3000.phaseRemainingSec)
+        assertEquals(2, resolveBreathingCountdownNumber(s3000.phaseDurationSec, s3000.phaseRemainingSec))
+
+        val s4000 = BreathingEngine.evaluate(cfg, 4_000L) // phaseRemainingMs = 1000ms -> ceil = 1s
+        assertEquals(1, s4000.phaseRemainingSec)
+        assertEquals(1, resolveBreathingCountdownNumber(s4000.phaseDurationSec, s4000.phaseRemainingSec))
+
+        val s4900 = BreathingEngine.evaluate(cfg, 4_900L) // phaseRemainingMs = 100ms -> ceil = 1s
+        assertEquals(1, s4900.phaseRemainingSec)
+        assertEquals(1, resolveBreathingCountdownNumber(s4900.phaseDurationSec, s4900.phaseRemainingSec))
+    }
+
+    @Test
+    fun breathingEngine_mapsHoldInAndHoldOutToDistinctHapticsAndWaveforms() {
+        val box = BreathingConfig(BreathingPattern.BOX, 64)
+        val sInhale = BreathingEngine.evaluate(box, 0L)
+        val sHoldIn = BreathingEngine.evaluate(box, 4_000L)
+        val sExhale = BreathingEngine.evaluate(box, 8_000L)
+        val sHoldOut = BreathingEngine.evaluate(box, 12_000L)
+
+        assertEquals(GuidedHapticCue.BREATH_INHALE, BreathingEngine.detectTransition(null, sInhale).suggestedHaptic)
+        assertEquals(GuidedHapticCue.BREATH_HOLD, BreathingEngine.detectTransition(sInhale, sHoldIn).suggestedHaptic)
+        assertEquals(GuidedHapticCue.BREATH_EXHALE, BreathingEngine.detectTransition(sHoldIn, sExhale).suggestedHaptic)
+        assertEquals(GuidedHapticCue.BREATH_HOLD_OUT, BreathingEngine.detectTransition(sExhale, sHoldOut).suggestedHaptic)
+
+        val holdInAmp = buildGuidedHapticWaveform(GuidedHapticCue.BREATH_HOLD, hasAmplitudeControl = true)
+        val holdOutAmp = buildGuidedHapticWaveform(GuidedHapticCue.BREATH_HOLD_OUT, hasAmplitudeControl = true)
+        assertEquals(1, holdInAmp.timings.size)
+        assertEquals(3, holdOutAmp.timings.size)
+        assertEquals(0, holdOutAmp.amplitudes!![1])
+
+        val holdInFallback = buildGuidedHapticWaveform(GuidedHapticCue.BREATH_HOLD, hasAmplitudeControl = false)
+        val holdOutFallback = buildGuidedHapticWaveform(GuidedHapticCue.BREATH_HOLD_OUT, hasAmplitudeControl = false)
+        assertEquals(2, holdInFallback.timings.size)
+        assertEquals(4, holdOutFallback.timings.size)
+    }
+
     // --- FiveRitesEngine ---
 
     @Test
@@ -316,6 +470,93 @@ class GuidedPracticeCoreTest {
         val doneTrans = FiveRitesEngine.detectTransition(rep2Start, doneSnap, config)
         assertTrue(doneTrans.shouldPlayEndBell)
         assertEquals(FiveRitesTtsCue.SessionComplete, doneTrans.ttsCue)
+    }
+
+    @Test
+    fun fiveRitesEngine_restPrepareSubPhase_activatesOnlyWhenRestAtLeast8sAndEmitsCountRep1() {
+        val longRestConfig = FiveRitesConfig(
+            targetReps = 3,
+            riteOneMode = RiteOneMode.REPS,
+            repCadenceSec = 5,
+            restBetweenRitesSec = 15
+        )
+        // Rite 1 start (previous == null): StartRite + queued CountRep(1)
+        val r1Start = FiveRitesEngine.evaluate(longRestConfig, 0L)
+        val r1StartTrans = FiveRitesEngine.detectTransition(null, r1Start, longRestConfig)
+        assertTrue(r1StartTrans.ttsCue is FiveRitesTtsCue.StartRite)
+        assertEquals(
+            FiveRitesTtsCue.CountRep(TibetanRite.RITE_1, rep = 1, isLastRep = false),
+            r1StartTrans.followUpTtsCue
+        )
+
+        // Rite 1 ends at 15_000ms -> 15s REST (15_000..30_000ms)
+        val restEarly = FiveRitesEngine.evaluate(longRestConfig, 17_000L)
+        assertEquals(FiveRitesStage.REST, restEarly.stage)
+        assertFalse(restEarly.isRestPreparing)
+
+        val restBefore4s = FiveRitesEngine.evaluate(longRestConfig, 25_950L)
+        assertEquals(5, restBefore4s.stageRemainingSec)
+        assertFalse(restBefore4s.isRestPreparing)
+
+        val restAt4s = FiveRitesEngine.evaluate(longRestConfig, 26_000L)
+        assertEquals(4, restAt4s.stageRemainingSec)
+        assertTrue(restAt4s.isRestPreparing)
+
+        val prepTrans = FiveRitesEngine.detectTransition(restBefore4s, restAt4s, longRestConfig)
+        assertTrue(prepTrans.events.contains(FiveRitesEvent.REST_PREPARE_STARTED))
+        assertEquals(GuidedHapticCue.REST_PREPARE, prepTrans.suggestedHaptic)
+        assertEquals(FiveRitesTtsCue.PrepareNextRite(TibetanRite.RITE_2), prepTrans.ttsCue)
+        assertNull(prepTrans.followUpTtsCue)
+
+        // Automatic end of REST after isRestPreparing -> direct CountRep(1), no duplicate StartRite
+        val restLastTick = FiveRitesEngine.evaluate(longRestConfig, 29_950L)
+        assertTrue(restLastTick.isRestPreparing)
+        val r2Start = FiveRitesEngine.evaluate(longRestConfig, 30_000L)
+        val autoR2Trans = FiveRitesEngine.detectTransition(restLastTick, r2Start, longRestConfig)
+        assertTrue(autoR2Trans.events.contains(FiveRitesEvent.REST_ENDED))
+        assertTrue(autoR2Trans.events.contains(FiveRitesEvent.RITE_STARTED))
+        assertEquals(GuidedHapticCue.REST_END, autoR2Trans.suggestedHaptic)
+        assertEquals(
+            FiveRitesTtsCue.CountRep(TibetanRite.RITE_2, rep = 1, isLastRep = false),
+            autoR2Trans.ttsCue
+        )
+        assertNull(autoR2Trans.followUpTtsCue)
+
+        // Manual skip from early REST (before last 4s) -> StartRite + queued CountRep(1)
+        val skipR2Trans = FiveRitesEngine.detectTransition(restEarly, r2Start, longRestConfig)
+        assertTrue(skipR2Trans.ttsCue is FiveRitesTtsCue.StartRite)
+        assertEquals(
+            FiveRitesTtsCue.CountRep(TibetanRite.RITE_2, rep = 1, isLastRep = false),
+            skipR2Trans.followUpTtsCue
+        )
+
+        // Short rest (5s < 8s): never activates isRestPreparing, emits StartRite + CountRep(1)
+        val shortRestConfig = longRestConfig.copy(restBetweenRitesSec = 5)
+        val shortRestStart = FiveRitesEngine.evaluate(shortRestConfig, 15_000L)
+        val shortRestEnd = FiveRitesEngine.evaluate(shortRestConfig, 19_950L)
+        assertFalse(shortRestStart.isRestPreparing)
+        assertFalse(shortRestEnd.isRestPreparing)
+        val shortRestMidTrans = FiveRitesEngine.detectTransition(shortRestStart, shortRestEnd, shortRestConfig)
+        assertFalse(shortRestMidTrans.events.contains(FiveRitesEvent.REST_PREPARE_STARTED))
+
+        val shortR2Start = FiveRitesEngine.evaluate(shortRestConfig, 20_000L)
+        val shortR2Trans = FiveRitesEngine.detectTransition(shortRestEnd, shortR2Start, shortRestConfig)
+        assertTrue(shortR2Trans.ttsCue is FiveRitesTtsCue.StartRite)
+        assertEquals(
+            FiveRitesTtsCue.CountRep(TibetanRite.RITE_2, rep = 1, isLastRep = false),
+            shortR2Trans.followUpTtsCue
+        )
+
+        // Zero rest (0s): direct Rite 1 -> Rite 2 emits StartRite + CountRep(1)
+        val zeroRestConfig = longRestConfig.copy(restBetweenRitesSec = 0)
+        val zeroR1Last = FiveRitesEngine.evaluate(zeroRestConfig, 14_950L)
+        val zeroR2Start = FiveRitesEngine.evaluate(zeroRestConfig, 15_000L)
+        val zeroR2Trans = FiveRitesEngine.detectTransition(zeroR1Last, zeroR2Start, zeroRestConfig)
+        assertTrue(zeroR2Trans.ttsCue is FiveRitesTtsCue.StartRite)
+        assertEquals(
+            FiveRitesTtsCue.CountRep(TibetanRite.RITE_2, rep = 1, isLastRep = false),
+            zeroR2Trans.followUpTtsCue
+        )
     }
 
     // --- PoseModel & PoseLibrary ---

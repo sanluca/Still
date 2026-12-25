@@ -5,7 +5,7 @@
     <string name="toast_health_install">Opening Play Store to install/update Health Connect…</string>
     <string name="toast_health_unsupported">Health Connect is not supported on this device.</string>
     <string name="toast_health_mindfulness_unsupported">Mindfulness sessions require a newer Android / Health Connect update on this device.</string>
-    <string name="toast_session_saved_health">Session of %1$d sec saved to Google Health!</string>
+    <string name="toast_session_saved_health">Session of %1$d sec saved to Health Connect!</string>
     <string name="toast_session_saved_history">Session of %1$d sec saved to history!</string>
     <string name="toast_session_deleted">Session deleted!</string>
     <string name="still_title">Still</string>
@@ -60,7 +60,7 @@
     <string name="settings_health_connected">Connected and Active</string>
     <string name="settings_health_disconnected">Not connected</string>
     <string name="settings_health_reconnect">Reconnect / Verify Permissions</string>
-    <string name="settings_health_connect">Connect to Google Health</string>
+    <string name="settings_health_connect">Connect to Health Connect</string>
     <string name="settings_health_resync">Resync history to Health Connect</string>
     <string name="toast_health_resync_done">History resynced with Health Connect</string>
     <string name="settings_app_version">Still v%1$s</string>
@@ -272,9 +272,32 @@
     <string name="guide_section_privacy_body">No account, no ads, and no external servers. The app requires no Internet access: your preferences, history, and sessions stay strictly local on your phone and watch.</string>
     <string name="whats_new_dialog_title">What\'s New in Still v%1$s</string>
     <string-array name="whats_new_items">
-        <item>• New Incense visual style: horizontal stick on an ash bed in 3D (with automatic 2D fallback), linear burn for the full duration, glowing ember, ash trail, and soft smoke; available in Settings and presets.</item>
-        <item>• Renewed Candle: unique organic melting each session (asymmetric rim, wax drips, and molten pool preserved across pause, resume, rotation, and background return), cold matte unlit wax without bright rim reflections, linear burn to 00:00 with full extinguishment and smoke, and smooth startup in ∞ mode.</item>
-        <item>• Smoothness, themes &amp; battery: full render-loop pause while idle, paused, or finished, lighter frame pacing during sessions, and balanced contrast across all seasonal themes.</item>
-        <item>• Wear OS fix: the − and + duration buttons now stay consistent while idle, including transitions to and from ∞ mode, preventing accidental saving of unstarted short sessions.</item>
+        <item>• Renewed session history: filter by practice (All, Meditation, Breathing, 5 Rites), minutes breakdown, 4-week chart, Calendar and List views, editable short session notes, Watch/Phone source badges for new sessions, unified 5 Rites + Meditation cards with selective deletion, extended backward-compatible CSV backup, and the right watch device icon in Google Health Connect for Wear OS sessions.</item>
+        <item>• Guided Breathing: automatic completion of the last cycle when the timer ends (up to +10s, labeled Last cycle), optional offline voice countdown in the final 2–3 seconds before each phase change on phone, and distinct haptics for empty-lung pause on phone and Wear OS.</item>
+        <item>• Five Tibetan Rites: new Prepare phase during the final 4 seconds of rest between rites (for rests of 8s or more) with dedicated haptics and animated transition, voice repetition counting from 1 with reliable queuing on phone, and saving 5 Rites + Meditation as two linked contiguous sessions on phone and Wear OS.</item>
+        <item>• Glass-only Hourglass: minimalist frameless design with a sealed blown-glass bulb, soft specular highlights, and subtle contact shadow and caustic glow (with matching 2D fallback).</item>
+        <item>• Realistic Zen Wheel (water ripples): renewed water physics and shading with gravito-capillary ripples, drop and specular reflections, subtle rim caustics, and a high-contrast dark center (with matching 2D fallback).</item>
     </string-array>
+    <string name="stats_filter_all">All</string>
+    <string name="stats_view_calendar">Calendar</string>
+    <string name="stats_view_list">List</string>
+    <string name="stats_source_watch">Watch</string>
+    <string name="stats_source_phone">Phone</string>
+    <string name="stats_steps_format">%1$d steps</string>
+    <string name="stats_breakdown_title">By practice</string>
+    <string name="stats_breakdown_item_format">%1$d min (%2$d%%)</string>
+    <string name="stats_chart_4weeks_title">Last 4 weeks</string>
+    <string name="stats_chart_empty">No sessions in the last 4 weeks.</string>
+    <string name="stats_list_empty_filtered">No sessions for this filter.</string>
+    <string name="stats_note_add">Add note</string>
+    <string name="stats_note_edit">Edit note</string>
+    <string name="stats_note_dialog_title">Session note</string>
+    <string name="stats_note_placeholder">Write a short note…</string>
+    <string name="stats_note_clear">Clear</string>
+    <string name="stats_note_counter">%1$d / %2$d</string>
+    <string name="dialog_delete_chained_title">Delete linked session</string>
+    <string name="dialog_delete_chained_message">Choose which part to delete from local history and Google Health Connect.</string>
+    <string name="dialog_delete_only_part">Delete only %1$s (%2$d min)</string>
+    <string name="dialog_delete_both_parts">Delete both (%1$d min)</string>
+    <string name="breathing_last_cycle">Last cycle</string>
 </resources>

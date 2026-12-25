@@ -14,6 +14,8 @@ const val FIVE_RITES_DEFAULT_CADENCE_SEC = 6
 const val FIVE_RITES_MIN_REST_SEC = 0
 const val FIVE_RITES_MAX_REST_SEC = 60
 const val FIVE_RITES_DEFAULT_REST_SEC = 15
+const val FIVE_RITES_REST_PREPARE_SEC = 4
+const val FIVE_RITES_MIN_REST_FOR_PREPARE_SEC = 8
 const val FIVE_RITES_RITE1_MIN_TIMED_SEC = 10
 const val FIVE_RITES_RITE1_MAX_TIMED_SEC = 120
 const val FIVE_RITES_RITE1_DEFAULT_TIMED_SEC = 30
@@ -155,7 +157,8 @@ data class FiveRitesSnapshot(
     val elapsedMs: Long,
     val totalDurationMs: Long,
     val sessionProgress: Float,
-    val isCompleted: Boolean
+    val isCompleted: Boolean,
+    val isRestPreparing: Boolean = false
 ) {
     fun isRiteCompleted(rite: TibetanRite): Boolean = (completedRitesMask and rite.bitMask) != 0
 }
@@ -167,6 +170,7 @@ enum class FiveRitesEvent {
     REP_PEAK,
     RITE_COMPLETED,
     REST_STARTED,
+    REST_PREPARE_STARTED,
     REST_ENDED,
     SESSION_COMPLETED
 }
@@ -190,6 +194,10 @@ sealed interface FiveRitesTtsCue {
         val restSec: Int
     ) : FiveRitesTtsCue
 
+    data class PrepareNextRite(
+        val nextRite: TibetanRite
+    ) : FiveRitesTtsCue
+
     data object SessionComplete : FiveRitesTtsCue
 }
 
@@ -199,7 +207,8 @@ data class FiveRitesTransition(
     val shouldPlayStartBell: Boolean,
     val shouldPlayIntermediateBell: Boolean,
     val shouldPlayEndBell: Boolean,
-    val ttsCue: FiveRitesTtsCue?
+    val ttsCue: FiveRitesTtsCue?,
+    val followUpTtsCue: FiveRitesTtsCue? = null
 )
 
 private data class TimelineSegment(
@@ -308,6 +317,9 @@ object FiveRitesEngine {
             val restProgress = (offsetInSegmentMs.toDouble() / segment.durationMs.toDouble())
                 .toFloat()
                 .coerceIn(0f, 1f)
+            val isRestPreparing =
+                segment.durationMs >= FIVE_RITES_MIN_REST_FOR_PREPARE_SEC * 1000L &&
+                    stageRemainingMs <= FIVE_RITES_REST_PREPARE_SEC * 1000L
             return FiveRitesSnapshot(
                 stage = FiveRitesStage.REST,
                 currentRite = segment.nextRite ?: segment.rite,
@@ -326,7 +338,8 @@ object FiveRitesEngine {
                 elapsedMs = safeElapsedMs,
                 totalDurationMs = totalDurationMs,
                 sessionProgress = sessionProgress,
-                isCompleted = false
+                isCompleted = false,
+                isRestPreparing = isRestPreparing
             )
         }
 
@@ -426,6 +439,7 @@ object FiveRitesEngine {
         var playStartBell = false
         var playIntermediateBell = false
         var ttsCue: FiveRitesTtsCue? = null
+        var followUpTtsCue: FiveRitesTtsCue? = null
 
         if (current.isCompleted && previous?.isCompleted != true) {
             if (previous != null && previous.stage == FiveRitesStage.ACTIVE_RITE) {
@@ -457,6 +471,13 @@ object FiveRitesEngine {
                     targetReps = current.targetReps,
                     durationSec = if (current.isTimedRite) norm.riteOneDurationSec else 0
                 )
+                if (!current.isTimedRite && current.currentRep > 0) {
+                    followUpTtsCue = FiveRitesTtsCue.CountRep(
+                        rite = current.currentRite,
+                        rep = current.currentRep,
+                        isLastRep = current.currentRep == current.targetReps
+                    )
+                }
             }
             return FiveRitesTransition(
                 events = events,
@@ -464,7 +485,8 @@ object FiveRitesEngine {
                 shouldPlayStartBell = playStartBell,
                 shouldPlayIntermediateBell = false,
                 shouldPlayEndBell = false,
-                ttsCue = ttsCue
+                ttsCue = ttsCue,
+                followUpTtsCue = followUpTtsCue
             )
         }
 
@@ -478,6 +500,14 @@ object FiveRitesEngine {
                 nextRite = upcoming,
                 restSec = norm.restBetweenRitesSec
             )
+        } else if (previous.stage == FiveRitesStage.REST && current.stage == FiveRitesStage.REST) {
+            if (!previous.isRestPreparing && current.isRestPreparing) {
+                events.add(FiveRitesEvent.REST_PREPARE_STARTED)
+                suggestedHaptic = GuidedHapticCue.REST_PREPARE
+                ttsCue = FiveRitesTtsCue.PrepareNextRite(
+                    nextRite = current.nextRite ?: current.currentRite
+                )
+            }
         } else if (previous.stage == FiveRitesStage.REST && current.stage == FiveRitesStage.ACTIVE_RITE) {
             events.add(FiveRitesEvent.REST_ENDED)
             events.add(FiveRitesEvent.RITE_STARTED)
@@ -485,12 +515,27 @@ object FiveRitesEngine {
                 events.add(FiveRitesEvent.REP_STARTED)
             }
             suggestedHaptic = GuidedHapticCue.REST_END
-            ttsCue = FiveRitesTtsCue.StartRite(
-                rite = current.currentRite,
-                isTimed = current.isTimedRite,
-                targetReps = current.targetReps,
-                durationSec = if (current.isTimedRite) norm.riteOneDurationSec else 0
-            )
+            if (previous.isRestPreparing && !current.isTimedRite && current.currentRep > 0) {
+                ttsCue = FiveRitesTtsCue.CountRep(
+                    rite = current.currentRite,
+                    rep = current.currentRep,
+                    isLastRep = current.currentRep == current.targetReps
+                )
+            } else {
+                ttsCue = FiveRitesTtsCue.StartRite(
+                    rite = current.currentRite,
+                    isTimed = current.isTimedRite,
+                    targetReps = current.targetReps,
+                    durationSec = if (current.isTimedRite) norm.riteOneDurationSec else 0
+                )
+                if (!current.isTimedRite && current.currentRep > 0) {
+                    followUpTtsCue = FiveRitesTtsCue.CountRep(
+                        rite = current.currentRite,
+                        rep = current.currentRep,
+                        isLastRep = current.currentRep == current.targetReps
+                    )
+                }
+            }
         } else if (previous.stage == FiveRitesStage.ACTIVE_RITE &&
             current.stage == FiveRitesStage.ACTIVE_RITE &&
             previous.currentRite != current.currentRite
@@ -509,6 +554,13 @@ object FiveRitesEngine {
                 targetReps = current.targetReps,
                 durationSec = if (current.isTimedRite) norm.riteOneDurationSec else 0
             )
+            if (!current.isTimedRite && current.currentRep > 0) {
+                followUpTtsCue = FiveRitesTtsCue.CountRep(
+                    rite = current.currentRite,
+                    rep = current.currentRep,
+                    isLastRep = current.currentRep == current.targetReps
+                )
+            }
         } else if (current.stage == FiveRitesStage.ACTIVE_RITE && !current.isTimedRite) {
             if (current.currentRep > previous.currentRep) {
                 events.add(FiveRitesEvent.REP_STARTED)
@@ -534,7 +586,8 @@ object FiveRitesEngine {
             shouldPlayStartBell = playStartBell,
             shouldPlayIntermediateBell = playIntermediateBell,
             shouldPlayEndBell = false,
-            ttsCue = ttsCue
+            ttsCue = ttsCue,
+            followUpTtsCue = followUpTtsCue
         )
     }
 

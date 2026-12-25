@@ -4,6 +4,7 @@ import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.HealthConnectFeatures
 import com.sanluca.still.core.BREATHING_UNLIMITED_DURATION_SEC
 import com.sanluca.still.core.BreathingConfig
+import com.sanluca.still.core.BreathingEngine
 import com.sanluca.still.core.BreathingPattern
 import com.sanluca.still.core.FiveRitesConfig
 import com.sanluca.still.core.PracticeMode
@@ -434,6 +435,30 @@ class StillTtsAndGuidedServiceTest {
     }
 
     @Test
+    fun ttsPendingCueQueue_preservesFollowUpCountRepWithoutOverwriteDuringInit() {
+        val queue = TtsPendingCueQueue(maxAgeMs = 2500L)
+        queue.enqueue(PendingTtsCue("Rito 1, Rotazione. 7 ripetizioni.", 80, flush = true, enqueuedAtMs = 1000L))
+        queue.enqueue(PendingTtsCue("1", 80, flush = false, enqueuedAtMs = 1000L))
+
+        val drained = queue.drainValid(nowMs = 1500L)
+        assertEquals(2, drained.size)
+        assertEquals("Rito 1, Rotazione. 7 ripetizioni.", drained[0].text)
+        assertTrue(drained[0].flush)
+        assertEquals("1", drained[1].text)
+        assertFalse(drained[1].flush)
+        assertTrue(queue.drainValid(nowMs = 1600L).isEmpty())
+
+        // Flush=true rimpiazza i cue pendenti precedenti; i cue scaduti vengono scartati
+        queue.enqueue(PendingTtsCue("Vecchio", 80, flush = true, enqueuedAtMs = 1000L))
+        queue.enqueue(PendingTtsCue("Nuovo", 80, flush = true, enqueuedAtMs = 2000L))
+        val afterFlush = queue.drainValid(nowMs = 2500L)
+        assertEquals(listOf("Nuovo"), afterFlush.map { it.text })
+
+        queue.enqueue(PendingTtsCue("Scaduto", 80, flush = true, enqueuedAtMs = 1000L))
+        assertTrue(queue.drainValid(nowMs = 4000L).isEmpty())
+    }
+
+    @Test
     fun resolveHealthConnectAvailability_requiresMindfulnessFeatureWhenSdkAvailable() {
         assertEquals(
             HealthConnectAvailability.AVAILABLE,
@@ -482,5 +507,76 @@ class StillTtsAndGuidedServiceTest {
         val (valid, invalidRaws) = partitionPendingSessionsForHealthSync(entries)
         assertEquals(listOf("60|1000|1060"), valid.map { it.rawString })
         assertEquals(listOf("60|2000|2000", "60|3000|2950", "30|0|30"), invalidRaws)
+    }
+
+    @Test
+    fun ttsPendingCueQueue_enqueueIfAllowed_dropsCountdownWhenInitializing() {
+        val queue = TtsPendingCueQueue(maxAgeMs = 2500L)
+        val phaseCue = PendingTtsCue("Inspira", 80, flush = true, enqueuedAtMs = 1000L)
+        val countdownCue = PendingTtsCue("3", 80, flush = false, enqueuedAtMs = 2000L)
+
+        assertTrue(queue.enqueueIfAllowed(phaseCue, enqueueIfInitializing = true))
+        assertFalse(queue.enqueueIfAllowed(countdownCue, enqueueIfInitializing = false))
+
+        val drained = queue.drainValid(nowMs = 2100L)
+        assertEquals(listOf("Inspira"), drained.map { it.text })
+    }
+
+    @Test
+    fun breathingCountdownCueTracker_deduplicatesSkipsWhenSpeakingAndIgnoresTransitionsOrCompletion() {
+        val tracker = BreathingCountdownCueTracker()
+        val cfg = BreathingConfig(BreathingPattern.COHERENT, 30)
+
+        // Su cambio fase: mai emettere cifre
+        val sStart = BreathingEngine.evaluate(cfg, 0L)
+        assertEquals(
+            BreathingCountdownDecision.NONE to null,
+            tracker.evaluate(sStart, phaseChangedOnTick = true, isCoachSpeaking = false)
+        )
+
+        // A t = 2000ms (rem = 3s): emette "3" una sola volta anche su tick ravvicinati da 100ms
+        val s2000 = BreathingEngine.evaluate(cfg, 2_000L)
+        val s2100 = BreathingEngine.evaluate(cfg, 2_100L)
+        assertEquals(
+            BreathingCountdownDecision.SPEAK to 3,
+            tracker.evaluate(s2000, phaseChangedOnTick = false, isCoachSpeaking = false)
+        )
+        assertEquals(
+            BreathingCountdownDecision.NONE to null,
+            tracker.evaluate(s2100, phaseChangedOnTick = false, isCoachSpeaking = false)
+        )
+
+        // A t = 3000ms (rem = 2s) con coach occupato: salta silenziosamente e non riprova sul tick successivo
+        val s3000 = BreathingEngine.evaluate(cfg, 3_000L)
+        val s3100 = BreathingEngine.evaluate(cfg, 3_100L)
+        assertEquals(
+            BreathingCountdownDecision.SKIPPED_SPEAKING to 2,
+            tracker.evaluate(s3000, phaseChangedOnTick = false, isCoachSpeaking = true)
+        )
+        assertEquals(
+            BreathingCountdownDecision.NONE to null,
+            tracker.evaluate(s3100, phaseChangedOnTick = false, isCoachSpeaking = false)
+        )
+
+        // A t = 4000ms (rem = 1s) con coach libero: emette "1"
+        val s4000 = BreathingEngine.evaluate(cfg, 4_000L)
+        assertEquals(
+            BreathingCountdownDecision.SPEAK to 1,
+            tracker.evaluate(s4000, phaseChangedOnTick = false, isCoachSpeaking = false)
+        )
+
+        // Fase successiva (EXHALE) nello stesso ciclo -> può emettere nuovamente 3, 2, 1
+        val sExhale3 = BreathingEngine.evaluate(cfg, 7_000L)
+        assertEquals(
+            BreathingCountdownDecision.SPEAK to 3,
+            tracker.evaluate(sExhale3, phaseChangedOnTick = false, isCoachSpeaking = false)
+        )
+
+        // Sessione completata -> mai emettere cifre
+        val sDone = BreathingEngine.evaluate(cfg, 30_000L)
+        assertEquals(
+            BreathingCountdownDecision.NONE to null,
+            tracker.evaluate(sDone, phaseChangedOnTick = false, isCoachSpeaking = false)
+        )
     }
 }

@@ -9,6 +9,7 @@ const val BREATHING_MIN_DURATION_SEC = 30
 const val BREATHING_MAX_DURATION_SEC = 7200
 const val BREATHING_DEFAULT_DURATION_SEC = 300
 const val BREATHING_UNLIMITED_DURATION_SEC = -1
+const val BREATHING_LAST_CYCLE_MAX_EXTENSION_SEC = 10
 
 enum class BreathingPhase {
     INHALE,
@@ -119,8 +120,63 @@ data class BreathingSnapshot(
     val completedCycles: Int,
     val currentCycle: Int,
     val isCompleted: Boolean,
-    val isUnlimited: Boolean
+    val isUnlimited: Boolean,
+    val isFinishingLastCycle: Boolean = false
 )
+
+/**
+ * Calcola la durata effettiva della sessione includendo l'eventuale completamento dell'ultimo ciclo:
+ * - nessuna estensione se illimitata, se `plannedMs < cycleMs` o se già allineata (`plannedMs % cycleMs == 0`);
+ * - estende a fine ciclo (`plannedMs + cycleRemainingMs`) solo se `remainderMs >= inhaleMs`
+ *   e `cycleRemainingMs <= BREATHING_LAST_CYCLE_MAX_EXTENSION_SEC * 1000L`.
+ */
+fun computeEffectiveBreathingDurationMs(
+    plannedMs: Long,
+    pattern: BreathingPattern,
+    isUnlimited: Boolean = false
+): Long {
+    if (isUnlimited || plannedMs <= 0L) return 0L
+    val cycleMs = pattern.cycleDurationMs.coerceAtLeast(1000L)
+    if (plannedMs < cycleMs) return plannedMs
+    val remainderMs = plannedMs % cycleMs
+    if (remainderMs == 0L) return plannedMs
+    val cycleRemainingMs = cycleMs - remainderMs
+    val inhaleMs = pattern.inhaleSec.coerceAtLeast(0) * 1000L
+    val maxExtMs = BREATHING_LAST_CYCLE_MAX_EXTENSION_SEC * 1000L
+    return if (remainderMs >= inhaleMs && cycleRemainingMs <= maxExtMs) {
+        plannedMs + cycleRemainingMs
+    } else {
+        plannedMs
+    }
+}
+
+fun computeEffectiveBreathingDurationMs(config: BreathingConfig): Long {
+    val norm = config.normalized()
+    return computeEffectiveBreathingDurationMs(
+        plannedMs = norm.totalDurationMs,
+        pattern = norm.pattern,
+        isUnlimited = norm.isUnlimited
+    )
+}
+
+/**
+ * Restituisce il numero da pronunciare negli ultimi secondi prima del cambio fase:
+ * - fasi < 4s: `null` (nessun conteggio, evita sovrapposizioni col nome fase);
+ * - fasi da 4s: ultimi 2 secondi (`2`, `1`);
+ * - fasi >= 5s: ultimi 3 secondi (`3`, `2`, `1`).
+ */
+fun resolveBreathingCountdownNumber(
+    phaseDurationSec: Int,
+    phaseRemainingSec: Int
+): Int? {
+    if (phaseRemainingSec <= 0) return null
+    val maxCountdown = when {
+        phaseDurationSec < 4 -> 0
+        phaseDurationSec == 4 -> 2
+        else -> 3
+    }
+    return if (phaseRemainingSec in 1..maxCountdown) phaseRemainingSec else null
+}
 
 data class BreathingTransition(
     val phaseChanged: Boolean,
@@ -140,15 +196,17 @@ object BreathingEngine {
         val safeElapsedMs = elapsedMs.coerceAtLeast(0L)
 
         val isUnlimited = normalizedConfig.isUnlimited
-        val totalMs = normalizedConfig.totalDurationMs
-        val isCompleted = !isUnlimited && safeElapsedMs >= totalMs
-        val effectiveElapsedMs = if (isCompleted) totalMs else safeElapsedMs
-        val remainingMs = if (isUnlimited || isCompleted) 0L else (totalMs - effectiveElapsedMs).coerceAtLeast(0L)
+        val plannedMs = normalizedConfig.totalDurationMs
+        val effectiveTotalMs = computeEffectiveBreathingDurationMs(normalizedConfig)
+        val isCompleted = !isUnlimited && safeElapsedMs >= effectiveTotalMs
+        val effectiveElapsedMs = if (isCompleted) effectiveTotalMs else safeElapsedMs
+        val isFinishingLastCycle = !isUnlimited && !isCompleted && effectiveElapsedMs >= plannedMs
+        val remainingMs = if (isUnlimited || isCompleted) 0L else (plannedMs - effectiveElapsedMs).coerceAtLeast(0L)
         val sessionProgress = when {
             isUnlimited -> 0f
-            totalMs <= 0L -> 1f
+            effectiveTotalMs <= 0L -> 1f
             isCompleted -> 1f
-            else -> (effectiveElapsedMs.toDouble() / totalMs.toDouble()).toFloat().coerceIn(0f, 1f)
+            else -> (effectiveElapsedMs.toDouble() / effectiveTotalMs.toDouble()).toFloat().coerceIn(0f, 1f)
         }
 
         val completedCycles = (effectiveElapsedMs / cycleMs).toInt()
@@ -169,7 +227,8 @@ object BreathingEngine {
                 completedCycles = completedCycles,
                 currentCycle = completedCycles.coerceAtLeast(1),
                 isCompleted = true,
-                isUnlimited = false
+                isUnlimited = false,
+                isFinishingLastCycle = false
             )
         }
 
@@ -212,7 +271,8 @@ object BreathingEngine {
             completedCycles = completedCycles,
             currentCycle = currentCycle,
             isCompleted = false,
-            isUnlimited = isUnlimited
+            isUnlimited = isUnlimited,
+            isFinishingLastCycle = isFinishingLastCycle
         )
     }
 
@@ -272,7 +332,8 @@ object BreathingEngine {
 
     private fun hapticForPhase(phase: BreathingPhase): GuidedHapticCue = when (phase) {
         BreathingPhase.INHALE -> GuidedHapticCue.BREATH_INHALE
-        BreathingPhase.HOLD_IN, BreathingPhase.HOLD_OUT -> GuidedHapticCue.BREATH_HOLD
+        BreathingPhase.HOLD_IN -> GuidedHapticCue.BREATH_HOLD
         BreathingPhase.EXHALE -> GuidedHapticCue.BREATH_EXHALE
+        BreathingPhase.HOLD_OUT -> GuidedHapticCue.BREATH_HOLD_OUT
     }
 }

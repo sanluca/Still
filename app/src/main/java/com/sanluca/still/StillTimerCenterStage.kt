@@ -768,13 +768,17 @@ private fun GuidedBreathingCenterStage(
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = if (snapshot.isUnlimited) {
-                            stringResource(R.string.breathing_cycle_format, snapshot.currentCycle)
-                        } else {
-                            formatTime(uiState.timeLeftInSeconds)
+                        text = when {
+                            snapshot.isUnlimited -> stringResource(R.string.breathing_cycle_format, snapshot.currentCycle)
+                            snapshot.isFinishingLastCycle -> stringResource(R.string.breathing_last_cycle)
+                            else -> formatTime(uiState.timeLeftInSeconds)
                         },
                         style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+                        color = if (snapshot.isFinishingLastCycle) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
+                        },
                         maxLines = 1,
                         softWrap = false
                     )
@@ -990,10 +994,20 @@ private fun FiveRitesCenterStage(
                 }
                 snapshot.stage == FiveRitesStage.REST -> {
                     val upcoming = snapshot.nextRite ?: snapshot.currentRite
+                    val restHintText = if (snapshot.isRestPreparing) {
+                        stringResource(R.string.text_prepare)
+                    } else {
+                        stringResource(R.string.five_rites_rest_hands_on_hips_hint)
+                    }
+                    val restHintColor = if (snapshot.isRestPreparing) {
+                        MaterialTheme.colorScheme.tertiary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
+                    }
                     Text(
-                        text = stringResource(R.string.five_rites_rest_hands_on_hips_hint),
+                        text = restHintText,
                         style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
+                        color = restHintColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )

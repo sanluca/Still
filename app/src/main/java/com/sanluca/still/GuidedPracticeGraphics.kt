@@ -502,11 +502,16 @@ internal fun FiveRitesPoseGraphic(
         ?: activeRites.firstOrNull()
         ?: TibetanRite.RITE_1
 
-    val isRestStage = !isInitialState && !isPreparing && !isOvertime &&
-        (snapshot?.stage == FiveRitesStage.REST || snapshot?.stage == FiveRitesStage.COMPLETED)
+    val isRestPreparing = !isInitialState && !isPreparing && !isOvertime &&
+        snapshot?.stage == FiveRitesStage.REST && snapshot.isRestPreparing
+    val isRestHandsOnHips = !isInitialState && !isPreparing && !isOvertime &&
+        ((snapshot?.stage == FiveRitesStage.REST && !snapshot.isRestPreparing) ||
+            snapshot?.stage == FiveRitesStage.COMPLETED)
+    val isRestStage = isRestHandsOnHips || isRestPreparing
 
     val displayedRite: TibetanRite? = when {
-        isPreparing || isOvertime || isRestStage -> null
+        isPreparing || isOvertime || isRestHandsOnHips -> null
+        isRestPreparing -> snapshot.nextRite ?: snapshot.currentRite
         isInitialState || snapshot == null -> previewRite
         else -> snapshot.currentRite
     }
@@ -517,7 +522,8 @@ internal fun FiveRitesPoseGraphic(
     val latestIsInitial by rememberUpdatedState(isInitialState)
     val latestIsPreparing by rememberUpdatedState(isPreparing)
     val latestIsOvertime by rememberUpdatedState(isOvertime)
-    val latestIsRest by rememberUpdatedState(isRestStage)
+    val latestIsRestHandsOnHips by rememberUpdatedState(isRestHandsOnHips)
+    val latestIsRestPreparing by rememberUpdatedState(isRestPreparing)
     val latestDisplayedRite by rememberUpdatedState(displayedRite)
 
     // Ancora temporale per FiveRitesEngine.evaluate a frame rate nativo
@@ -532,8 +538,15 @@ internal fun FiveRitesPoseGraphic(
         }
     }
 
-    fun evaluateTargetPose(phase: Float, rite: TibetanRite?, rest: Boolean, prepOrOver: Boolean): BodySilhouettePose {
+    fun evaluateTargetPose(
+        phase: Float,
+        rite: TibetanRite?,
+        rest: Boolean,
+        restPreparing: Boolean,
+        prepOrOver: Boolean
+    ): BodySilhouettePose {
         return when {
+            restPreparing && rite != null -> PoseLibrary.evaluateRitePose(rite, 0f)
             rest -> PoseLibrary.restHandsOnHipsPose(breathWave = phase)
             prepOrOver -> PoseLibrary.neutralStandingPose(breathWave = phase)
             rite != null -> PoseLibrary.evaluateRitePose(rite, phase)
@@ -553,8 +566,8 @@ internal fun FiveRitesPoseGraphic(
     val ghostBuffer = remember { arrayOfNulls<BodySilhouettePose>(SUMIE_GHOST_SLOTS) }
     var ghostHead by remember { mutableIntStateOf(0) }
 
-    val transitionKey = remember(displayedRite, isRestStage, isPreparing, isOvertime) {
-        Triple(displayedRite, isRestStage, isPreparing || isOvertime)
+    val transitionKey = remember(displayedRite, isRestHandsOnHips, isRestPreparing, isPreparing, isOvertime) {
+        Triple(displayedRite, isRestHandsOnHips to isRestPreparing, isPreparing || isOvertime)
     }
     val latestTransitionKey by rememberUpdatedState(transitionKey)
 
@@ -563,7 +576,8 @@ internal fun FiveRitesPoseGraphic(
     // Posa statica pura (calcolata senza mutare MutableState durante la composizione)
     val staticPhase = when {
         isInitialState -> if (previewRite == TibetanRite.RITE_1) 0.18f else 0.35f
-        isPreparing || isOvertime || isRestStage -> 0.45f
+        isRestPreparing -> 0f
+        isPreparing || isOvertime || isRestHandsOnHips -> 0.45f
         snapshot != null -> snapshot.movementPhase
         else -> 0.35f
     }
@@ -571,7 +585,8 @@ internal fun FiveRitesPoseGraphic(
         evaluateTargetPose(
             phase = staticPhase,
             rite = displayedRite,
-            rest = isRestStage,
+            rest = isRestHandsOnHips,
+            restPreparing = isRestPreparing,
             prepOrOver = isPreparing || isOvertime
         )
     } else {
@@ -620,7 +635,8 @@ internal fun FiveRitesPoseGraphic(
                 val initial = latestIsInitial
                 val prep = latestIsPreparing
                 val over = latestIsOvertime
-                val rest = latestIsRest
+                val restHandsOnHips = latestIsRestHandsOnHips
+                val restPrep = latestIsRestPreparing
                 val rite = latestDisplayedRite
 
                 val evalSnap: FiveRitesSnapshot? = if (running && !prep && !over && snap != null && clockAnchor[1] > 0L) {
@@ -631,11 +647,17 @@ internal fun FiveRitesPoseGraphic(
                 }
                 liveSnapshotForRing = evalSnap
 
-                val isActiveLiveRite = !initial && !prep && !over && !rest && evalSnap != null &&
+                val liveRestPreparing = !initial && !prep && !over && evalSnap != null &&
+                    evalSnap.stage == FiveRitesStage.REST && evalSnap.isRestPreparing
+                val liveRestHandsOnHips = !initial && !prep && !over && evalSnap != null &&
+                    ((evalSnap.stage == FiveRitesStage.REST && !evalSnap.isRestPreparing) ||
+                        evalSnap.stage == FiveRitesStage.COMPLETED)
+                val isActiveLiveRite = !initial && !prep && !over && evalSnap != null &&
                     evalSnap.stage == FiveRitesStage.ACTIVE_RITE
 
                 val phase: Float = when {
                     isActiveLiveRite -> evalSnap.movementPhase.coerceIn(0f, 1f)
+                    liveRestPreparing -> 0f
                     initial && rite == TibetanRite.RITE_1 -> {
                         // Rotazione continua senza rimbalzo 360° -> 0° nella preview del Rito 1
                         (idleClockSec / 3.8f) % 1f
@@ -650,14 +672,27 @@ internal fun FiveRitesPoseGraphic(
                     }
                 }
 
+                val effectiveRestPreparing = if (evalSnap != null && !initial && !prep && !over) {
+                    liveRestPreparing
+                } else {
+                    restPrep
+                }
+                val effectiveRestHandsOnHips = if (evalSnap != null && !initial && !prep && !over) {
+                    liveRestHandsOnHips
+                } else {
+                    restHandsOnHips
+                }
+                val effectiveRite = when {
+                    isActiveLiveRite -> evalSnap.currentRite
+                    effectiveRestPreparing -> evalSnap?.nextRite ?: evalSnap?.currentRite ?: rite
+                    else -> rite
+                }
+
                 val targetPose = evaluateTargetPose(
                     phase = phase,
-                    rite = if (isActiveLiveRite) evalSnap.currentRite else rite,
-                    rest = if (evalSnap != null && !initial && !prep && !over) {
-                        evalSnap.stage == FiveRitesStage.REST || evalSnap.stage == FiveRitesStage.COMPLETED
-                    } else {
-                        rest
-                    },
+                    rite = effectiveRite,
+                    rest = effectiveRestHandsOnHips,
+                    restPreparing = effectiveRestPreparing,
                     prepOrOver = prep || over
                 )
 
@@ -686,7 +721,7 @@ internal fun FiveRitesPoseGraphic(
                 // Calcola l'energia di movimento reale rispetto alla posa fantasma più vecchia disponibile
                 val oldestGhost = ghostBuffer[ghostHead]
                     ?: ghostBuffer[(ghostHead + SUMIE_GHOST_SLOTS - 1) % SUMIE_GHOST_SLOTS]
-                val rawEnergy = if (oldestGhost != null && !rest && !prep && !over) {
+                val rawEnergy = if (oldestGhost != null && !effectiveRestHandsOnHips && !effectiveRestPreparing && !prep && !over) {
                     val disp = measurePoseMotionEnergy(currentPose, oldestGhost)
                     ((disp - 0.0045f) / 0.036f).coerceIn(0f, 1f)
                 } else {
@@ -772,8 +807,8 @@ internal fun FiveRitesPoseGraphic(
             farColor = figureNearColor.copy(alpha = (displayPose.farLayerAlpha * 0.62f).coerceIn(0.24f, 0.62f)),
             groundColor = trackColor.copy(alpha = 0.42f),
             accentGlowColor = accentColor,
-            isRiteOneSpin = displayedRite == TibetanRite.RITE_1,
-            isRestBreathAura = isRestStage,
+            isRiteOneSpin = displayedRite == TibetanRite.RITE_1 && !isRestPreparing,
+            isRestBreathAura = isRestHandsOnHips,
             restBreathWave = displayBreathWave,
             scratchPath = scratchPath
         )

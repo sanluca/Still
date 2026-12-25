@@ -8,8 +8,10 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
 import com.sanluca.still.core.BreathingPhase
+import com.sanluca.still.core.BreathingSnapshot
 import com.sanluca.still.core.FiveRitesTtsCue
 import com.sanluca.still.core.TibetanRite
+import com.sanluca.still.core.resolveBreathingCountdownNumber
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicLong
 
@@ -170,7 +172,118 @@ internal fun formatFiveRitesTtsCue(context: Context, cue: FiveRitesTtsCue): Stri
         val nextName = getRiteDisplayName(context, cue.nextRite)
         context.getString(R.string.tts_rite_rest, cue.nextRite.number, nextName)
     }
+    is FiveRitesTtsCue.PrepareNextRite -> {
+        val nextName = getRiteDisplayName(context, cue.nextRite)
+        val prepareLabel = context.getString(R.string.text_prepare)
+        val riteHeader = context.getString(
+            R.string.five_rites_rite_header,
+            cue.nextRite.number,
+            nextName
+        ).replace(" · ", ", ")
+        "$prepareLabel. $riteHeader."
+    }
     FiveRitesTtsCue.SessionComplete -> context.getString(R.string.tts_session_complete)
+}
+
+internal data class PendingTtsCue(
+    val text: String,
+    val volumePercent: Int,
+    val flush: Boolean,
+    val enqueuedAtMs: Long
+)
+
+/**
+ * Coda limitata per i cue TTS accodati mentre il motore è ancora in inizializzazione (`onInit`).
+ * Un cue con `flush = true` rimpiazza eventuali cue precedenti; un cue con `flush = false`
+ * viene accodato in ordine FIFO (es. `StartRite` seguito da `CountRep(1)`).
+ */
+internal class TtsPendingCueQueue(
+    private val maxAgeMs: Long = PENDING_CUE_MAX_AGE_MS,
+    private val maxSize: Int = 4
+) {
+    private val queue = ArrayDeque<PendingTtsCue>()
+
+    fun enqueue(cue: PendingTtsCue) {
+        if (cue.flush) {
+            queue.clear()
+        } else {
+            while (queue.size >= maxSize) {
+                queue.removeFirst()
+            }
+        }
+        queue.addLast(cue)
+    }
+
+    fun enqueueIfAllowed(cue: PendingTtsCue, enqueueIfInitializing: Boolean): Boolean {
+        if (!enqueueIfInitializing) return false
+        enqueue(cue)
+        return true
+    }
+
+    fun drainValid(nowMs: Long): List<PendingTtsCue> {
+        if (queue.isEmpty()) return emptyList()
+        val valid = queue.filter { nowMs - it.enqueuedAtMs <= maxAgeMs }
+        queue.clear()
+        return valid
+    }
+
+    fun clear() {
+        queue.clear()
+    }
+}
+
+internal data class BreathingCountdownKey(
+    val cycle: Int,
+    val phase: BreathingPhase,
+    val number: Int
+)
+
+internal enum class BreathingCountdownDecision {
+    NONE,
+    SPEAK,
+    SKIPPED_SPEAKING
+}
+
+/**
+ * Deduplica i cue di countdown vocale per `(currentCycle, phase, number)` e salta silenziosamente
+ * la cifra se il motore TTS sta già parlando (o ha un cue ritardato pendente), evitando
+ * sovrapposizioni col nome fase o accumulo di ritardi in coda.
+ */
+internal class BreathingCountdownCueTracker {
+    private var lastHandledKey: BreathingCountdownKey? = null
+
+    fun reset() {
+        lastHandledKey = null
+    }
+
+    fun evaluate(
+        snapshot: BreathingSnapshot,
+        phaseChangedOnTick: Boolean,
+        isCoachSpeaking: Boolean
+    ): Pair<BreathingCountdownDecision, Int?> {
+        if (phaseChangedOnTick || snapshot.isCompleted) {
+            return BreathingCountdownDecision.NONE to null
+        }
+        val number = resolveBreathingCountdownNumber(
+            phaseDurationSec = snapshot.phaseDurationSec,
+            phaseRemainingSec = snapshot.phaseRemainingSec
+        ) ?: return BreathingCountdownDecision.NONE to null
+
+        val key = BreathingCountdownKey(
+            cycle = snapshot.currentCycle,
+            phase = snapshot.phase,
+            number = number
+        )
+        if (key == lastHandledKey) {
+            return BreathingCountdownDecision.NONE to null
+        }
+        lastHandledKey = key
+        return if (isCoachSpeaking) {
+            BreathingCountdownDecision.SKIPPED_SPEAKING to number
+        } else {
+            BreathingCountdownDecision.SPEAK to number
+        }
+    }
 }
 
 /**
@@ -184,13 +297,6 @@ internal class StillTtsCoach(
     context: Context,
     onSpeakingStateChanged: (Boolean) -> Unit
 ) {
-    private data class PendingCue(
-        val text: String,
-        val volumePercent: Int,
-        val flush: Boolean,
-        val enqueuedAtMs: Long
-    )
-
     private val appContext = context.applicationContext ?: context
     private val stateLock = Any()
     private val utteranceCounter = AtomicLong(0L)
@@ -201,16 +307,25 @@ internal class StillTtsCoach(
     private var isReady = false
     private var isOfflineVoiceAvailable = false
     private var isShutdown = false
-    private var pendingCue: PendingCue? = null
+    private val pendingCues = TtsPendingCueQueue()
 
     fun warmUp() {
         ensureInitialized()
     }
 
+    fun isSpeaking(): Boolean = synchronized(stateLock) {
+        if (isShutdown || !isReady || !isOfflineVoiceAvailable) {
+            false
+        } else {
+            speakingTracker.isSpeaking()
+        }
+    }
+
     fun speak(
         text: String,
         volumePercent: Int,
-        flush: Boolean = true
+        flush: Boolean = true,
+        enqueueIfInitializing: Boolean = true
     ) {
         val trimmed = text.trim()
         if (trimmed.isEmpty() || volumePercent <= 0) return
@@ -223,11 +338,14 @@ internal class StillTtsCoach(
             } else {
                 readyTts = null
                 if (!isReady) {
-                    pendingCue = PendingCue(
-                        text = trimmed,
-                        volumePercent = volumePercent,
-                        flush = flush,
-                        enqueuedAtMs = SystemClock.elapsedRealtime()
+                    pendingCues.enqueueIfAllowed(
+                        cue = PendingTtsCue(
+                            text = trimmed,
+                            volumePercent = volumePercent,
+                            flush = flush,
+                            enqueuedAtMs = SystemClock.elapsedRealtime()
+                        ),
+                        enqueueIfInitializing = enqueueIfInitializing
                     )
                 }
             }
@@ -243,7 +361,7 @@ internal class StillTtsCoach(
     fun stop() {
         val engine: TextToSpeech?
         synchronized(stateLock) {
-            pendingCue = null
+            pendingCues.clear()
             engine = tts
         }
         try {
@@ -260,7 +378,7 @@ internal class StillTtsCoach(
             isReady = false
             isInitializing = false
             isOfflineVoiceAvailable = false
-            pendingCue = null
+            pendingCues.clear()
             engine = tts
             tts = null
         }
@@ -301,7 +419,7 @@ internal class StillTtsCoach(
                 isInitializing = false
                 isReady = true
                 isOfflineVoiceAvailable = false
-                pendingCue = null
+                pendingCues.clear()
             }
         }
     }
@@ -378,29 +496,21 @@ internal class StillTtsCoach(
             }
         }
 
-        val cueToSpeak: PendingCue?
+        val cuesToSpeak: List<PendingTtsCue>
         synchronized(stateLock) {
             isInitializing = false
             isReady = true
             isOfflineVoiceAvailable = offlineAvailable
-            cueToSpeak = if (offlineAvailable && !isShutdown) {
-                val candidate = pendingCue
-                pendingCue = null
-                if (candidate != null &&
-                    SystemClock.elapsedRealtime() - candidate.enqueuedAtMs <= PENDING_CUE_MAX_AGE_MS
-                ) {
-                    candidate
-                } else {
-                    null
-                }
+            cuesToSpeak = if (offlineAvailable && !isShutdown) {
+                pendingCues.drainValid(SystemClock.elapsedRealtime())
             } else {
-                pendingCue = null
-                null
+                pendingCues.clear()
+                emptyList()
             }
         }
 
-        if (cueToSpeak != null) {
-            dispatchSpeak(engine, cueToSpeak.text, cueToSpeak.volumePercent, cueToSpeak.flush)
+        for (cue in cuesToSpeak) {
+            dispatchSpeak(engine, cue.text, cue.volumePercent, cue.flush)
         }
     }
 

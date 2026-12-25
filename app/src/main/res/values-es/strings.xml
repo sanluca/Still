@@ -272,9 +272,32 @@
     <string name="guide_section_privacy_body">Sin cuenta, sin anuncios y sin servidores externos. La app no requiere acceso a Internet: tus preferencias, historial y sesiones se guardan solo localmente en tu teléfono y reloj.</string>
     <string name="whats_new_dialog_title">Novedades de Still v%1$s</string>
     <string-array name="whats_new_items">
-        <item>• Nuevo estilo visual Incienso: varilla horizontal sobre lecho de ceniza en 3D (con modo 2D automático), consumo lineal durante toda la duración, brasa cálida, estela de ceniza y humo ligero; disponible en Ajustes y presets.</item>
-        <item>• Vela renovada: derretimiento orgánico único en cada sesión (borde asimétrico, gotas y charco de cera constantes tras pausa, reanudación, rotación y vuelta a la app), cera apagada fría y mate sin brillos en el borde, consumo lineal hasta 00:00 con apagado completo y humo final, e inicio fluido en modo ∞.</item>
-        <item>• Fluidez, temas y batería: detención completa del bucle gráfico en reposo, pausa y al finalizar, actualización más ligera durante la sesión y contraste equilibrado en todos los temas estacionales.</item>
-        <item>• Corrección en Wear OS: los botones − y + para ajustar la duración se mantienen coherentes en reposo, incluidos los cambios hacia y desde el modo ∞, evitando guardar por error sesiones breves no iniciadas.</item>
+        <item>• Historial de sesiones renovado: filtros por práctica (Todas, Meditación, Respiración, 5 Ritos), reparto de minutos, gráfico de las últimas 4 semanas, vistas Calendario y Lista, notas breves editables por sesión, etiquetas Reloj/Teléfono en nuevas sesiones, tarjeta unificada para 5 Ritos + Meditación con borrado selectivo, copia CSV ampliada retrocompatible e icono correcto de reloj en Google Health Connect para sesiones de Wear OS.</item>
+        <item>• Respiración guiada: cierre automático del último ciclo al vencer el temporizador (hasta +10 s, etiqueta Último ciclo), cuenta regresiva de voz en los últimos 2–3 segundos antes de cada cambio de fase en el teléfono cuando la Guía de voz sin conexión está activa y vibración diferenciada para la pausa con pulmones vacíos en teléfono y Wear OS.</item>
+        <item>• 5 Ritos Tibetanos: nueva subfase Prepárate en los últimos 4 segundos de pausa entre ritos (en pausas de 8 s o más) con vibración dedicada y transición animada, conteo de voz desde 1 con cola fiable en el teléfono y guardado de 5 Ritos + Meditación como dos sesiones contiguas enlazadas en teléfono y Wear OS.</item>
+        <item>• Reloj de arena solo de vidrio: diseño minimalista sin armazón con ampolla cerrada de vidrio soplado, reflejos suaves y sutil sombra y cáustica de apoyo (con modo 2D coherente).</item>
+        <item>• Rueda Zen (ondas de agua) realista: física y acabado del agua renovados con ondas gravito-capilares, reflejos de la gota y la luz, cáusticas sutiles en el borde y centro oscuro de alto contraste (con modo 2D coherente).</item>
     </string-array>
+    <string name="stats_filter_all">Todas</string>
+    <string name="stats_view_calendar">Calendario</string>
+    <string name="stats_view_list">Lista</string>
+    <string name="stats_source_watch">Reloj</string>
+    <string name="stats_source_phone">Teléfono</string>
+    <string name="stats_steps_format">%1$d pasos</string>
+    <string name="stats_breakdown_title">Por práctica</string>
+    <string name="stats_breakdown_item_format">%1$d min (%2$d%%)</string>
+    <string name="stats_chart_4weeks_title">Últimas 4 semanas</string>
+    <string name="stats_chart_empty">Ninguna sesión en las últimas 4 semanas.</string>
+    <string name="stats_list_empty_filtered">No hay sesiones para este filtro.</string>
+    <string name="stats_note_add">Añadir nota</string>
+    <string name="stats_note_edit">Editar nota</string>
+    <string name="stats_note_dialog_title">Nota de sesión</string>
+    <string name="stats_note_placeholder">Escribe una nota breve…</string>
+    <string name="stats_note_clear">Borrar</string>
+    <string name="stats_note_counter">%1$d / %2$d</string>
+    <string name="dialog_delete_chained_title">Eliminar sesión enlazada</string>
+    <string name="dialog_delete_chained_message">Elige qué parte eliminar del historial local y de Google Health Connect.</string>
+    <string name="dialog_delete_only_part">Eliminar solo %1$s (%2$d min)</string>
+    <string name="dialog_delete_both_parts">Eliminar ambas (%1$d min)</string>
+    <string name="breathing_last_cycle">Último ciclo</string>
 </resources>

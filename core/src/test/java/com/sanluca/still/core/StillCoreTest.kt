@@ -74,4 +74,119 @@ class StillCoreTest {
         org.junit.Assert.assertArrayEquals(longArrayOf(0L, 220L), buildFallbackGongTimings(0))
         org.junit.Assert.assertArrayEquals(longArrayOf(0L, 220L, 750L, 220L, 750L, 220L), buildFallbackGongTimings(9))
     }
+
+    @Test
+    fun splitChainedSessionSegments_normalSession_returnsSingleUnchangedSegment() {
+        val end = 1_700_001_000L
+        val meditation = splitChainedSessionSegments(
+            practiceMode = PracticeMode.MEDITATION,
+            isChainedMeditation = false,
+            totalDurationSec = 600,
+            guidedActualElapsedMs = 0L,
+            meditationElapsedSec = 0,
+            endEpochSec = end
+        )
+        assertEquals(
+            listOf(SessionSegment(PracticeMode.MEDITATION, 600, end - 600L, end)),
+            meditation
+        )
+
+        val ritesOnly = splitChainedSessionSegments(
+            practiceMode = PracticeMode.FIVE_RITES,
+            isChainedMeditation = false,
+            totalDurationSec = 180,
+            guidedActualElapsedMs = 180_500L,
+            meditationElapsedSec = 0,
+            endEpochSec = end
+        )
+        assertEquals(
+            listOf(SessionSegment(PracticeMode.FIVE_RITES, 180, end - 180L, end)),
+            ritesOnly
+        )
+
+        val tooShort = splitChainedSessionSegments(
+            practiceMode = PracticeMode.MEDITATION,
+            isChainedMeditation = false,
+            totalDurationSec = 9,
+            guidedActualElapsedMs = 0L,
+            meditationElapsedSec = 0,
+            endEpochSec = end
+        )
+        assertTrue(tooShort.isEmpty())
+    }
+
+    @Test
+    fun splitChainedSessionSegments_completeChainedFiveRites_returnsTwoContiguousSegments() {
+        val end = 1_700_001_000L
+        val segments = splitChainedSessionSegments(
+            practiceMode = PracticeMode.FIVE_RITES,
+            isChainedMeditation = true,
+            totalDurationSec = 810,
+            guidedActualElapsedMs = 180_700L, // 180s reali (coerente con floor /1000L)
+            meditationElapsedSec = 630,       // 600s + 30s overtime
+            endEpochSec = end
+        )
+
+        assertEquals(2, segments.size)
+        val rites = segments[0]
+        val meditation = segments[1]
+        assertEquals(PracticeMode.FIVE_RITES, rites.practiceMode)
+        assertEquals(180, rites.durationSec)
+        assertEquals(end - 810L, rites.startEpochSec)
+        assertEquals(end - 630L, rites.endEpochSec)
+
+        assertEquals(PracticeMode.MEDITATION, meditation.practiceMode)
+        assertEquals(630, meditation.durationSec)
+        assertEquals(end - 630L, meditation.startEpochSec)
+        assertEquals(end, meditation.endEpochSec)
+
+        // Contiguità esatta senza sovrapposizioni
+        assertEquals(rites.endEpochSec, meditation.startEpochSec)
+        assertEquals(rites.durationSec.toLong(), rites.endEpochSec - rites.startEpochSec)
+        assertEquals(meditation.durationSec.toLong(), meditation.endEpochSec - meditation.startEpochSec)
+    }
+
+    @Test
+    fun splitChainedSessionSegments_enforcesMinThresholdPerSegmentIndependently() {
+        val end = 1_700_001_000L
+
+        // Interruzione a <10s nella meditazione -> salva solo FIVE_RITES
+        val onlyRites = splitChainedSessionSegments(
+            practiceMode = PracticeMode.FIVE_RITES,
+            isChainedMeditation = true,
+            totalDurationSec = 185,
+            guidedActualElapsedMs = 180_000L,
+            meditationElapsedSec = 5,
+            endEpochSec = end
+        )
+        assertEquals(
+            listOf(SessionSegment(PracticeMode.FIVE_RITES, 180, end - 185L, end - 5L)),
+            onlyRites
+        )
+
+        // Riti saltati in <10s ma meditazione >=10s -> salva solo MEDITATION
+        val onlyMeditation = splitChainedSessionSegments(
+            practiceMode = PracticeMode.FIVE_RITES,
+            isChainedMeditation = true,
+            totalDurationSec = 304,
+            guidedActualElapsedMs = 4_900L,
+            meditationElapsedSec = 300,
+            endEpochSec = end
+        )
+        assertEquals(
+            listOf(SessionSegment(PracticeMode.MEDITATION, 300, end - 300L, end)),
+            onlyMeditation
+        )
+
+        // Entrambi <10s (anche se somma >= 10s) -> nessun record salvato
+        val neither = splitChainedSessionSegments(
+            practiceMode = PracticeMode.FIVE_RITES,
+            isChainedMeditation = true,
+            totalDurationSec = 12,
+            guidedActualElapsedMs = 6_000L,
+            meditationElapsedSec = 6,
+            endEpochSec = end
+        )
+        assertTrue(neither.isEmpty())
+    }
 }

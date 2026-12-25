@@ -192,8 +192,8 @@ internal fun generateCandleMeltProfile(sessionSeed: Long): CandleMeltProfile {
     for (slotIdx in 0 until dripCount) {
         val angle = angles[slotIdx]
         val rank = timeOrder[slotIdx]
-        val baseThreshold = 0.05f + (rank.toFloat() / (dripCount - 1).coerceAtLeast(1)) * 0.65f
-        val threshold = (baseThreshold + rng.nextRange(-0.025f, 0.025f)).coerceIn(0.04f, 0.74f)
+        val baseThreshold = 0.045f + (rank.toFloat() / (dripCount - 1).coerceAtLeast(1)) * 0.54f
+        val threshold = (baseThreshold + rng.nextRange(-0.025f, 0.025f)).coerceIn(0.04f, 0.64f)
 
         val angleDistToDip = abs(angle - crown.dipAngleRad)
         val nearDipBonus = (1f - (angleDistToDip / 1.15f).coerceIn(0f, 1f)) * 0.14f
@@ -207,9 +207,9 @@ internal fun generateCandleMeltProfile(sessionSeed: Long): CandleMeltProfile {
             CandleDripSpec(
                 angleRad = angle,
                 reach = reach,
-                scaleWidth = rng.nextRange(0.76f, 1.22f),
+                scaleWidth = rng.nextRange(1.15f, 1.55f),
                 threshold = threshold,
-                growthSpan = rng.nextRange(0.18f, 0.34f)
+                growthSpan = rng.nextRange(0.18f, 0.25f)
             )
         )
     }
@@ -238,14 +238,14 @@ internal fun generateCandleMeltProfile(sessionSeed: Long): CandleMeltProfile {
     }
     val specks = List(speckCount) { idx ->
         val angle = speckArcStart + idx * speckSlotWidth + speckSlotWidth * rng.nextRange(0.22f, 0.78f)
-        val radialDist = rng.nextRange(0.315f, 0.415f)
+        val radialDist = rng.nextRange(0.315f, 0.395f)
         val rank = speckOrder[idx]
         val threshold = (0.14f + (rank.toFloat() / (speckCount - 1).coerceAtLeast(1)) * 0.66f + rng.nextRange(-0.03f, 0.03f))
             .coerceIn(0.12f, 0.84f)
         CandleSpeckSpec(
             x = radialDist * cos(angle),
             z = radialDist * sin(angle),
-            radius = rng.nextRange(0.016f, 0.027f),
+            radius = rng.nextRange(0.020f, 0.032f),
             threshold = threshold
         )
     }
@@ -629,8 +629,8 @@ private fun CandlePreviewFallback(
         } else {
             listOf(Color(0xFFD5C5A6), Color(0xFFE1D4B8), Color(0xFFA89474))
         }
-        val rimMorph = (burnProgress / 0.80f).coerceIn(0f, 1f)
-        val rimReliefScale = h * 0.52f * (rimMorph * rimMorph * (3f - 2f * rimMorph))
+        val rimMorph = (burnProgress / 0.55f).coerceIn(0f, 1f)
+        val rimReliefScale = h * 0.95f * (rimMorph * rimMorph * (3f - 2f * rimMorph))
         val bodyPath = Path().apply {
             val steps = 16
             moveTo(leftX, bottomY)
@@ -655,20 +655,28 @@ private fun CandlePreviewFallback(
 
         // Poche colate semplici guidate dallo stesso seed della sessione
         if (burnProgress > 0.01f && profile.drips.isNotEmpty()) {
-            val dripColor = if (isLit) Color(0xFFF2E6CE) else Color(0xFFDDD0B6)
+            val dripColor = if (isLit) Color(0xFFFBF3E2) else Color(0xFFEBE0CA)
+            val dripShadowColor = Color(0x385A4322)
             val bodyHeight = (bottomY - topY).coerceAtLeast(1f)
             var drawn = 0
             for (spec in profile.drips) {
                 if (drawn >= 5) break
                 val raw = ((burnProgress - spec.threshold) / spec.growthSpan).coerceIn(0f, 1f)
                 if (raw <= 0.02f) continue
-                val growth = raw * raw * (3f - 2f * raw)
+                val growth = 1f - (1f - raw) * (1f - raw)
                 val normX = cos(spec.angleRad).coerceIn(-0.88f, 0.88f)
                 val dripX = cx + normX * (candleW * 0.44f)
                 val rimY = topY - evalCrownRimOffsetY(profile.crown, spec.angleRad) * rimReliefScale
                 val dripW = (candleW * 0.085f * spec.scaleWidth).coerceAtLeast(3f)
                 val dripH = (bodyHeight * spec.reach * growth * 0.72f).coerceAtMost((bottomY - rimY).coerceAtLeast(0f))
                 if (dripH > 3f) {
+                    val shadowOffset = (dripW * 0.18f).coerceAtLeast(1.2f)
+                    drawRoundRect(
+                        color = dripShadowColor,
+                        topLeft = Offset(dripX - dripW * 0.5f + shadowOffset, rimY + shadowOffset * 0.6f),
+                        size = Size(dripW, dripH),
+                        cornerRadius = CornerRadius(dripW * 0.5f, dripW * 0.5f)
+                    )
                     drawRoundRect(
                         color = dripColor,
                         topLeft = Offset(dripX - dripW * 0.5f, rimY),

@@ -614,6 +614,8 @@ private fun MeditationTimerScreen(
                 stateHolder.showStatsDialog ||
                 stateHolder.selectedCalendarDate != null ||
                 stateHolder.sessionToDelete != null ||
+                stateHolder.chainedSessionToDelete != null ||
+                stateHolder.sessionForNoteEdit != null ||
                 stateHolder.showGuideDialog ||
                 stateHolder.showWhatsNewDialog ||
                 stateHolder.showPrivacyDialog
@@ -768,7 +770,12 @@ private fun MeditationTimerScreen(
                     importHistoryLauncher.launch(
                         arrayOf("text/csv", "text/comma-separated-values", "application/csv", "text/plain")
                     )
-                }
+                },
+                selectedFilter = stateHolder.statsPracticeFilter,
+                onSelectFilter = { stateHolder.statsPracticeFilter = it },
+                onRequestDeleteSession = { stateHolder.sessionToDelete = it },
+                onRequestDeleteChainedSession = { stateHolder.chainedSessionToDelete = it },
+                onRequestEditNote = { stateHolder.sessionForNoteEdit = it }
             )
         }
 
@@ -776,9 +783,14 @@ private fun MeditationTimerScreen(
         stateHolder.selectedCalendarDate?.let { selectedDate ->
             StillDayDetailDialog(
                 selectedDate = selectedDate,
-                sessionHistoryList = stateHolder.sessionHistoryList,
+                sessionHistoryList = filterHistoryEntries(
+                    stateHolder.sessionHistoryList,
+                    stateHolder.statsPracticeFilter
+                ),
                 onRequestDeleteSession = { stateHolder.sessionToDelete = it },
-                onDismiss = { stateHolder.selectedCalendarDate = null }
+                onDismiss = { stateHolder.selectedCalendarDate = null },
+                onRequestDeleteChainedSession = { stateHolder.chainedSessionToDelete = it },
+                onRequestEditNote = { stateHolder.sessionForNoteEdit = it }
             )
         }
 
@@ -788,6 +800,26 @@ private fun MeditationTimerScreen(
                 session = session,
                 onConfirmDelete = { stateHolder.deleteLoggedSession(session) },
                 onDismiss = { stateHolder.sessionToDelete = null }
+            )
+        }
+
+        // --- POPUP 2B: CONFERMA CANCELLAZIONE SESSIONE CONCATENATA ---
+        stateHolder.chainedSessionToDelete?.let { chained ->
+            StillDeleteChainedSessionDialog(
+                chained = chained,
+                onDeleteFirstOnly = { stateHolder.deleteLoggedSessions(listOf(chained.first)) },
+                onDeleteSecondOnly = { stateHolder.deleteLoggedSessions(listOf(chained.second)) },
+                onDeleteBoth = { stateHolder.deleteLoggedSessions(chained.entries) },
+                onDismiss = { stateHolder.chainedSessionToDelete = null }
+            )
+        }
+
+        // --- POPUP 3: EDITOR NOTA SESSIONE ---
+        stateHolder.sessionForNoteEdit?.let { session ->
+            StillEditSessionNoteDialog(
+                session = session,
+                onSaveNote = { newNote -> stateHolder.saveSessionNote(session, newNote) },
+                onDismiss = { stateHolder.sessionForNoteEdit = null }
             )
         }
 

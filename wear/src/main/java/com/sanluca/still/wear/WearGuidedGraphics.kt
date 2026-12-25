@@ -2,6 +2,7 @@
 
 package com.sanluca.still.wear
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -14,8 +15,12 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -518,10 +523,13 @@ internal fun WearSumiEPoseSilhouette(
     val nearColor = LocalStillColors.current.titleColor
     val groundColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
 
-    val isRestStage = !isInitialState && !isPreparing && !isOvertime &&
-        (snapshot?.stage == FiveRitesStage.REST || snapshot?.stage == FiveRitesStage.COMPLETED)
+    val isRestPreparing = !isInitialState && !isPreparing && !isOvertime &&
+        snapshot?.stage == FiveRitesStage.REST && snapshot.isRestPreparing
+    val isRestHandsOnHips = !isInitialState && !isPreparing && !isOvertime &&
+        ((snapshot?.stage == FiveRitesStage.REST && !snapshot.isRestPreparing) ||
+            snapshot?.stage == FiveRitesStage.COMPLETED)
 
-    val idleMotion = if (isInitialState || isPreparing || isOvertime || isRestStage) {
+    val idleMotion = if (isInitialState || isPreparing || isOvertime || isRestHandsOnHips) {
         val transition = rememberInfiniteTransition(label = "wear_sumie_idle")
         val anim by transition.animateFloat(
             initialValue = 0f,
@@ -539,7 +547,8 @@ internal fun WearSumiEPoseSilhouette(
 
     val rawPhase = when {
         isInitialState -> if (previewRite == TibetanRite.RITE_1) idleMotion else idleMotion * 0.80f
-        isPreparing || isOvertime || isRestStage || snapshot == null -> idleMotion
+        isRestPreparing -> 0f
+        isPreparing || isOvertime || isRestHandsOnHips || snapshot == null -> idleMotion
         else -> snapshot.movementPhase
     }
 
@@ -550,22 +559,51 @@ internal fun WearSumiEPoseSilhouette(
     )
 
     val displayedRite: TibetanRite? = when {
-        isPreparing || isOvertime || isRestStage -> null
+        isPreparing || isOvertime || isRestHandsOnHips -> null
+        isRestPreparing -> snapshot.nextRite ?: snapshot.currentRite
         isInitialState || snapshot == null -> previewRite
         else -> snapshot.currentRite
     }
 
-    val pose: BodySilhouettePose = when {
-        isRestStage -> PoseLibrary.restHandsOnHipsPose(breathWave = animatedPhase)
+    val targetPose: BodySilhouettePose = when {
+        isRestPreparing && displayedRite != null -> PoseLibrary.evaluateRitePose(displayedRite, 0f)
+        isRestHandsOnHips -> PoseLibrary.restHandsOnHipsPose(breathWave = animatedPhase)
         isPreparing || isOvertime -> PoseLibrary.neutralStandingPose(breathWave = animatedPhase)
         displayedRite != null -> PoseLibrary.evaluateRitePose(displayedRite, animatedPhase)
         else -> PoseLibrary.neutralStandingPose(breathWave = animatedPhase)
     }
 
+    val stageMorphKey = Triple(displayedRite, isRestHandsOnHips, isRestPreparing)
+    val morphProgress = remember { Animatable(1f) }
+    var morphFromPose by remember { mutableStateOf<BodySilhouettePose?>(null) }
+    val lastObservedPoseRef = remember { arrayOf(targetPose) }
+    val lastMorphKeyRef = remember { arrayOf(stageMorphKey) }
+
+    LaunchedEffect(stageMorphKey) {
+        if (stageMorphKey != lastMorphKeyRef[0]) {
+            morphFromPose = lastObservedPoseRef[0]
+            lastMorphKeyRef[0] = stageMorphKey
+            morphProgress.snapTo(0f)
+            morphProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 380, easing = FastOutSlowInEasing)
+            )
+            morphFromPose = null
+        }
+    }
+
+    val pose: BodySilhouettePose = morphFromPose?.let { from ->
+        val t = morphProgress.value.coerceIn(0f, 1f)
+        if (t < 1f) PoseLibrary.interpolatePose(from, targetPose, t) else targetPose
+    } ?: targetPose
+    SideEffect {
+        lastObservedPoseRef[0] = pose
+    }
+
     val accentColor = when {
-        isPreparing -> prepColor
+        isPreparing || isRestPreparing -> prepColor
         isOvertime -> overtimeColor
-        isRestStage -> tertiaryColor
+        isRestHandsOnHips -> tertiaryColor
         else -> primaryColor
     }
 
@@ -586,8 +624,8 @@ internal fun WearSumiEPoseSilhouette(
             farColor = nearColor.copy(alpha = (pose.farLayerAlpha * 0.58f).coerceIn(0.24f, 0.58f)),
             groundColor = groundColor,
             accentGlowColor = accentColor,
-            isRiteOneSpin = displayedRite == TibetanRite.RITE_1,
-            isRestBreathAura = isRestStage,
+            isRiteOneSpin = displayedRite == TibetanRite.RITE_1 && !isRestPreparing,
+            isRestBreathAura = isRestHandsOnHips,
             restBreathWave = animatedPhase,
             scratchPath = scratchPath
         )

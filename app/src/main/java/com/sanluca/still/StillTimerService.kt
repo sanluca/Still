@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import android.os.SystemClock
+import android.util.Log
 import com.sanluca.still.core.ALERT_MODE_BOTH
 import com.sanluca.still.core.ALERT_MODE_SOUND
 import com.sanluca.still.core.ALERT_MODE_VIBRATION
@@ -18,6 +19,8 @@ import com.sanluca.still.core.BreathingConfig
 import com.sanluca.still.core.BreathingEngine
 import com.sanluca.still.core.BreathingPattern
 import com.sanluca.still.core.BreathingSnapshot
+import com.sanluca.still.core.computeEffectiveBreathingDurationMs
+import com.sanluca.still.core.FIVE_RITES_REST_PREPARE_SEC
 import com.sanluca.still.core.FiveRitesConfig
 import com.sanluca.still.core.FiveRitesEngine
 import com.sanluca.still.core.FiveRitesSnapshot
@@ -692,18 +695,38 @@ class StillTimerService : Service() {
         shouldPlaySound: Boolean,
         volumePercent: Int,
         text: String,
-        delayMs: Long = 0L
+        delayMs: Long = 0L,
+        followUpText: String? = null
     ) {
         delayedTtsJob?.cancel()
         delayedTtsJob = null
         if (!currentGuidedTtsEnabled || !shouldPlaySound || !isTimerRunning) return
+        val coach = getOrCreateTtsCoach()
         if (delayMs <= 0L) {
-            getOrCreateTtsCoach().speak(text = text, volumePercent = volumePercent, flush = true)
+            if (BuildConfig.DEBUG) {
+                Log.d(
+                    "StillTimerService",
+                    "TTS immediate: text='$text' followUp='${followUpText.orEmpty()}'"
+                )
+            }
+            coach.speak(text = text, volumePercent = volumePercent, flush = true)
+            if (!followUpText.isNullOrBlank()) {
+                coach.speak(text = followUpText, volumePercent = volumePercent, flush = false)
+            }
         } else {
             delayedTtsJob = serviceScope.launch {
                 delay(delayMs)
                 if (isActive && currentGuidedTtsEnabled && isTimerRunning) {
-                    getOrCreateTtsCoach().speak(text = text, volumePercent = volumePercent, flush = true)
+                    if (BuildConfig.DEBUG) {
+                        Log.d(
+                            "StillTimerService",
+                            "TTS delayed(${delayMs}ms): text='$text' followUp='${followUpText.orEmpty()}'"
+                        )
+                    }
+                    coach.speak(text = text, volumePercent = volumePercent, flush = true)
+                    if (!followUpText.isNullOrBlank()) {
+                        coach.speak(text = followUpText, volumePercent = volumePercent, flush = false)
+                    }
                 }
             }
         }
@@ -721,13 +744,17 @@ class StillTimerService : Service() {
         }
     }
 
-    private suspend fun runPreparationPhase(prepSeconds: Int): Boolean {
+    private suspend fun runPreparationPhase(
+        prepSeconds: Int,
+        onRemainingSecond: ((Int) -> Unit)? = null
+    ): Boolean {
         if (prepSeconds <= 0) {
             isInPreparationPhase = false
             return isTimerRunning
         }
         isInPreparationPhase = true
         val prepEndRealtime = SystemClock.elapsedRealtime() + prepSeconds * 1000L
+        var lastNotifiedSec = -1
         while (isTimerRunning) {
             val remainingMs = prepEndRealtime - SystemClock.elapsedRealtime()
             if (remainingMs <= 0L) break
@@ -737,6 +764,10 @@ class StillTimerService : Service() {
                     isPreparing = true,
                     prepLeftSeconds = remainingSec
                 )
+            }
+            if (remainingSec != lastNotifiedSec) {
+                lastNotifiedSec = remainingSec
+                onRemainingSecond?.invoke(remainingSec)
             }
             delay(minOf(250L, remainingMs))
         }
@@ -1076,9 +1107,22 @@ class StillTimerService : Service() {
             enableDoNotDisturb(this)
         }
 
+        val effectiveBreathingMs = computeEffectiveBreathingDurationMs(normConfig)
+        val wakeLockPlannedSec = if (normConfig.isUnlimited) {
+            -1
+        } else {
+            ceil(effectiveBreathingMs / 1000.0).toInt().coerceAtLeast(1) + safeFollowUp
+        }
+        if (BuildConfig.DEBUG && !normConfig.isUnlimited && effectiveBreathingMs > normConfig.totalDurationMs) {
+            Log.d(
+                "StillTimerService",
+                "Breathing last-cycle extension: planned=${normConfig.totalDurationMs}ms -> effective=${effectiveBreathingMs}ms (${normConfig.pattern.id})"
+            )
+        }
+
         acquireWakeLock(
             computeGuidedWakeLockTimeoutMs(
-                plannedSeconds = totalPlannedSec,
+                plannedSeconds = wakeLockPlannedSec,
                 prepSeconds = prepSeconds,
                 marginMs = WAKELOCK_MARGIN_MS
             )
@@ -1179,6 +1223,8 @@ class StillTimerService : Service() {
                     null
                 }
                 var lastWakeLockRenewSec = 0
+                val countdownTracker = BreathingCountdownCueTracker()
+                var loggedFinishingLastCycle = false
 
                 while (isTimerRunning) {
                     val elapsedMs = (startOffsetMs + (SystemClock.elapsedRealtime() - baseRealtimeMs)).coerceAtLeast(0L)
@@ -1192,6 +1238,16 @@ class StillTimerService : Service() {
                     val transition = BreathingEngine.detectTransition(previousSnapshot, snapshot)
                     val isInitialEvaluation = previousSnapshot == null
                     previousSnapshot = snapshot
+
+                    if (snapshot.isFinishingLastCycle && !loggedFinishingLastCycle) {
+                        loggedFinishingLastCycle = true
+                        if (BuildConfig.DEBUG) {
+                            Log.d(
+                                "StillTimerService",
+                                "Breathing finishing last cycle at elapsed=${snapshot.elapsedMs}ms (phase=${snapshot.phase}, rem=${snapshot.phaseRemainingSec}s)"
+                            )
+                        }
+                    }
 
                     val displaySec = if (snapshot.isUnlimited) {
                         (snapshot.elapsedMs / 1000L).toInt()
@@ -1212,7 +1268,7 @@ class StillTimerService : Service() {
                         isGuidedCompleted = snapshot.isCompleted
                     )
 
-                    if (transition.sessionCompleted || snapshot.isCompleted) {
+                    if (snapshot.isCompleted && !snapshot.isFinishingLastCycle) {
                         if (safeFollowUp > 0) {
                             updateNotification(getString(R.string.notification_meditating))
                             acquireWakeLock(safeFollowUp * 1000L + WAKELOCK_MARGIN_MS)
@@ -1282,6 +1338,38 @@ class StillTimerService : Service() {
                         )
                     } else {
                         pendingInitialBellTtsDelay = false
+                        if (currentGuidedTtsEnabled && shouldPlaySound && isTimerRunning) {
+                            val coach = getOrCreateTtsCoach()
+                            val isBusy = coach.isSpeaking() || (delayedTtsJob?.isActive == true)
+                            val (decision, number) = countdownTracker.evaluate(
+                                snapshot = snapshot,
+                                phaseChangedOnTick = false,
+                                isCoachSpeaking = isBusy
+                            )
+                            when (decision) {
+                                BreathingCountdownDecision.SPEAK -> if (number != null) {
+                                    if (BuildConfig.DEBUG) {
+                                        Log.d(
+                                            "StillTimerService",
+                                            "Breathing countdown TTS: '$number' (cycle=${snapshot.currentCycle}, phase=${snapshot.phase})"
+                                        )
+                                    }
+                                    coach.speak(
+                                        text = number.toString(),
+                                        volumePercent = gongVolume,
+                                        flush = false,
+                                        enqueueIfInitializing = false
+                                    )
+                                }
+                                BreathingCountdownDecision.SKIPPED_SPEAKING -> if (BuildConfig.DEBUG) {
+                                    Log.d(
+                                        "StillTimerService",
+                                        "Breathing countdown TTS skipped (busy): '$number' (cycle=${snapshot.currentCycle}, phase=${snapshot.phase})"
+                                    )
+                                }
+                                BreathingCountdownDecision.NONE -> Unit
+                            }
+                        }
                     }
 
                     delay(GUIDED_TICK_MS)
@@ -1401,7 +1489,34 @@ class StillTimerService : Service() {
 
         timerJob = serviceScope.launch {
             try {
-                if (!runPreparationPhase(prepSeconds)) return@launch
+                var announcedFirstRiteDuringPrep = false
+                val canAnnounceFirstRiteInPrep = !isResume &&
+                    !resumeInChainedMeditation &&
+                    prepSeconds >= FIVE_RITES_REST_PREPARE_SEC &&
+                    !initialSnapshot.isTimedRite
+                if (!runPreparationPhase(prepSeconds) { remainingSec ->
+                        if (canAnnounceFirstRiteInPrep &&
+                            !announcedFirstRiteDuringPrep &&
+                            remainingSec <= FIVE_RITES_REST_PREPARE_SEC &&
+                            currentGuidedTtsEnabled &&
+                            shouldPlaySound
+                        ) {
+                            announcedFirstRiteDuringPrep = true
+                            val prepCue = FiveRitesTtsCue.PrepareNextRite(initialSnapshot.currentRite)
+                            if (BuildConfig.DEBUG) {
+                                Log.d(
+                                    "StillTimerService",
+                                    "FiveRites prep TTS (${remainingSec}s left): $prepCue"
+                                )
+                            }
+                            speakGuidedCueIfEnabled(
+                                shouldPlaySound = shouldPlaySound,
+                                volumePercent = gongVolume,
+                                text = formatFiveRitesTtsCue(this@StillTimerService, prepCue)
+                            )
+                        }
+                    }
+                ) return@launch
 
                 val activeSessionStartMs = initialSessionStartMs ?: System.currentTimeMillis()
                 _timerState.value = _timerState.value.copy(
@@ -1459,9 +1574,21 @@ class StillTimerService : Service() {
                             guidedStageJumpDeltaMs.get()
                         ).coerceAtLeast(0L)
 
+                    val isFirstActiveTick = previousSnapshot == null
                     val snapshot = FiveRitesEngine.evaluate(normConfig, elapsedMs)
                     val transition = FiveRitesEngine.detectTransition(previousSnapshot, snapshot, normConfig)
                     previousSnapshot = snapshot
+
+                    if (BuildConfig.DEBUG &&
+                        (transition.events.isNotEmpty() || transition.ttsCue != null || transition.followUpTtsCue != null)
+                    ) {
+                        Log.d(
+                            "StillTimerService",
+                            "FiveRites transition: stage=${snapshot.stage} rite=${snapshot.currentRite.number} " +
+                                "rep=${snapshot.currentRep}/${snapshot.targetReps} restPrep=${snapshot.isRestPreparing} " +
+                                "events=${transition.events} tts=${transition.ttsCue} followUp=${transition.followUpTtsCue}"
+                        )
+                    }
 
                     val guidedRemainingSec = ceil(
                         (snapshot.totalDurationMs - snapshot.elapsedMs).coerceAtLeast(0L) / 1000.0
@@ -1564,12 +1691,29 @@ class StillTimerService : Service() {
                             }
                         }
 
-                        transition.ttsCue?.let { cue ->
+                        val primaryCue: FiveRitesTtsCue?
+                        val followUpCue: FiveRitesTtsCue?
+                        if (isFirstActiveTick &&
+                            announcedFirstRiteDuringPrep &&
+                            transition.ttsCue is FiveRitesTtsCue.StartRite &&
+                            transition.followUpTtsCue != null
+                        ) {
+                            primaryCue = transition.followUpTtsCue
+                            followUpCue = null
+                        } else {
+                            primaryCue = transition.ttsCue
+                            followUpCue = transition.followUpTtsCue
+                        }
+
+                        primaryCue?.let { cue ->
                             speakGuidedCueIfEnabled(
                                 shouldPlaySound = shouldPlaySound,
                                 volumePercent = gongVolume,
                                 text = formatFiveRitesTtsCue(this@StillTimerService, cue),
-                                delayMs = computeTtsCueDelayMs(bellPlayedOnTick = bellPlayedOnTick)
+                                delayMs = computeTtsCueDelayMs(bellPlayedOnTick = bellPlayedOnTick),
+                                followUpText = followUpCue?.let { nextCue ->
+                                    formatFiveRitesTtsCue(this@StillTimerService, nextCue)
+                                }
                             )
                         }
                     }

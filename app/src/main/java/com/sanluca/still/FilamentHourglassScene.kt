@@ -58,14 +58,14 @@ internal data class FilamentHourglassRenderState(
 )
 
 /**
- * Cache process-wide dei pacchetti binari .filamat della clessidra compilati una sola volta.
+ * Cache process-wide dei pacchetti binari .filamat della clessidra solo vetro compilati una sola volta.
  */
 internal object FilamentHourglassMaterialCache {
 
     internal class CompiledPackages(
-        val wood: ByteArray,
         val sand: ByteArray,
-        val glass: ByteArray
+        val glass: ByteArray,
+        val groundShadow: ByteArray
     )
 
     @Volatile
@@ -76,86 +76,15 @@ internal object FilamentHourglassMaterialCache {
         return FilamentCandleMaterialCache.withMaterialBuilder {
             cachedPackages?.let { return@withMaterialBuilder it }
             CompiledPackages(
-                wood = buildWoodMaterialPackage(),
                 sand = buildSandMaterialPackage(),
-                glass = buildGlassMaterialPackage()
+                glass = buildGlassMaterialPackage(),
+                groundShadow = buildGroundShadowMaterialPackage()
             ).also { cachedPackages = it }
         }
     }
 
     private fun extractBytes(pkg: MaterialPackage, label: String): ByteArray =
         extractFilamatBytes(pkg, label)
-
-    private fun buildWoodMaterialPackage(): ByteArray {
-        val pkg = MaterialBuilder()
-            .name("still_hourglass_wood_pbr")
-            .platform(MaterialBuilder.Platform.MOBILE)
-            .targetApi(MaterialBuilder.TargetApi.OPENGL)
-            .optimization(MaterialBuilder.Optimization.NONE)
-            .shading(MaterialBuilder.Shading.LIT)
-            .blending(MaterialBuilder.BlendingMode.OPAQUE)
-            .flipUV(false)
-            .require(MaterialBuilder.VertexAttribute.UV0)
-            .uniformParameter(MaterialBuilder.UniformType.FLOAT3, "woodColor")
-            .uniformParameter(MaterialBuilder.UniformType.FLOAT, "isPillar")
-            .material(
-                """
-                float hash31(float3 p) {
-                    p = fract(p * 0.1031);
-                    p += dot(p, p.yzx + 33.33);
-                    return fract((p.x + p.y) * p.z);
-                }
-
-                float noise3(float3 p) {
-                    float3 i = floor(p);
-                    float3 f = fract(p);
-                    float3 u = f * f * (3.0 - 2.0 * f);
-                    float n000 = hash31(i + float3(0.0, 0.0, 0.0));
-                    float n100 = hash31(i + float3(1.0, 0.0, 0.0));
-                    float n010 = hash31(i + float3(0.0, 1.0, 0.0));
-                    float n110 = hash31(i + float3(1.0, 1.0, 0.0));
-                    float n001 = hash31(i + float3(0.0, 0.0, 1.0));
-                    float n101 = hash31(i + float3(1.0, 0.0, 1.0));
-                    float n011 = hash31(i + float3(0.0, 1.0, 1.0));
-                    float n111 = hash31(i + float3(1.0, 1.0, 1.0));
-                    float nx00 = mix(n000, n100, u.x);
-                    float nx10 = mix(n010, n110, u.x);
-                    float nx01 = mix(n001, n101, u.x);
-                    float nx11 = mix(n011, n111, u.x);
-                    float nxy0 = mix(nx00, nx10, u.y);
-                    float nxy1 = mix(nx01, nx11, u.y);
-                    return mix(nxy0, nxy1, u.z);
-                }
-
-                void material(inout MaterialInputs material) {
-                    prepareMaterial(material);
-                    float3 wp = getWorldPosition();
-                    float2 uv = getUV0();
-
-                    // Venatura calda di legno tornito e lucidato a cera d'api
-                    float n = noise3(wp * 16.0) * 0.65 + noise3(wp * 44.0) * 0.35;
-                    float ringCoord = mix(length(wp.xz) * 42.0, wp.y * 28.0, materialParams.isPillar);
-                    float grain = 0.5 + 0.5 * sin(ringCoord + n * 4.5);
-
-                    float3 warmHighlight = mix(materialParams.woodColor, float3(0.85, 0.62, 0.32), 0.22);
-                    float3 baseWood = mix(materialParams.woodColor * 0.42, warmHighlight * 0.92, grain);
-
-                    // Leggero accento lucido sui bordi torniti (anelli/collari)
-                    float bevelGlow = smoothstep(0.70, 0.98, uv.x);
-                    baseWood = mix(baseWood, warmHighlight * 1.05, bevelGlow * 0.24);
-
-                    material.baseColor = float4(baseWood, 1.0);
-                    material.metallic = 0.06;
-                    material.roughness = 0.28 + 0.16 * n;
-                    material.reflectance = 0.55;
-                    material.clearCoat = 0.46;
-                    material.clearCoatRoughness = 0.16 + 0.08 * n;
-                }
-                """.trimIndent()
-            )
-            .build()
-        return extractBytes(pkg, "wood")
-    }
 
     private fun buildSandMaterialPackage(): ByteArray {
         val pkg = MaterialBuilder()
@@ -244,7 +173,7 @@ internal object FilamentHourglassMaterialCache {
             .optimization(MaterialBuilder.Optimization.NONE)
             .shading(MaterialBuilder.Shading.LIT)
             .blending(MaterialBuilder.BlendingMode.TRANSPARENT)
-            .doubleSided(false)
+            .doubleSided(true)
             .depthWrite(false)
             .flipUV(false)
             .require(MaterialBuilder.VertexAttribute.UV0)
@@ -252,6 +181,7 @@ internal object FilamentHourglassMaterialCache {
             .uniformParameter(MaterialBuilder.UniformType.FLOAT3, "camPos")
             .uniformParameter(MaterialBuilder.UniformType.FLOAT2, "invRotCS")
             .uniformParameter(MaterialBuilder.UniformType.FLOAT, "overtimeMix")
+            .uniformParameter(MaterialBuilder.UniformType.FLOAT, "isBackPass")
             .material(
                 """
                 void material(inout MaterialInputs material) {
@@ -265,7 +195,7 @@ internal object FilamentHourglassMaterialCache {
                     float2 localXY = float2(wp.x * c - wp.y * s, wp.x * s + wp.y * c);
                     float3 localP = float3(localXY.x, localXY.y, wp.z);
 
-                    // Ricostruzione esatta della normale esterna del vetro soffiato
+                    // Ricostruzione analitica della normale esterna (esatta anche sui poli dove uv.x = 0, uv.y = +-1)
                     float2 radDir = normalize(float2(localP.x, localP.z) + float2(0.0, 1e-5));
                     float3 localN = normalize(float3(radDir.x * uv.x, uv.y, radDir.y * uv.x));
 
@@ -275,47 +205,130 @@ internal object FilamentHourglassMaterialCache {
                         -localN.x * s + localN.y * c,
                         localN.z
                     ));
+
+                    // Per backGlassEntity (CullingMode.FRONT) nega la normale verso l'interno/camera e usa abs(dot)
+                    float isBack = materialParams.isBackPass;
+                    float3 orientedN = mix(worldN, -worldN, isBack);
                     float3 viewDir = normalize(materialParams.camPos - wp);
-                    float ndotv = clamp(abs(dot(worldN, viewDir)), 0.0, 1.0);
+                    float ndotv = clamp(abs(dot(orientedN, viewDir)), 0.0, 1.0);
 
-                    // Effetto Fresnel fisico del cristallo soffiato: centro trasparentissimo, bordi luminosi
-                    float fresnel = pow(1.0 - ndotv, 2.55);
+                    // Fresnel fisico a doppia componente: bordo cristallo netto + curva parete morbida
+                    float fresnelEdge = pow(1.0 - ndotv, 3.45);
+                    float fresnelBody = pow(1.0 - ndotv, 1.85);
+                    float fresnelFront = fresnelBody * 0.34 + fresnelEdge * 0.78;
+                    float fresnelBack = pow(1.0 - ndotv, 2.35);
 
-                    // Due riflessi morbidi da softbox da studio lungo la curvatura sinistra e destra delle ampolle
-                    float3 keyLightDir = normalize(float3(-0.62, 0.42, 0.66));
-                    float3 rimLightDir = normalize(float3(0.72, 0.25, 0.64));
-                    float3 hKey = normalize(keyLightDir + viewDir);
-                    float3 hRim = normalize(rimLightDir + viewDir);
-                    float specKey = pow(max(dot(worldN, hKey), 0.0), 56.0) * 0.85;
-                    float specRim = pow(max(dot(worldN, hRim), 0.0), 34.0) * 0.34;
+                    // Due fasce verticali morbide stile softbox da studio lungo la doppia curvatura del vetro
+                    float3 softboxL = normalize(float3(-0.66, 0.26, 0.70));
+                    float3 hL = normalize(softboxL + viewDir);
+                    float3 diffL = orientedN - hL;
+                    float3 scaledL = float3(diffL.x * 1.15, diffL.y * 0.42, diffL.z * 1.15);
+                    float stripLeft = exp(-dot(scaledL, scaledL) * 22.0) * smoothstep(0.0, 0.25, dot(orientedN, hL));
+                    float glintLeft = pow(max(dot(orientedN, hL), 0.0), 96.0) * 0.48;
 
-                    // Anello di spessore ottico attorno alla strozzatura centrale (collo)
-                    float neckBand = exp(-abs(localP.y) * 28.0) * 0.38;
+                    float3 softboxR = normalize(float3(0.74, 0.18, 0.65));
+                    float3 hR = normalize(softboxR + viewDir);
+                    float3 diffR = orientedN - hR;
+                    float3 scaledR = float3(diffR.x * 1.25, diffR.y * 0.48, diffR.z * 1.25);
+                    float stripRight = exp(-dot(scaledR, scaledR) * 28.0) * smoothstep(0.0, 0.25, dot(orientedN, hR)) * 0.46;
 
-                    float3 rimColor = mix(
-                        mix(materialParams.glassTint, float3(0.96, 0.98, 1.0), 0.48),
-                        materialParams.glassTint * 1.25,
-                        materialParams.overtimeMix
+                    // Spessore ottico del vetro borosilicato su collo, calotta e anello di appoggio
+                    float absY = abs(localP.y);
+                    float radialDist = length(localP.xz);
+                    float neckBand = exp(-absY * 26.0) * 0.34;
+                    float endCapBand = smoothstep(0.56, 0.69, absY) * (0.20 + 0.38 * fresnelEdge);
+                    float flatRimRing = smoothstep(0.655, 0.690, absY) * smoothstep(0.11, 0.21, radialDist) * 0.34;
+
+                    // Tinta cristallina leggibile su tutti i temi scuri (incluso Autumn #7AA88F)
+                    float3 neutralCrystal = mix(materialParams.glassTint, float3(0.95, 0.98, 1.0), 0.62);
+                    float3 rimColor = mix(neutralCrystal, mix(materialParams.glassTint, float3(1.0, 0.94, 0.86), 0.28) * 1.22, materialParams.overtimeMix);
+
+                    // Pass frontale (CullingMode.BACK): centro pulitissimo, bordo netto, riflessi softbox
+                    float frontAlpha = clamp(
+                        0.022 + fresnelFront * 0.54 + stripLeft * 0.50 + stripRight * 0.26 +
+                            glintLeft * 0.30 + neckBand * 0.24 + endCapBand * 0.32 + flatRimRing * 0.30,
+                        0.0,
+                        0.88
                     );
+                    float3 frontBaseRgb = mix(
+                        materialParams.glassTint * 0.38,
+                        rimColor,
+                        clamp(fresnelFront + neckBand + endCapBand * 0.65 + flatRimRing, 0.0, 1.0)
+                    );
+                    float3 frontEmissive = float3(1.0, 0.99, 0.98) * (stripLeft * 0.76 + stripRight * 0.34 + glintLeft * 0.52)
+                        + rimColor * (fresnelEdge * 0.34 + neckBand * 0.16 + flatRimRing * 0.26);
 
-                    float alpha = clamp(0.035 + fresnel * 0.56 + specKey * 0.55 + specRim * 0.28 + neckBand * 0.32, 0.0, 0.86);
-                    float3 baseRgb = mix(materialParams.glassTint * 0.45, rimColor, clamp(fresnel + neckBand, 0.0, 1.0));
+                    // Pass posteriore (CullingMode.FRONT): parete interna molto soffusa per dare profondità al bulbo vuoto
+                    float backAlpha = clamp(
+                        0.014 + fresnelBack * 0.19 + neckBand * 0.13 + endCapBand * 0.14,
+                        0.0,
+                        0.30
+                    );
+                    float3 backBaseRgb = mix(materialParams.glassTint * 0.32, rimColor * 0.88, clamp(fresnelBack + endCapBand * 0.5, 0.0, 1.0));
+                    float3 backEmissive = rimColor * (fresnelBack * 0.11 + neckBand * 0.06 + endCapBand * 0.08);
+
+                    float alpha = mix(frontAlpha, backAlpha, isBack);
+                    float3 baseRgb = mix(frontBaseRgb, backBaseRgb, isBack);
+                    float3 emissiveRgb = mix(frontEmissive, backEmissive, isBack);
 
                     material.baseColor = float4(baseRgb * alpha, alpha);
                     material.metallic = 0.0;
-                    material.roughness = 0.04;
-                    material.reflectance = 0.92;
-                    material.clearCoat = 1.0;
+                    material.roughness = mix(0.035, 0.22, isBack);
+                    material.reflectance = mix(0.94, 0.20, isBack);
+                    material.clearCoat = mix(1.0, 0.0, isBack);
                     material.clearCoatRoughness = 0.03;
-
-                    float3 specGlow = float3(1.0, 0.99, 0.97) * (specKey * 0.90 + specRim * 0.36)
-                        + rimColor * (fresnel * 0.22 + neckBand * 0.20);
-                    material.emissive = float4(specGlow, 0.0);
+                    material.emissive = float4(emissiveRgb, 0.0);
                 }
                 """.trimIndent()
             )
             .build()
         return extractBytes(pkg, "glass")
+    }
+
+    private fun buildGroundShadowMaterialPackage(): ByteArray {
+        val pkg = MaterialBuilder()
+            .name("still_hourglass_ground_shadow")
+            .platform(MaterialBuilder.Platform.MOBILE)
+            .targetApi(MaterialBuilder.TargetApi.OPENGL)
+            .optimization(MaterialBuilder.Optimization.NONE)
+            .shading(MaterialBuilder.Shading.UNLIT)
+            .blending(MaterialBuilder.BlendingMode.TRANSPARENT)
+            .doubleSided(false)
+            .depthWrite(false)
+            .flipUV(false)
+            .require(MaterialBuilder.VertexAttribute.UV0)
+            .uniformParameter(MaterialBuilder.UniformType.FLOAT3, "causticTint")
+            .uniformParameter(MaterialBuilder.UniformType.FLOAT, "shadowOpacity")
+            .material(
+                """
+                void material(inout MaterialInputs material) {
+                    prepareMaterial(material);
+                    float normR = clamp(getUV0().x, 0.0, 1.0);
+
+                    // Sfumatura netta fino a 0.0 prima del bordo del disco (nessun contorno visibile sul viewport)
+                    float edgeFade = smoothstep(1.0, 0.64, normR);
+
+                    // Ombra di contatto morbida sotto la base appiattita del vetro
+                    float contactCore = exp(-normR * normR * 5.8) * 0.44;
+                    float ambientHalo = exp(-normR * normR * 2.4) * 0.22;
+                    float darkAlpha = (contactCore + ambientHalo) * edgeFade;
+
+                    // Lieve accenno di caustica vetrosa lungo il profilo della base d'appoggio (r ~ 0.20 / 0.38 = 0.526)
+                    float ringDist = (normR - 0.52) / 0.16;
+                    float causticRing = exp(-ringDist * ringDist) * 0.16 * edgeFade;
+                    float innerGlow = exp(-normR * normR * 7.0) * 0.05 * edgeFade;
+                    float caustic = causticRing + innerGlow;
+
+                    float opacity = clamp(materialParams.shadowOpacity, 0.0, 1.0);
+                    float finalAlpha = clamp((darkAlpha + caustic * 0.42) * opacity, 0.0, 0.60);
+                    float3 finalRgb = materialParams.causticTint * (caustic * 0.62 * opacity);
+
+                    material.baseColor = float4(finalRgb, finalAlpha);
+                }
+                """.trimIndent()
+            )
+            .build()
+        return extractBytes(pkg, "groundShadow")
     }
 }
 
@@ -344,37 +357,183 @@ private class DynamicSandMesh(
 )
 
 /**
- * Profilo matematico condiviso tra vetro soffiato, volumi interni di sabbia e fisica dei 40 granelli.
+ * Profilo chiuso (raggio, quota Y, normale analitica esterna) per la doppia ampolla in vetro soffiato.
  */
-private object HourglassGeometryProfile {
-    const val BULB_HALF_HEIGHT = 0.62f
-    const val WALL_THICKNESS = 0.015f
+internal class ClosedGlassProfile(
+    val profileR: FloatArray,
+    val profileY: FloatArray,
+    val profileNr: FloatArray,
+    val profileNy: FloatArray
+)
+
+/**
+ * Profilo matematico condiviso tra vetro soffiato chiuso, volumi interni di sabbia e fisica dei 40 granelli.
+ */
+internal object HourglassGeometryProfile {
+    const val BULB_HALF_HEIGHT = 0.69f
+    const val WALL_THICKNESS = 0.018f
+    const val BASE_GLASS_THICKNESS = 0.028f
+    const val CAVITY_HALF_HEIGHT = BULB_HALF_HEIGHT - BASE_GLASS_THICKNESS // 0.662f
     const val NECK_OUTER_RADIUS = 0.044f
-    const val PILLAR_X = 0.398f
+    const val BELLY_RADIUS = 0.352f
+    const val BELLY_Y = 0.48f
+    const val FLAT_CAP_RADIUS = 0.200f
+    const val INNER_FLAT_RADIUS = FLAT_CAP_RADIUS - 0.014f // 0.186f
+    const val POLE_RADIUS = 0.0005f
+    const val UPPER_SAND_MIN_Y = 0.016f
+    const val MAX_UPPER_SAND_Y = 0.575f
+    const val LOWER_SAND_FLOOR_Y = -CAVITY_HALF_HEIGHT + 0.004f // -0.658f
+    const val GROUND_SHADOW_Y = -BULB_HALF_HEIGHT - 0.008f // -0.698f
+    const val GROUND_SHADOW_RADIUS = 0.38f
+
+    private const val NECK_SMOOTH_K = 0.06f
+    private val neckSmoothNorm = sqrt(1f + NECK_SMOOTH_K * NECK_SMOOTH_K) - NECK_SMOOTH_K
+    private const val SHOULDER_A = BELLY_RADIUS - FLAT_CAP_RADIUS // 0.152f
+    private const val SHOULDER_B = BULB_HALF_HEIGHT - BELLY_Y // 0.210f
+    private const val INNER_SHOULDER_A = (BELLY_RADIUS - WALL_THICKNESS) - INNER_FLAT_RADIUS // 0.148f
+    private const val INNER_SHOULDER_B = CAVITY_HALF_HEIGHT - BELLY_Y // 0.182f
 
     /**
-     * Raggio esterno dell'ampolla di vetro a distanza verticale absY (0 = collo, BULB_HALF_HEIGHT = appoggio sul legno).
-     * Riproduce fedelmente la curva a goccia soffiata della clessidra originale.
+     * Raggio esterno dell'ampolla monolitica chiusa a distanza verticale absY (0 = collo, BULB_HALF_HEIGHT = base/calotta).
+     * Continuità C1 sul collo (dr/dy = 0), sulla pancia a BELLY_Y (dr/dy = 0) e sul raccordo con la base piatta (dy/dr = 0).
      */
     fun outerBulbRadius(absY: Float): Float {
-        val u = (absY / BULB_HALF_HEIGHT).coerceIn(0f, 1f)
-        // Curva smooth Bezier-like: collo stretto (0.044) -> pancia generosa a u=0.64 (0.352) -> spalla morbida (0.315)
-        val p0 = NECK_OUTER_RADIUS
-        val p1 = 0.365f
-        val p2 = 0.398f
-        val p3 = 0.312f
-        val inv = 1f - u
-        return inv * inv * inv * p0 +
-            3f * inv * inv * u * p1 +
-            3f * inv * u * u * p2 +
-            u * u * u * p3
+        val y = absY.coerceIn(0f, BULB_HALF_HEIGHT)
+        if (y <= BELLY_Y) {
+            val t = y / BELLY_Y
+            val u = ((sqrt(t * t + NECK_SMOOTH_K * NECK_SMOOTH_K) - NECK_SMOOTH_K) / neckSmoothNorm)
+                .coerceIn(0f, 1f)
+            val p0 = NECK_OUTER_RADIUS
+            val p1 = 0.240f
+            val p2 = BELLY_RADIUS
+            val p3 = BELLY_RADIUS
+            val inv = 1f - u
+            return inv * inv * inv * p0 +
+                3f * inv * inv * u * p1 +
+                3f * inv * u * u * p2 +
+                u * u * u * p3
+        }
+        val s = ((y - BELLY_Y) / SHOULDER_B).coerceIn(0f, 1f)
+        val arc = sqrt((1f - s * s).coerceAtLeast(0f))
+        return FLAT_CAP_RADIUS + SHOULDER_A * arc
     }
 
     /**
-     * Raggio interno utilizzabile dalla sabbia (lascia spessore reale al vetro ed evita z-fighting).
+     * Raggio interno utilizzabile dalla sabbia e dai granelli.
+     * Mantiene spessore laterale WALL_THICKNESS lungo pancia/collo e spessore pieno BASE_GLASS_THICKNESS sul fondello/calotta.
      */
     fun innerSandRadius(absY: Float): Float {
-        return (outerBulbRadius(absY) - WALL_THICKNESS).coerceAtLeast(0.012f)
+        val y = absY.coerceAtLeast(0f)
+        if (y >= CAVITY_HALF_HEIGHT) return 0.012f
+        if (y <= BELLY_Y) {
+            return (outerBulbRadius(y) - WALL_THICKNESS).coerceAtLeast(0.012f)
+        }
+        val s = ((y - BELLY_Y) / INNER_SHOULDER_B).coerceIn(0f, 1f)
+        val arc = sqrt((1f - s * s).coerceAtLeast(0f))
+        return (INNER_FLAT_RADIUS + INNER_SHOULDER_A * arc).coerceAtLeast(0.012f)
+    }
+
+    /**
+     * Costruisce il profilo chiuso simmetrico della clessidra solo vetro dal polo inferiore (-BULB_HALF_HEIGHT)
+     * al polo superiore (+BULB_HALF_HEIGHT) con normali analitiche esatte (0, +-1) sui poli e campionamento angolare
+     * uniforme sui raccordi arrotondati.
+     */
+    fun buildClosedGlassProfile(): ClosedGlassProfile {
+        val capSteps = 5
+        val shoulderSteps = 12
+        val bulbSteps = 20
+
+        val rList = ArrayList<Float>(128)
+        val yList = ArrayList<Float>(128)
+        val nrList = ArrayList<Float>(128)
+        val nyList = ArrayList<Float>(128)
+
+        fun addPoint(r: Float, y: Float, nr: Float, ny: Float) {
+            rList.add(r)
+            yList.add(y)
+            nrList.add(nr)
+            nyList.add(ny)
+        }
+
+        // 1. Base piatta inferiore: dal polo (POLE_RADIUS, -BULB_HALF_HEIGHT) al bordo piatto (FLAT_CAP_RADIUS, -BULB_HALF_HEIGHT)
+        for (i in 0..capSteps) {
+            val frac = i.toFloat() / capSteps
+            val r = if (i == 0) POLE_RADIUS else FLAT_CAP_RADIUS * frac
+            addPoint(r, -BULB_HALF_HEIGHT, 0f, -1f)
+        }
+
+        // 2. Raccordo inferiore ellittico C1 da alpha = PI/2 (base) a alpha = 0 (pancia inferiore)
+        for (i in 1..shoulderSteps) {
+            val alpha = ((shoulderSteps - i).toFloat() / shoulderSteps) * (PI * 0.5).toFloat()
+            val r = FLAT_CAP_RADIUS + SHOULDER_A * cos(alpha)
+            val y = -BELLY_Y - SHOULDER_B * sin(alpha)
+            val rawNr = SHOULDER_B * cos(alpha)
+            val rawNy = -SHOULDER_A * sin(alpha)
+            val len = sqrt(rawNr * rawNr + rawNy * rawNy).coerceAtLeast(1e-5f)
+            addPoint(r, y, rawNr / len, rawNy / len)
+        }
+
+        // 3. Parete dalla pancia inferiore (-BELLY_Y) attraverso il collo (0) fino alla pancia superiore (+BELLY_Y)
+        val totalWallSteps = bulbSteps * 2
+        val wallStartIdx = rList.size - 1 // include la pancia inferiore già aggiunta
+        for (i in 1..totalWallSteps) {
+            val frac = (i.toFloat() / totalWallSteps) * 2f - 1f // -1..+1
+            val y = frac * BELLY_Y
+            val r = outerBulbRadius(abs(y))
+            addPoint(r, y, 1f, 0f) // normale raffinata sotto dal gradiente simmetrico
+        }
+        val wallEndIdx = rList.size - 1
+
+        // 4. Raccordo superiore ellittico C1 da alpha = 0 (pancia superiore) a alpha = PI/2 (sommità piatta)
+        for (i in 1..shoulderSteps) {
+            val alpha = (i.toFloat() / shoulderSteps) * (PI * 0.5).toFloat()
+            val r = FLAT_CAP_RADIUS + SHOULDER_A * cos(alpha)
+            val y = BELLY_Y + SHOULDER_B * sin(alpha)
+            val rawNr = SHOULDER_B * cos(alpha)
+            val rawNy = SHOULDER_A * sin(alpha)
+            val len = sqrt(rawNr * rawNr + rawNy * rawNy).coerceAtLeast(1e-5f)
+            addPoint(r, y, rawNr / len, rawNy / len)
+        }
+
+        // 5. Calotta piatta superiore: da (FLAT_CAP_RADIUS, +BULB_HALF_HEIGHT) al polo superiore (POLE_RADIUS, +BULB_HALF_HEIGHT)
+        for (i in 1..capSteps) {
+            val frac = 1f - i.toFloat() / capSteps
+            val r = if (i == capSteps) POLE_RADIUS else FLAT_CAP_RADIUS * frac
+            addPoint(r, BULB_HALF_HEIGHT, 0f, 1f)
+        }
+
+        // Calcola le normali esterne esatte sulla sezione parete-collo-parete (dr/dy = 0 agli estremi e al collo)
+        for (idx in (wallStartIdx + 1) until wallEndIdx) {
+            val dr = rList[idx + 1] - rList[idx - 1]
+            val dy = (yList[idx + 1] - yList[idx - 1]).coerceAtLeast(1e-5f)
+            val len = sqrt(dy * dy + dr * dr).coerceAtLeast(1e-5f)
+            nrList[idx] = dy / len
+            nyList[idx] = -dr / len
+        }
+        // Fissa le normali radiali esatte sulle due pance (±BELLY_Y) e sul collo (y = 0)
+        nrList[wallStartIdx] = 1f
+        nyList[wallStartIdx] = 0f
+        nrList[wallEndIdx] = 1f
+        nyList[wallEndIdx] = 0f
+        val neckIdx = wallStartIdx + bulbSteps
+        nrList[neckIdx] = 1f
+        nyList[neckIdx] = 0f
+
+        return ClosedGlassProfile(
+            profileR = rList.toFloatArray(),
+            profileY = yList.toFloatArray(),
+            profileNr = nrList.toFloatArray(),
+            profileNy = nyList.toFloatArray()
+        )
+    }
+
+    /**
+     * Quota Y massima della sabbia superiore per una data frazione in [0, 1], mantenuta sotto la cupola.
+     */
+    fun computeUpperSandTopY(fraction: Float): Float {
+        val f = fraction.coerceIn(0.005f, 1f)
+        return (0.068f + (MAX_UPPER_SAND_Y - 0.068f) * f)
+            .coerceIn(UPPER_SAND_MIN_Y + 0.024f, MAX_UPPER_SAND_Y)
     }
 
     /**
@@ -382,16 +541,16 @@ private object HourglassGeometryProfile {
      */
     fun computeLowerSandHeights(bottomFraction: Float): Pair<Float, Float> {
         val bf = bottomFraction.coerceIn(0f, 1f)
-        val glassBottom = -BULB_HALF_HEIGHT + 0.008f
+        val glassBottom = LOWER_SAND_FLOOR_Y
         if (bf <= 0.004f) return glassBottom to glassBottom
 
-        val maxRadius = innerSandRadius(BULB_HALF_HEIGHT * 0.65f)
+        val maxRadius = innerSandRadius(BELLY_Y)
         val tan30 = 0.577f
         val maxConeDrop = maxRadius * tan30
         val coneSlopeDrop = maxConeDrop * (0.35f + 0.65f * sin(bf * PI * 0.85).toFloat())
 
-        val sideWallY = (glassBottom + BULB_HALF_HEIGHT * (bf * 0.66f)).coerceAtMost(-0.075f)
-        val moundPeakY = (sideWallY + coneSlopeDrop).coerceAtMost(-0.032f)
+        val sideWallY = (glassBottom + (CAVITY_HALF_HEIGHT * 0.64f) * bf).coerceAtMost(-0.18f)
+        val moundPeakY = (sideWallY + coneSlopeDrop).coerceAtMost(-0.045f)
         return sideWallY to moundPeakY
     }
 
@@ -404,7 +563,7 @@ private object HourglassGeometryProfile {
 }
 
 /**
- * Generatore procedurale delle mesh 3D PBR della clessidra (basi tornite, colonnine, vetro soffiato, sabbia dinamica e granelli).
+ * Generatore procedurale delle mesh 3D PBR della clessidra solo vetro (ampolla chiusa, disco ombra, sabbia dinamica e granelli).
  */
 private object FilamentHourglassMeshBuilder {
 
@@ -421,12 +580,12 @@ private object FilamentHourglassMeshBuilder {
 
     private fun createLatheMesh(
         engine: Engine,
-        radialSegments: Int,
         profileR: FloatArray,
         profileY: FloatArray,
         profileU: FloatArray,
-        profileV: FloatArray? = null
+        profileV: FloatArray
     ): HourglassMeshData {
+        val radialSegments = 56
         val rings = profileR.size
         val cols = radialSegments + 1
         val vertexCount = rings * cols
@@ -439,7 +598,7 @@ private object FilamentHourglassMeshBuilder {
             val rad = profileR[r].coerceAtLeast(0.0005f)
             val y = profileY[r]
             val uVal = profileU[r]
-            val vVal = profileV?.get(r) ?: (r.toFloat() / (rings - 1).coerceAtLeast(1))
+            val vVal = profileV[r]
 
             for (c in 0 until cols) {
                 val theta = (c.toFloat() / radialSegments) * (2.0 * PI).toFloat()
@@ -473,105 +632,89 @@ private object FilamentHourglassMeshBuilder {
 
         accumulateSmoothNormals(positions, indices, normals)
         weldSeamNormals(normals, rings, radialSegments)
+        if (rings >= 2) {
+            val lastRowOffset = (rings - 1) * cols
+            for (c in 0 until cols) {
+                normals[c * 3] = 0f
+                normals[c * 3 + 1] = -1f
+                normals[c * 3 + 2] = 0f
+
+                val topIdx = (lastRowOffset + c) * 3
+                normals[topIdx] = 0f
+                normals[topIdx + 1] = 1f
+                normals[topIdx + 2] = 0f
+            }
+        }
         return createBuffers(engine, positions, normals, uvs, indices)
     }
 
     /**
-     * 1. Base in legno tornito a doppio gradino 3D (usata in basso e capovolta in alto).
-     * Origine sul piano di appoggio del vetro (y = 0), base principale verso -Y, collare interno verso +Y.
-     */
-    fun createWoodCap(engine: Engine): HourglassMeshData {
-        val profileR = floatArrayOf(
-            0.001f, 0.435f, 0.455f, 0.455f, 0.440f, 0.365f, 0.355f, 0.345f, 0.315f, 0.001f
-        )
-        val profileY = floatArrayOf(
-            -0.115f, -0.115f, -0.095f, -0.025f, -0.008f, -0.004f, 0.022f, 0.032f, 0.026f, 0.018f
-        )
-        val profileU = floatArrayOf(
-            0.0f, 0.85f, 1.0f, 1.0f, 0.92f, 0.80f, 0.88f, 0.82f, 0.68f, 0.0f
-        )
-        return createLatheMesh(engine, 56, profileR, profileY, profileU)
-    }
-
-    /**
-     * 2. Colonnina laterale tornita 3D con i 3 anelli decorativi (alto, centro, basso) come la clessidra originale.
-     */
-    fun createTurnedPillar(engine: Engine): HourglassMeshData {
-        val h = HourglassGeometryProfile.BULB_HALF_HEIGHT + 0.045f
-        val rShaft = 0.021f
-        val rRing = 0.033f
-        val yRingTop = HourglassGeometryProfile.BULB_HALF_HEIGHT - 0.06f
-        val yRingBot = -yRingTop
-
-        val profileY = floatArrayOf(
-            -h,
-            yRingBot - 0.030f, yRingBot - 0.012f, yRingBot, yRingBot + 0.012f, yRingBot + 0.030f,
-            -0.032f, -0.014f, 0.0f, 0.014f, 0.032f,
-            yRingTop - 0.030f, yRingTop - 0.012f, yRingTop, yRingTop + 0.012f, yRingTop + 0.030f,
-            h
-        )
-        val profileR = floatArrayOf(
-            rShaft,
-            rShaft, rRing * 0.92f, rRing, rRing * 0.92f, rShaft,
-            rShaft, rRing * 0.94f, rRing * 1.05f, rRing * 0.94f, rShaft,
-            rShaft, rRing * 0.92f, rRing, rRing * 0.92f, rShaft,
-            rShaft
-        )
-        val profileU = FloatArray(profileR.size) { idx ->
-            if (profileR[idx] > rShaft * 1.15f) 0.96f else 0.45f
-        }
-        return createLatheMesh(engine, 24, profileR, profileY, profileU)
-    }
-
-    /**
-     * 3. Doppia ampolla in cristallo soffiato 3D.
+     * 1. Doppia ampolla monolitica chiusa in vetro borosilicato soffiato 3D.
      * Salva in UV0 le componenti analitiche (nr, ny) della normale esterna per il Fresnel esatto nello shader.
      */
     fun createBlownGlassBulbs(engine: Engine): HourglassMeshData {
-        val halfRings = 28
-        val totalRings = halfRings * 2 + 1
-        val profileR = FloatArray(totalRings)
-        val profileY = FloatArray(totalRings)
-        val profileNr = FloatArray(totalRings)
-        val profileNy = FloatArray(totalRings)
-
-        val h = HourglassGeometryProfile.BULB_HALF_HEIGHT + 0.012f
-        for (i in 0 until totalRings) {
-            val frac = (i.toFloat() / (totalRings - 1)) * 2f - 1f // -1 (fondo) -> +1 (cima)
-            val y = frac * h
-            profileY[i] = y
-            profileR[i] = HourglassGeometryProfile.outerBulbRadius(abs(y))
-        }
-
-        // Calcola la normale esterna (nr, ny) dal gradiente del profilo (dr/dy)
-        for (i in 0 until totalRings) {
-            val iPrev = (i - 1).coerceAtLeast(0)
-            val iNext = (i + 1).coerceAtMost(totalRings - 1)
-            val dr = profileR[iNext] - profileR[iPrev]
-            val dy = (profileY[iNext] - profileY[iPrev]).coerceAtLeast(1e-4f)
-            // Tangente profilo = (dr, dy) -> normale esterna (+r) = (dy, -dr)
-            val len = sqrt(dy * dy + dr * dr).coerceAtLeast(1e-5f)
-            profileNr[i] = dy / len
-            profileNy[i] = -dr / len
-        }
-
+        val profile = HourglassGeometryProfile.buildClosedGlassProfile()
         return createLatheMesh(
             engine = engine,
-            radialSegments = 56,
-            profileR = profileR,
-            profileY = profileY,
-            profileU = profileNr,
-            profileV = profileNy
+            profileR = profile.profileR,
+            profileY = profile.profileY,
+            profileU = profile.profileNr,
+            profileV = profile.profileNy
         )
     }
 
     /**
-     * 4. Crea il buffer pre-allocato per un volume di sabbia 3D (superiore o inferiore).
-     * Topologia chiusa: wallRings anelli lungo la parete del vetro + capRings anelli concentrici per imbuto/cono.
+     * 2. Disco morbido in world space per ombra di contatto + tenue caustica sotto la base del vetro.
+     * Orientato verso +Y (camera rialzata) con UV0.x = raggio normalizzato in [0, 1].
+     */
+    fun createGroundShadowDisc(engine: Engine): HourglassMeshData {
+        val segments = 48
+        val radius = HourglassGeometryProfile.GROUND_SHADOW_RADIUS
+        val vertexCount = segments + 1
+        val positions = FloatArray(vertexCount * 3)
+        val normals = FloatArray(vertexCount * 3)
+        val uvs = FloatArray(vertexCount * 2)
+        val indices = ShortArray(segments * 3)
+
+        // Vertice centrale
+        positions[0] = 0f
+        positions[1] = 0f
+        positions[2] = 0f
+        normals[0] = 0f
+        normals[1] = 1f
+        normals[2] = 0f
+        uvs[0] = 0f
+        uvs[1] = 0f
+
+        for (i in 0 until segments) {
+            val theta = (i.toFloat() / segments) * (2.0 * PI).toFloat()
+            val vIdx = i + 1
+            positions[vIdx * 3] = radius * cos(theta)
+            positions[vIdx * 3 + 1] = 0f
+            positions[vIdx * 3 + 2] = radius * sin(theta)
+            normals[vIdx * 3] = 0f
+            normals[vIdx * 3 + 1] = 1f
+            normals[vIdx * 3 + 2] = 0f
+            uvs[vIdx * 2] = 1f
+            uvs[vIdx * 2 + 1] = i.toFloat() / segments
+
+            val next = if (i == segments - 1) 1 else (i + 2)
+            // Winding CCW visto da +Y: (centro, next, curr) -> normale (0, +1, 0)
+            indices[i * 3] = 0
+            indices[i * 3 + 1] = next.toShort()
+            indices[i * 3 + 2] = vIdx.toShort()
+        }
+
+        return createBuffers(engine, positions, normals, uvs, indices)
+    }
+
+    /**
+     * 3. Crea il buffer pre-allocato per un volume di sabbia 3D chiuso (superiore o inferiore).
+     * Topologia chiusa: polo inferiore (r = 0) + anelli lungo la parete del vetro + anelli concentrici per imbuto/cono.
      */
     fun createDynamicSandMesh(engine: Engine, isUpper: Boolean): DynamicSandMesh {
         val radialSegments = 36
-        val wallRings = 12
+        val wallRings = if (isUpper) 13 else 15
         val capRings = 8
         val totalRings = wallRings + capRings
         val cols = radialSegments + 1
@@ -643,7 +786,7 @@ private object FilamentHourglassMeshBuilder {
             .build(engine)
         ib.setBuffer(engine, idxByteBuffer)
 
-        val box = Box(0f, if (isUpper) 0.31f else -0.31f, 0f, 0.36f, 0.32f, 0.36f)
+        val box = Box(0f, if (isUpper) 0.34f else -0.34f, 0f, 0.36f, 0.36f, 0.36f)
         val mesh = DynamicSandMesh(
             vertexBuffer = vb,
             indexBuffer = ib,
@@ -678,9 +821,8 @@ private object FilamentHourglassMeshBuilder {
         isFlowing: Boolean
     ) {
         val f = fraction.coerceIn(0.005f, 1f)
-        val h = HourglassGeometryProfile.BULB_HALF_HEIGHT
-        val yMin = 0.014f
-        val sandTopY = (h * (0.10f + 0.85f * f)).coerceIn(yMin + 0.025f, h - 0.012f)
+        val yMin = HourglassGeometryProfile.UPPER_SAND_MIN_Y
+        val sandTopY = HourglassGeometryProfile.computeUpperSandTopY(f)
 
         val emptyingCurve = sin(f * PI).toFloat()
         val funnelDepth = if (isFlowing) {
@@ -693,11 +835,19 @@ private object FilamentHourglassMeshBuilder {
         val positions = mesh.positions
         val totalRings = mesh.wallRings + mesh.capRings
 
-        // 1. Anelli lungo la parete interna del vetro (dal collo yMin fino al bordo superiore sandTopY)
+        // 1. Polo inferiore al collo (chiude la base durante il flip) + anelli lungo la parete interna
+        val wallBodySteps = (mesh.wallRings - 2).coerceAtLeast(1)
         for (r in 0 until mesh.wallRings) {
-            val t = r.toFloat() / (mesh.wallRings - 1)
-            val y = yMin + (sandTopY - yMin) * t
-            val rad = HourglassGeometryProfile.innerSandRadius(y)
+            val y: Float
+            val rad: Float
+            if (r == 0) {
+                y = yMin
+                rad = HourglassGeometryProfile.POLE_RADIUS
+            } else {
+                val t = (r - 1).toFloat() / wallBodySteps
+                y = yMin + (sandTopY - yMin) * t
+                rad = HourglassGeometryProfile.innerSandRadius(y)
+            }
             for (c in 0 until cols) {
                 val theta = (c.toFloat() / mesh.radialSegments) * (2.0 * PI).toFloat()
                 val vIdx = r * cols + c
@@ -712,10 +862,11 @@ private object FilamentHourglassMeshBuilder {
         for (k in 0 until mesh.capRings) {
             val rIdx = mesh.wallRings + k
             val capFrac = 1f - k.toFloat() / (mesh.capRings - 1).coerceAtLeast(1)
-            val rad = (topRimRadius * capFrac).coerceAtLeast(0.0005f)
             // Profilo concavo morbido: scende verso il centro come un imbuto reale di sabbia
             val dip = (1f - capFrac * capFrac).pow(1.35f) * funnelDepth
             val y = sandTopY - dip
+            val maxAllowedR = HourglassGeometryProfile.innerSandRadius(y) * 0.995f
+            val rad = (topRimRadius * capFrac).coerceAtMost(maxAllowedR).coerceAtLeast(HourglassGeometryProfile.POLE_RADIUS)
             for (c in 0 until cols) {
                 val theta = (c.toFloat() / mesh.radialSegments) * (2.0 * PI).toFloat()
                 val vIdx = rIdx * cols + c
@@ -729,7 +880,7 @@ private object FilamentHourglassMeshBuilder {
     }
 
     /**
-     * Aggiorna in-place (zero allocazioni) i vertici del cumulo conico inferiore (~30°).
+     * Aggiorna in-place (zero allocazioni) i vertici del cumulo conico inferiore (~30°) chiuso anche sul fondo.
      */
     fun updateLowerSandGeometry(
         engine: Engine,
@@ -737,21 +888,31 @@ private object FilamentHourglassMeshBuilder {
         bottomFraction: Float
     ) {
         val bf = bottomFraction.coerceIn(0.005f, 1f)
-        val glassBottom = -HourglassGeometryProfile.BULB_HALF_HEIGHT + 0.008f
+        val glassBottom = HourglassGeometryProfile.LOWER_SAND_FLOOR_Y
         val (sideWallY, moundPeakY) = HourglassGeometryProfile.computeLowerSandHeights(bf)
 
         val cols = mesh.radialSegments + 1
         val positions = mesh.positions
         val totalRings = mesh.wallRings + mesh.capRings
 
-        // 1. Parete del cumulo aderente al vetro inferiore dal fondo fino a sideWallY
+        // 1. Polo inferiore sul fondello (chiude il fondo anche visto durante il flip) + parete aderente al vetro
+        val wallBodySteps = (mesh.wallRings - 2).coerceAtLeast(1)
         for (r in 0 until mesh.wallRings) {
-            val t = r.toFloat() / (mesh.wallRings - 1)
-            val y = glassBottom + (sideWallY - glassBottom) * t
-            val rad = if (r == 0) {
-                (HourglassGeometryProfile.innerSandRadius(abs(y)) * 0.96f).coerceAtLeast(0.01f)
+            val y: Float
+            val rad: Float
+            if (r == 0) {
+                y = glassBottom
+                rad = HourglassGeometryProfile.POLE_RADIUS
             } else {
-                HourglassGeometryProfile.innerSandRadius(abs(y))
+                // Campionamento leggermente più denso vicino al raccordo curvo del fondello (t^1.35)
+                val linearT = (r - 1).toFloat() / wallBodySteps
+                val curvedT = linearT.pow(1.35f)
+                y = glassBottom + (sideWallY - glassBottom) * curvedT
+                rad = if (r == 1) {
+                    HourglassGeometryProfile.innerSandRadius(abs(y)) * 0.985f
+                } else {
+                    HourglassGeometryProfile.innerSandRadius(abs(y))
+                }
             }
             for (c in 0 until cols) {
                 val theta = (c.toFloat() / mesh.radialSegments) * (2.0 * PI).toFloat()
@@ -767,8 +928,11 @@ private object FilamentHourglassMeshBuilder {
         for (k in 0 until mesh.capRings) {
             val rIdx = mesh.wallRings + k
             val capFrac = 1f - k.toFloat() / (mesh.capRings - 1).coerceAtLeast(1)
-            val rad = (rimR * capFrac).coerceAtLeast(0.0005f)
-            val y = HourglassGeometryProfile.coneSurfaceYAt(rad, sideWallY, moundPeakY)
+            val rawRad = (rimR * capFrac).coerceAtLeast(HourglassGeometryProfile.POLE_RADIUS)
+            val y = HourglassGeometryProfile.coneSurfaceYAt(rawRad, sideWallY, moundPeakY)
+            val rad = rawRad
+                .coerceAtMost(HourglassGeometryProfile.innerSandRadius(abs(y)) * 0.99f)
+                .coerceAtLeast(HourglassGeometryProfile.POLE_RADIUS)
             for (c in 0 until cols) {
                 val theta = (c.toFloat() / mesh.radialSegments) * (2.0 * PI).toFloat()
                 val vIdx = rIdx * cols + c
@@ -866,15 +1030,15 @@ internal class FilamentHourglassController(
     private var indirectLight: IndirectLight? = null
 
     // Materiali e istanze
-    private val woodMaterial: Material
     private val sandMaterial: Material
     private val glassMaterial: Material
+    private val groundShadowMaterial: Material
 
-    private val woodCapInstance: MaterialInstance
-    private val woodPillarInstance: MaterialInstance
     private val sandBodyInstance: MaterialInstance
     private val sandBrightGrainInstance: MaterialInstance
-    private val glassInstance: MaterialInstance
+    private val frontGlassInstance: MaterialInstance
+    private val backGlassInstance: MaterialInstance
+    private val groundShadowInstance: MaterialInstance
 
     // Mesh statiche e dinamiche
     private val staticMeshes = mutableListOf<HourglassMeshData>()
@@ -883,13 +1047,11 @@ internal class FilamentHourglassController(
 
     // Entità della scena
     @Entity private val rootEntity: Int
-    @Entity private val topCapEntity: Int
-    @Entity private val bottomCapEntity: Int
-    @Entity private val leftPillarEntity: Int
-    @Entity private val rightPillarEntity: Int
+    @Entity private val groundShadowEntity: Int
+    @Entity private val backGlassEntity: Int
     @Entity private val upperSandEntity: Int
     @Entity private val lowerSandEntity: Int
-    @Entity private val glassEntity: Int
+    @Entity private val frontGlassEntity: Int
     private val grainEntities = IntArray(GRAIN_COUNT)
 
     // Luci 3D
@@ -909,8 +1071,8 @@ internal class FilamentHourglassController(
 
     private val tempMatrix = FloatArray(16)
     private val camPosX = 0.0f
-    private val camPosY = 0.24f
-    private val camPosZ = 3.05f
+    private val camPosY = 0.21f
+    private val camPosZ = 2.86f
 
     init {
         val packages = FilamentHourglassMaterialCache.getOrCompilePackages()
@@ -929,30 +1091,36 @@ internal class FilamentHourglassController(
             guard.trackCamera(cameraEntity)
             colorGrading = configureTransparentFilamentView(engine, renderer, scene, view, camera, guard)
 
-            // Compila/carica i 3 materiali PBR dai pacchetti binari in cache
-            woodMaterial = guard.createMaterial(packages.wood)
+            // Compila/carica i 3 materiali dai pacchetti binari in cache (sabbia, vetro doppio pass, ombra d'appoggio)
             sandMaterial = guard.createMaterial(packages.sand)
             glassMaterial = guard.createMaterial(packages.glass)
+            groundShadowMaterial = guard.createMaterial(packages.groundShadow)
 
-            woodCapInstance = guard.createInstance(woodMaterial)
-            woodPillarInstance = guard.createInstance(woodMaterial)
             sandBodyInstance = guard.createInstance(sandMaterial)
             sandBrightGrainInstance = guard.createInstance(sandMaterial)
-            glassInstance = guard.createInstance(glassMaterial)
+            frontGlassInstance = guard.createInstance(glassMaterial)
+            backGlassInstance = guard.createInstance(glassMaterial)
+            groundShadowInstance = guard.createInstance(groundShadowMaterial)
 
-            woodCapInstance.setParameter("isPillar", 0.0f)
-            woodPillarInstance.setParameter("isPillar", 1.0f)
             sandBodyInstance.setParameter("sparkleBoost", 0.0f)
             sandBrightGrainInstance.setParameter("sparkleBoost", 1.0f)
-            glassInstance.setParameter("camPos", camPosX, camPosY, camPosZ)
+
+            frontGlassInstance.setCullingMode(Material.CullingMode.BACK)
+            frontGlassInstance.setParameter("camPos", camPosX, camPosY, camPosZ)
+            frontGlassInstance.setParameter("isBackPass", 0.0f)
+
+            backGlassInstance.setCullingMode(Material.CullingMode.FRONT)
+            backGlassInstance.setParameter("camPos", camPosX, camPosY, camPosZ)
+            backGlassInstance.setParameter("isBackPass", 1.0f)
+
+            groundShadowInstance.setParameter("shadowOpacity", 1.0f)
 
             fun addMesh(mesh: HourglassMeshData): HourglassMeshData =
                 guard.trackMesh(mesh).also { staticMeshes.add(it) }
 
-            // Costruisce le mesh 3D procedurali
-            val woodCapMesh = addMesh(FilamentHourglassMeshBuilder.createWoodCap(engine))
-            val pillarMesh = addMesh(FilamentHourglassMeshBuilder.createTurnedPillar(engine))
+            // Costruisce le mesh 3D procedurali solo vetro
             val glassMesh = addMesh(FilamentHourglassMeshBuilder.createBlownGlassBulbs(engine))
+            val groundShadowMesh = addMesh(FilamentHourglassMeshBuilder.createGroundShadowDisc(engine))
             val grainMesh = addMesh(FilamentHourglassMeshBuilder.createSandGrain(engine))
 
             upperSandMesh = FilamentHourglassMeshBuilder.createDynamicSandMesh(engine, isUpper = true).also {
@@ -968,14 +1136,18 @@ internal class FilamentHourglassController(
             tm.create(rootEntity)
             val rootInstance = tm.getInstance(rootEntity)
 
-            // Crea le entità figlie con ordine di priorità corretto (opachi -> granelli sparpagliati -> vetro trasparente)
-            topCapEntity = guard.trackEntity(buildRenderable(woodCapMesh, woodCapInstance, castShadows = true, receiveShadows = true, priority = 3, parent = rootInstance))
-            bottomCapEntity = guard.trackEntity(buildRenderable(woodCapMesh, woodCapInstance, castShadows = true, receiveShadows = true, priority = 3, parent = rootInstance))
-            leftPillarEntity = guard.trackEntity(buildRenderable(pillarMesh, woodPillarInstance, castShadows = true, receiveShadows = true, priority = 3, parent = rootInstance))
-            rightPillarEntity = guard.trackEntity(buildRenderable(pillarMesh, woodPillarInstance, castShadows = true, receiveShadows = true, priority = 3, parent = rootInstance))
+            // Sorting deterministico: ombra world-space (1) -> vetro posteriore (2) -> sabbia opaca (4) -> granelli (5) -> vetro frontale (6)
+            groundShadowEntity = guard.trackEntity(
+                buildRenderable(groundShadowMesh, groundShadowInstance, priority = 1, parent = 0)
+            )
+            backGlassEntity = guard.trackEntity(
+                buildRenderable(glassMesh, backGlassInstance, priority = 2, parent = rootInstance)
+            )
             upperSandEntity = guard.trackEntity(buildDynamicRenderable(upperSandMesh, sandBodyInstance, parent = rootInstance))
             lowerSandEntity = guard.trackEntity(buildDynamicRenderable(lowerSandMesh, sandBodyInstance, parent = rootInstance))
-            glassEntity = guard.trackEntity(buildRenderable(glassMesh, glassInstance, castShadows = false, receiveShadows = false, priority = 6, parent = rootInstance))
+            frontGlassEntity = guard.trackEntity(
+                buildRenderable(glassMesh, frontGlassInstance, priority = 6, parent = rootInstance)
+            )
 
             for (i in 0 until GRAIN_COUNT) {
                 val isBright = ((i * 89 + 11) % 100) / 100f >= 0.72f
@@ -983,8 +1155,6 @@ internal class FilamentHourglassController(
                     buildRenderable(
                         grainMesh,
                         if (isBright) sandBrightGrainInstance else sandBodyInstance,
-                        castShadows = false,
-                        receiveShadows = false,
                         priority = 5,
                         parent = rootInstance
                     )
@@ -992,48 +1162,35 @@ internal class FilamentHourglassController(
                 scene.addEntity(grainEntities[i])
             }
 
-            scene.addEntity(topCapEntity)
-            scene.addEntity(bottomCapEntity)
-            scene.addEntity(leftPillarEntity)
-            scene.addEntity(rightPillarEntity)
+            scene.addEntity(groundShadowEntity)
+            scene.addEntity(backGlassEntity)
             scene.addEntity(upperSandEntity)
             scene.addEntity(lowerSandEntity)
-            scene.addEntity(glassEntity)
+            scene.addEntity(frontGlassEntity)
 
-            // Trasformazioni locali fisse dei componenti rigidi rispetto a rootEntity
-            val h = HourglassGeometryProfile.BULB_HALF_HEIGHT
+            // Trasformazioni locali fisse dei componenti rigidi
             tm.openLocalTransformTransaction()
             try {
                 Matrix.setIdentityM(tempMatrix, 0)
-                Matrix.translateM(tempMatrix, 0, 0f, -h, 0f)
-                setEntityTransform(bottomCapEntity, tempMatrix)
+                Matrix.translateM(tempMatrix, 0, 0f, HourglassGeometryProfile.GROUND_SHADOW_Y, 0f)
+                setEntityTransform(groundShadowEntity, tempMatrix)
 
                 Matrix.setIdentityM(tempMatrix, 0)
-                Matrix.translateM(tempMatrix, 0, 0f, h, 0f)
-                Matrix.rotateM(tempMatrix, 0, 180f, 1f, 0f, 0f)
-                setEntityTransform(topCapEntity, tempMatrix)
+                setEntityTransform(backGlassEntity, tempMatrix)
 
                 Matrix.setIdentityM(tempMatrix, 0)
-                Matrix.translateM(tempMatrix, 0, -HourglassGeometryProfile.PILLAR_X, 0f, 0f)
-                setEntityTransform(leftPillarEntity, tempMatrix)
-
-                Matrix.setIdentityM(tempMatrix, 0)
-                Matrix.translateM(tempMatrix, 0, HourglassGeometryProfile.PILLAR_X, 0f, 0f)
-                setEntityTransform(rightPillarEntity, tempMatrix)
-
-                Matrix.setIdentityM(tempMatrix, 0)
-                setEntityTransform(glassEntity, tempMatrix)
+                setEntityTransform(frontGlassEntity, tempMatrix)
             } finally {
                 tm.commitLocalTransformTransaction()
             }
 
-            // Illuminazione da studio morbida per far risaltare legno tornito, sabbia calda e riflessi cristallo
+            // Illuminazione da studio morbida per sabbia calda e riflessi sul vetro (nessuna entità proietta ombre)
             keyLightEntity = guard.trackEntity(em.create())
             LightManager.Builder(LightManager.Type.DIRECTIONAL)
                 .color(1.0f, 0.94f, 0.84f)
                 .intensity(2.05f)
                 .direction(0.54f, -0.52f, -0.66f)
-                .castShadows(true)
+                .castShadows(false)
                 .build(engine, keyLightEntity)
             scene.addEntity(keyLightEntity)
 
@@ -1130,8 +1287,6 @@ internal class FilamentHourglassController(
     private fun buildRenderable(
         mesh: HourglassMeshData,
         materialInstance: MaterialInstance,
-        castShadows: Boolean,
-        receiveShadows: Boolean,
         priority: Int,
         parent: Int
     ): Int {
@@ -1140,14 +1295,16 @@ internal class FilamentHourglassController(
             .boundingBox(mesh.boundingBox)
             .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, mesh.vertexBuffer, mesh.indexBuffer, 0, mesh.indexCount)
             .material(0, materialInstance)
-            .castShadows(castShadows)
-            .receiveShadows(receiveShadows)
+            .castShadows(false)
+            .receiveShadows(false)
             .priority(priority)
             .culling(false)
             .build(engine, entity)
         val tm = engine.transformManager
         val inst = tm.getInstance(entity).let { if (it != 0) it else tm.create(entity) }
-        tm.setParent(inst, parent)
+        if (parent != 0) {
+            tm.setParent(inst, parent)
+        }
         return entity
     }
 
@@ -1163,7 +1320,7 @@ internal class FilamentHourglassController(
             .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, mesh.vertexBuffer, mesh.indexBuffer, 0, mesh.indexCount)
             .material(0, materialInstance)
             .castShadows(false)
-            .receiveShadows(true)
+            .receiveShadows(false)
             .priority(4)
             .culling(false)
             .build(engine, entity)
@@ -1185,7 +1342,7 @@ internal class FilamentHourglassController(
 
     private fun updateCameraProjection(width: Int, height: Int) {
         val aspect = width.toDouble() / height.toDouble().coerceAtLeast(1.0)
-        // Inquadratura macro leggermente dall'alto per mostrare la profondità 3D delle basi tornite, dell'imbuto e del cono
+        // Inquadratura macro leggermente rialzata per mostrare imbuto, cono, base appiattita e ombra di contatto
         val verticalFov = if (aspect < 0.72) {
             (35.0 * (0.72 / aspect)).coerceAtMost(46.0)
         } else {
@@ -1221,8 +1378,8 @@ internal class FilamentHourglassController(
         // OpenGL usa rotazione antioraria attorno a +Z, mentre Canvas.rotate è oraria -> segno negativo per identica direzione!
         val totalRotZDeg = -(flipRotation + state.dragAngleDeg)
         val flipSin = sin(Math.toRadians(state.flipValue.toDouble())).toFloat().coerceIn(0f, 1f)
-        // Leggero rientro prospettico durante il capovolgimento a 180° per garantire ZERO ritagli agli angoli
-        val flipScale = 1f - 0.19f * flipSin
+        // Leggero rientro prospettico durante il capovolgimento a 180° per garantire ZERO ritagli laterali a 90°
+        val flipScale = 1f - 0.21f * flipSin
         val flipYawDeg = 10f * flipSin
 
         val effectiveTop = if (restingAtBottom) 0f else state.topSandFraction.coerceIn(0f, 1f)
@@ -1245,7 +1402,7 @@ internal class FilamentHourglassController(
         }
 
         val (sideWallY, moundPeakY) = HourglassGeometryProfile.computeLowerSandHeights(bottomFraction)
-        val maxBulbHalfSpan = HourglassGeometryProfile.innerSandRadius(HourglassGeometryProfile.BULB_HALF_HEIGHT * 0.62f)
+        val maxBulbHalfSpan = HourglassGeometryProfile.innerSandRadius(HourglassGeometryProfile.BELLY_Y)
 
         val tm = engine.transformManager
         tm.openLocalTransformTransaction()
@@ -1275,10 +1432,10 @@ internal class FilamentHourglassController(
             // 3. 40 granelli 3D indipendenti che cadono lenti e sparpagliati a ventaglio fino a scivolare sul cono a 30°
             val streamStartY = -0.008f
             val showGrains = state.isFlowing || state.hasGrainsInFlight
-            val maxFanSpread = maxBulbHalfSpan * 0.56f
-            val airSwayAmp = 0.028f
-            val neckSpread = 0.020f
-            val slideSpan = maxBulbHalfSpan * 0.36f
+            val maxFanSpread = maxBulbHalfSpan * 0.54f
+            val airSwayAmp = 0.026f
+            val neckSpread = 0.018f
+            val slideSpan = maxBulbHalfSpan * 0.34f
 
             for (i in 0 until GRAIN_COUNT) {
                 val base = i * GRAIN_STRIDE
@@ -1307,13 +1464,13 @@ internal class FilamentHourglassController(
                         .coerceAtMost(streamStartY - 0.045f)
 
                     val gx: Float
-                    val gy: Float
+                    val rawGy: Float
                     val gz: Float
                     val scaleFactor: Float
 
                     if (p <= 1f) {
                         gx = landingX
-                        gy = streamStartY + fallCurve * (landingSurfaceY - streamStartY)
+                        rawGy = streamStartY + fallCurve * (landingSurfaceY - streamStartY)
                         gz = landingZ
                         scaleFactor = 1f
                     } else {
@@ -1322,14 +1479,17 @@ internal class FilamentHourglassController(
                         gx = landingX + slideDir * slideSpan * slideProgress
                         gz = landingZ + zFactor * slideSpan * 0.45f * slideProgress
                         val slideR = sqrt(gx * gx + gz * gz)
-                        gy = HourglassGeometryProfile.coneSurfaceYAt(slideR, sideWallY, moundPeakY) + radiusWorld * 0.5f
+                        rawGy = HourglassGeometryProfile.coneSurfaceYAt(slideR, sideWallY, moundPeakY) + radiusWorld * 0.5f
                         scaleFactor = (1f - slideProgress).coerceAtLeast(0f)
                     }
 
                     val rScaled = radiusWorld * scaleFactor
                     if (rScaled > 0.0005f) {
-                        // Clampa all'interno dell'ampolla di vetro per sicurezza
-                        val maxRAtY = HourglassGeometryProfile.innerSandRadius(abs(gy)) * 0.94f
+                        // Clampa quota Y e raggio all'interno della cavità vitrea considerando il raggio stesso del granello
+                        val minGrainY = HourglassGeometryProfile.LOWER_SAND_FLOOR_Y + rScaled
+                        val gy = rawGy.coerceIn(minGrainY, streamStartY)
+                        val maxRAtY = (HourglassGeometryProfile.innerSandRadius(abs(gy)) - rScaled)
+                            .coerceAtLeast(0f) * 0.94f
                         val curR = sqrt(gx * gx + gz * gz)
                         val clampRatio = if (curR > maxRAtY && curR > 1e-4f) maxRAtY / curR else 1f
                         Matrix.translateM(tempMatrix, 0, gx * clampRatio, gy, gz * clampRatio)
@@ -1346,7 +1506,7 @@ internal class FilamentHourglassController(
             tm.commitLocalTransformTransaction()
         }
 
-        // 5. Aggiorna i parametri PBR dei materiali (spazio lineare)
+        // 4. Aggiorna i parametri PBR dei materiali (spazio lineare)
         val sandPrimaryLight = if (state.isOvertime) state.overtimeColor else state.sandLightColor
         val sandPrimaryDeep = if (state.isOvertime) state.sandLightColor else state.sandDeepColor
 
@@ -1364,22 +1524,31 @@ internal class FilamentHourglassController(
         sandBrightGrainInstance.setParameter("sandLight", slR, slG, slB)
         sandBrightGrainInstance.setParameter("sandDeep", sdR, sdG, sdB)
 
-        val wR = srgbToLinear(state.woodColor.red)
-        val wG = srgbToLinear(state.woodColor.green)
-        val wB = srgbToLinear(state.woodColor.blue)
-        woodCapInstance.setParameter("woodColor", wR, wG, wB)
-        woodPillarInstance.setParameter("woodColor", wR, wG, wB)
-
         val glassCol = if (state.isOvertime) state.overtimeColor else state.glassAccentColor
-        glassInstance.setParameter(
-            "glassTint",
-            srgbToLinear(glassCol.red),
-            srgbToLinear(glassCol.green),
-            srgbToLinear(glassCol.blue)
-        )
+        val gR = srgbToLinear(glassCol.red)
+        val gG = srgbToLinear(glassCol.green)
+        val gB = srgbToLinear(glassCol.blue)
         val invRad = -Math.toRadians(totalRotZDeg.toDouble())
-        glassInstance.setParameter("invRotCS", cos(invRad).toFloat(), sin(invRad).toFloat())
-        glassInstance.setParameter("overtimeMix", if (state.isOvertime) 1.0f else 0.0f)
+        val invCos = cos(invRad).toFloat()
+        val invSin = sin(invRad).toFloat()
+        val overtimeMix = if (state.isOvertime) 1.0f else 0.0f
+
+        frontGlassInstance.setParameter("glassTint", gR, gG, gB)
+        frontGlassInstance.setParameter("invRotCS", invCos, invSin)
+        frontGlassInstance.setParameter("overtimeMix", overtimeMix)
+
+        backGlassInstance.setParameter("glassTint", gR, gG, gB)
+        backGlassInstance.setParameter("invRotCS", invCos, invSin)
+        backGlassInstance.setParameter("overtimeMix", overtimeMix)
+
+        // Ombra di contatto e caustica: attenuate fluidamente durante il flip a 180° e il trascinamento manuale
+        val dragFade = (1f - abs(state.dragAngleDeg) / 45f).coerceIn(0f, 1f)
+        val shadowOpacity = ((1f - flipSin) * dragFade).coerceIn(0f, 1f)
+        val causticR = gR * 0.65f + slR * 0.35f
+        val causticG = gG * 0.65f + slG * 0.35f
+        val causticB = gB * 0.65f + slB * 0.35f
+        groundShadowInstance.setParameter("causticTint", causticR, causticG, causticB)
+        groundShadowInstance.setParameter("shadowOpacity", shadowOpacity)
     }
 
     private fun renderFrame(frameTimeNanos: Long) {
@@ -1401,13 +1570,11 @@ internal class FilamentHourglassController(
         displayHelper.detach()
 
         val entities = mutableListOf(
-            topCapEntity,
-            bottomCapEntity,
-            leftPillarEntity,
-            rightPillarEntity,
+            groundShadowEntity,
+            backGlassEntity,
             upperSandEntity,
             lowerSandEntity,
-            glassEntity,
+            frontGlassEntity,
             rootEntity,
             keyLightEntity,
             rimLightEntity,
@@ -1434,15 +1601,15 @@ internal class FilamentHourglassController(
         engine.destroyVertexBuffer(lowerSandMesh.vertexBuffer)
         engine.destroyIndexBuffer(lowerSandMesh.indexBuffer)
 
-        engine.destroyMaterialInstance(woodCapInstance)
-        engine.destroyMaterialInstance(woodPillarInstance)
         engine.destroyMaterialInstance(sandBodyInstance)
         engine.destroyMaterialInstance(sandBrightGrainInstance)
-        engine.destroyMaterialInstance(glassInstance)
+        engine.destroyMaterialInstance(frontGlassInstance)
+        engine.destroyMaterialInstance(backGlassInstance)
+        engine.destroyMaterialInstance(groundShadowInstance)
 
-        engine.destroyMaterial(woodMaterial)
         engine.destroyMaterial(sandMaterial)
         engine.destroyMaterial(glassMaterial)
+        engine.destroyMaterial(groundShadowMaterial)
 
         indirectLight?.let { engine.destroyIndirectLight(it) }
         indirectLight = null

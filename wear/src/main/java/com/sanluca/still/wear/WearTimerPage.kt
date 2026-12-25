@@ -361,10 +361,10 @@ private fun WearBreathingActiveCenter(
     primaryColor: Color
 ) {
     val phaseSecText = "${snapshot?.phaseRemainingSec ?: 1}s"
-    val secondaryText = if (snapshot?.isUnlimited == true) {
-        stringResource(R.string.breath_cycle_format, snapshot.currentCycle)
-    } else {
-        formatTime(timeLeftInSeconds.coerceAtLeast(0))
+    val secondaryText = when {
+        snapshot?.isUnlimited == true -> stringResource(R.string.breath_cycle_format, snapshot.currentCycle)
+        snapshot?.isFinishingLastCycle == true -> stringResource(R.string.breath_last_cycle)
+        else -> formatTime(timeLeftInSeconds.coerceAtLeast(0))
     }
     val mainSp = ((diameter.value * 0.165f) / fontScale.coerceAtLeast(1f)).coerceIn(18f, 34f)
     val subSp = (11.5f / fontScale.coerceAtLeast(1f)).coerceIn(9.5f, 12f)
@@ -390,6 +390,7 @@ private fun WearBreathingActiveCenter(
             fontSize = subSp.sp,
             maxLines = 1,
             softWrap = false,
+            overflow = TextOverflow.Ellipsis,
             color = primaryColor.copy(alpha = 0.88f),
             style = TextStyle(
                 fontFeatureSettings = "tnum",
@@ -421,8 +422,12 @@ private fun WearFiveRitesCenterStage(
     val iconSp = (14f / fontScale.coerceAtLeast(1f)).coerceAtLeast(10f)
     val silhouetteSide = (diameter * 0.34f).coerceIn(60.dp, 86.dp)
 
+    val isRestPreparing = !isInitialState &&
+        snapshot?.stage == FiveRitesStage.REST &&
+        snapshot.isRestPreparing
     val centerCaption = when {
         isInitialState -> stringResource(R.string.five_rites_reps_short, config.targetReps)
+        isRestPreparing -> "${snapshot.stageRemainingSec}s · ${stringResource(R.string.text_prepare)}"
         snapshot?.stage == FiveRitesStage.REST ->
             "${snapshot.stageRemainingSec}s · ${stringResource(R.string.five_rites_rest_hint)}"
         snapshot?.isTimedRite == true -> "${snapshot.stageRemainingSec}s"
@@ -483,7 +488,11 @@ private fun WearFiveRitesCenterStage(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.92f),
+                color = if (isRestPreparing) {
+                    prepColor
+                } else {
+                    MaterialTheme.colorScheme.onBackground.copy(alpha = 0.92f)
+                },
                 style = TextStyle(
                     fontFeatureSettings = "tnum",
                     fontWeight = FontWeight.Medium
