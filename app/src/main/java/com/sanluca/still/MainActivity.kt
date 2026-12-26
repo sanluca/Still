@@ -2,9 +2,12 @@ package com.sanluca.still
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.NotificationManager
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
@@ -59,6 +62,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.health.connect.client.PermissionController
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -435,6 +439,29 @@ private fun MeditationTimerScreen(
         }
     }
 
+    // Aggiornamento immediato se il permesso Non Disturbare cambia mentre l'app è visibile (es. multi-window)
+    DisposableEffect(context, stateHolder) {
+        val dndAccessReceiver = object : BroadcastReceiver() {
+            override fun onReceive(receiverContext: Context?, intent: Intent?) {
+                if (intent?.action == NotificationManager.ACTION_NOTIFICATION_POLICY_ACCESS_GRANTED_CHANGED) {
+                    stateHolder.refreshDndPermission()
+                }
+            }
+        }
+        ContextCompat.registerReceiver(
+            context,
+            dndAccessReceiver,
+            IntentFilter(NotificationManager.ACTION_NOTIFICATION_POLICY_ACCESS_GRANTED_CHANGED),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+        onDispose {
+            try {
+                context.unregisterReceiver(dndAccessReceiver)
+            } catch (_: IllegalArgumentException) {
+            }
+        }
+    }
+
     // Aggiornamento live: sessioni in arrivo dall'orologio (WearListenerService) mentre l'app è aperta
     DisposableEffect(context, lifecycleOwner, stateHolder) {
         val livePrefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -588,7 +615,7 @@ private fun MeditationTimerScreen(
                 isPreparing = stateHolder.isPreparing,
                 isOvertime = stateHolder.isOvertime,
                 selectedTimeInSeconds = stateHolder.selectedTimeInSeconds,
-                onOpenSettings = { stateHolder.showSettingsDialog = true },
+                onOpenSettings = stateHolder::openSettings,
                 onOpenStats = stateHolder::openStats,
                 onOpenPrivacy = { stateHolder.showPrivacyDialog = true },
                 onOpenGuide = { stateHolder.showGuideDialog = true },

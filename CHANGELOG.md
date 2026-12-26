@@ -16,6 +16,9 @@
 
 ### 📱 App Android & Wear OS
 
+### Versione 5.2.1
+- **Fix Permesso Non Disturbare (DND — Smartphone)**: corretto il falso stato *Attivo* nelle Impostazioni quando manca l'autorizzazione di sistema (con default retrocompatibile legato al permesso reale sulle nuove installazioni e preservazione per chi lo aveva già concesso), aggiunti pulsanti diretti per autorizzare o disattivare la richiesta, sincronizzazione immediata dello stato all'apertura delle Impostazioni e via broadcast `ACTION_NOTIFICATION_POLICY_ACCESS_GRANTED_CHANGED`, pulizia sicura dello stato salvato in caso di revoca a metà sessione e ripristino corretto della regola implicita su Android 15–16 (`INTERRUPTION_FILTER_ALL`).
+
 ### Versione 5.2.0
 - **Storico Sessioni Rinnovato & Metadati Estesi (Smartphone & Health Connect)**: filtri per pratica (*Tutte*, *Meditazione*, *Respirazione*, *5 Riti*), ripartizione dei minuti per pratica, grafico leggero delle ultime 4 settimane in Compose `Canvas`, commutazione **Calendario / Lista**, etichetta *Meditazione* esplicita, badge sorgente *Orologio / Telefono* sulle nuove sessioni, note brevi modificabili per singola sessione, card unificata per `5 Riti + Meditazione` con eliminazione selettiva (parte singola o entrambe), export/import CSV esteso 100% retrocompatibile con i vecchi formati e metadato dispositivo `Device.TYPE_WATCH` corretto su **Connessione Salute (Health Connect)** per le sessioni registrate da Wear OS.
 - **Respirazione Guidata: Ultimo Ciclo, Conteggio Vocale & Aptica Distinta (Smartphone & Wear OS)**: completamento automatico dell'ultimo ciclo allo scadere del timer (estensione fino a `+10 s` con etichetta *Ultimo ciclo* prima del salvataggio), conteggio vocale negli ultimi 2–3 secondi prima del cambio fase su smartphone legato al toggle esistente *Guida Vocale Offline* (senza sovrapporsi al parlato in corso), e vibrazione dedicata `BREATH_HOLD_OUT` per distinguere la pausa a polmoni vuoti dal trattenimento a polmoni pieni su telefono e orologio.
@@ -124,6 +127,9 @@
 - **Drift-Free Timer, Real Bells & Seasonal OLED Themes**: monotonic clock (`performance.now()`), `Screen Wake Lock API`, quick presets (`5`–`60m`) + custom duration (`1`–`240m`), preparation countdown, intermediate intervals, independent `1 / 2 / 3` strike counts for start, intervals, and completion, 13 real Tibetan bell `.ogg` recordings (Pixabay) with automatic Web Audio API synthesis fallback when `.ogg` is unsupported, 3 looping `.ogg` soundscapes + synthesized 136.1 Hz Om drone, 2 visual styles (**Essential** with tap-to-hide digits and **Zen Wheel**), 4 seasonal OLED themes, and **EN / IT** language switcher.
 
 ### 📱 Android & Wear OS App
+
+### Version 5.2.1
+- **Do Not Disturb (DND) Permission Fix (Phone)**: fixed the false *Active* state in Settings when system permission is missing (using a backward-compatible default aligned with actual system access on fresh installs while preserving existing granted setups), added direct authorize and turn-off actions, kept permission state continuously updated on Settings open and via `ACTION_NOTIFICATION_POLICY_ACCESS_GRANTED_CHANGED`, ensured saved DND state is always cleared on mid-session revocation, and fixed implicit `AutomaticZenRule` deactivation on Android 15–16 (`INTERRUPTION_FILTER_ALL`).
 
 ### Version 5.2.0
 - **Renewed Session History & Extended Metadata (Phone & Health Connect)**: practice filters (*All*, *Meditation*, *Breathing*, *5 Rites*), per-practice minutes breakdown, lightweight Compose `Canvas` 4-week chart, **Calendar / List** switcher, explicit *Meditation* label, *Watch / Phone* source badges on new sessions, editable short session notes, unified `5 Rites + Meditation` cards with selective deletion (single part or both), extended 100% backward-compatible CSV export/import, and proper `Device.TYPE_WATCH` metadata in **Google Health Connect** for sessions recorded on Wear OS.

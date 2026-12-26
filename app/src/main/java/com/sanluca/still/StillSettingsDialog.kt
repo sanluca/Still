@@ -1489,6 +1489,21 @@ private fun SettingsDndCard(
     dndGranted: Boolean,
     onRequestDndAccess: () -> Unit
 ) {
+    val dndUiState = resolveDndUiState(
+        autoDndEnabled = autoDndEnabled,
+        dndGranted = dndGranted
+    )
+    val statusText = when (dndUiState.status) {
+        DndUiStatus.ACTIVE -> stringResource(R.string.settings_dnd_active)
+        DndUiStatus.PERMISSION_REQUIRED -> stringResource(R.string.settings_dnd_permission_required)
+        DndUiStatus.INACTIVE -> stringResource(R.string.settings_dnd_inactive)
+    }
+    val statusColor = when (dndUiState.status) {
+        DndUiStatus.ACTIVE -> MaterialTheme.colorScheme.primary
+        DndUiStatus.PERMISSION_REQUIRED -> MaterialTheme.colorScheme.error
+        DndUiStatus.INACTIVE -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+
     Card(
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
@@ -1510,32 +1525,50 @@ private fun SettingsDndCard(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = if (autoDndEnabled) {
-                            stringResource(R.string.settings_dnd_active)
-                        } else {
-                            stringResource(R.string.settings_dnd_inactive)
-                        },
+                        text = statusText,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = statusColor
                     )
                 }
                 Switch(
-                    checked = autoDndEnabled,
+                    checked = dndUiState.isSwitchChecked,
                     onCheckedChange = onAutoDndChange
                 )
             }
 
-            if (!dndGranted && autoDndEnabled) {
-                Spacer(modifier = Modifier.height(4.dp))
-                TextButton(
-                    onClick = onRequestDndAccess,
-                    modifier = Modifier.fillMaxWidth()
+            if (dndUiState.showAuthorizeAction || dndUiState.showDisableRequestAction) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Text(
-                        text = stringResource(R.string.settings_dnd_authorize),
-                        fontSize = 12.sp,
-                        textAlign = TextAlign.Center
-                    )
+                    if (dndUiState.showAuthorizeAction) {
+                        OutlinedButton(
+                            onClick = onRequestDndAccess,
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.settings_dnd_authorize),
+                                fontSize = 12.sp,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+                    if (dndUiState.showDisableRequestAction) {
+                        TextButton(
+                            onClick = { onAutoDndChange(false) },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = stringResource(R.string.settings_dnd_disable),
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
                 }
             }
         }

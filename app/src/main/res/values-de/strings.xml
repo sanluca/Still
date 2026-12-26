@@ -54,8 +54,10 @@
     <string name="settings_interval_placeholder">z. B. 10</string>
     <string name="settings_dnd_mode">Nicht-stören-Modus:</string>
     <string name="settings_dnd_active">Nicht stören beim Meditieren: Aktiv</string>
+    <string name="settings_dnd_permission_required">Nicht stören beim Meditieren: Berechtigung erforderlich</string>
     <string name="settings_dnd_inactive">Nicht stören beim Meditieren: Inaktiv</string>
     <string name="settings_dnd_authorize">\'Nicht stören\' im System erlauben</string>
+    <string name="settings_dnd_disable">Deaktivieren</string>
     <string name="settings_health_status">Health Connect-Status:</string>
     <string name="settings_health_connected">Verbunden und aktiv</string>
     <string name="settings_health_disconnected">Nicht verbunden</string>
@@ -272,6 +274,7 @@
     <string name="guide_section_privacy_body">Kein Konto, keine Werbung und keine externen Server. Die App benötigt keinen Internetzugang: Einstellungen, Verlauf und Sitzungen bleiben strikt lokal auf Smartphone und Uhr.</string>
     <string name="whats_new_dialog_title">Neu in Still v%1$s</string>
     <string-array name="whats_new_items">
+        <item>• Korrektur für Nicht stören: die Einstellungen zeigen nun die tatsächliche Systemberechtigung in Echtzeit an (nicht mehr Aktiv bei fehlender Freigabe), mit direkten Aktionen zum Erlauben oder Deaktivieren sowie sauberer Wiederherstellung unter Android 15–16.</item>
         <item>• Erneuerter Sitzungsverlauf: Filter nach Praxis (Alle, Meditation, Atmung, 5 Tibeter), Minutenaufteilung, 4-Wochen-Diagramm, Kalender- und Listenansicht, bearbeitbare Kurznotizen je Sitzung, Uhr/Telefon-Abzeichen für neue Sitzungen, vereinte Karte für 5 Tibeter + Meditation mit gezieltem Löschen, erweitertes abwärtskompatibles CSV-Backup und korrektes Uhr-Symbol in Google Health Connect für Wear OS-Sitzungen.</item>
         <item>• Geführte Atmung: automatischer Abschluss des letzten Zyklus bei Timer-Ablauf (bis +10 s, Anzeige Letzter Zyklus), optionaler Offline-Sprachcountdown in den letzten 2–3 Sekunden vor jedem Phasenwechsel auf dem Smartphone sowie klar unterscheidbare Vibration für die Pause bei leeren Lungen auf Smartphone und Wear OS.</item>
         <item>• Fünf Tibeter: neue Phase Bereit in den letzten 4 Sekunden der Pause zwischen den Riten (ab 8 s Pause) mit eigener Vibration und animiertem Übergang, zuverlässige Sprachzählung ab 1 auf dem Smartphone sowie Speicherung von 5 Tibeter + Meditation als zwei verknüpfte aufeinanderfolgende Sitzungen auf Smartphone und Wear OS.</item>

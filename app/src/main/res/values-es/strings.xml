@@ -54,8 +54,10 @@
     <string name="settings_interval_placeholder">ej. 10</string>
     <string name="settings_dnd_mode">Modo No molestar:</string>
     <string name="settings_dnd_active">No molestar al meditar: Activo</string>
+    <string name="settings_dnd_permission_required">No molestar al meditar: Permiso requerido</string>
     <string name="settings_dnd_inactive">No molestar al meditar: Inactivo</string>
     <string name="settings_dnd_authorize">Autorizar \'No molestar\' en el sistema</string>
+    <string name="settings_dnd_disable">Desactivar</string>
     <string name="settings_health_status">Estado de Health Connect:</string>
     <string name="settings_health_connected">Conectado y activo</string>
     <string name="settings_health_disconnected">No conectado</string>
@@ -272,6 +274,7 @@
     <string name="guide_section_privacy_body">Sin cuenta, sin anuncios y sin servidores externos. La app no requiere acceso a Internet: tus preferencias, historial y sesiones se guardan solo localmente en tu teléfono y reloj.</string>
     <string name="whats_new_dialog_title">Novedades de Still v%1$s</string>
     <string-array name="whats_new_items">
+        <item>• Corrección de No molestar: los Ajustes reflejan ahora en tiempo real el permiso real del sistema (sin mostrarse Activo si falta la autorización), con botones directos para autorizar o desactivar y una restauración más limpia en Android 15–16.</item>
         <item>• Historial de sesiones renovado: filtros por práctica (Todas, Meditación, Respiración, 5 Ritos), reparto de minutos, gráfico de las últimas 4 semanas, vistas Calendario y Lista, notas breves editables por sesión, etiquetas Reloj/Teléfono en nuevas sesiones, tarjeta unificada para 5 Ritos + Meditación con borrado selectivo, copia CSV ampliada retrocompatible e icono correcto de reloj en Google Health Connect para sesiones de Wear OS.</item>
         <item>• Respiración guiada: cierre automático del último ciclo al vencer el temporizador (hasta +10 s, etiqueta Último ciclo), cuenta regresiva de voz en los últimos 2–3 segundos antes de cada cambio de fase en el teléfono cuando la Guía de voz sin conexión está activa y vibración diferenciada para la pausa con pulmones vacíos en teléfono y Wear OS.</item>
         <item>• 5 Ritos Tibetanos: nueva subfase Prepárate en los últimos 4 segundos de pausa entre ritos (en pausas de 8 s o más) con vibración dedicada y transición animada, conteo de voz desde 1 con cola fiable en el teléfono y guardado de 5 Ritos + Meditación como dos sesiones contiguas enlazadas en teléfono y Wear OS.</item>

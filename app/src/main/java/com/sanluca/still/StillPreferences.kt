@@ -174,9 +174,12 @@ internal fun saveAutoDnd(context: Context, enabled: Boolean) {
     prefs.edit().putBoolean(KEY_AUTO_DND, enabled).apply()
 }
 
-internal fun getSavedAutoDnd(context: Context): Boolean {
+internal fun getSavedAutoDnd(
+    context: Context,
+    defaultValue: Boolean = isDndPermissionGranted(context)
+): Boolean {
     val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-    return prefs.getBoolean(KEY_AUTO_DND, true)
+    return prefs.getBoolean(KEY_AUTO_DND, defaultValue)
 }
 
 internal fun saveTimerStyle(context: Context, style: Int) {

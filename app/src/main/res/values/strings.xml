@@ -54,8 +54,10 @@
     <string name="settings_interval_placeholder">e.g. 10</string>
     <string name="settings_dnd_mode">Do Not Disturb Mode:</string>
     <string name="settings_dnd_active">Do Not Disturb in Meditation: Active</string>
+    <string name="settings_dnd_permission_required">Do Not Disturb in Meditation: Permission required</string>
     <string name="settings_dnd_inactive">Do Not Disturb in Meditation: Inactive</string>
     <string name="settings_dnd_authorize">Authorize \'Do Not Disturb\' access in system</string>
+    <string name="settings_dnd_disable">Turn off</string>
     <string name="settings_health_status">Google Health Connect Status:</string>
     <string name="settings_health_connected">Connected and Active</string>
     <string name="settings_health_disconnected">Not connected</string>
@@ -272,6 +274,7 @@
     <string name="guide_section_privacy_body">No account, no ads, and no external servers. The app requires no Internet access: your preferences, history, and sessions stay strictly local on your phone and watch.</string>
     <string name="whats_new_dialog_title">What\'s New in Still v%1$s</string>
     <string-array name="whats_new_items">
+        <item>• Do Not Disturb fix: Settings now reflect the actual system permission in real time (no longer showing Active when permission is missing), with direct authorization and turn-off controls and cleaner restoration on Android 15–16.</item>
         <item>• Renewed session history: filter by practice (All, Meditation, Breathing, 5 Rites), minutes breakdown, 4-week chart, Calendar and List views, editable short session notes, Watch/Phone source badges for new sessions, unified 5 Rites + Meditation cards with selective deletion, extended backward-compatible CSV backup, and the right watch device icon in Google Health Connect for Wear OS sessions.</item>
         <item>• Guided Breathing: automatic completion of the last cycle when the timer ends (up to +10s, labeled Last cycle), optional offline voice countdown in the final 2–3 seconds before each phase change on phone, and distinct haptics for empty-lung pause on phone and Wear OS.</item>
         <item>• Five Tibetan Rites: new Prepare phase during the final 4 seconds of rest between rites (for rests of 8s or more) with dedicated haptics and animated transition, voice repetition counting from 1 with reliable queuing on phone, and saving 5 Rites + Meditation as two linked contiguous sessions on phone and Wear OS.</item>

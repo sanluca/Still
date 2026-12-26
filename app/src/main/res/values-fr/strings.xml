@@ -54,8 +54,10 @@
     <string name="settings_interval_placeholder">ex. 10</string>
     <string name="settings_dnd_mode">Mode Ne pas déranger :</string>
     <string name="settings_dnd_active">Ne pas déranger en méditation : Actif</string>
+    <string name="settings_dnd_permission_required">Ne pas déranger en méditation : Autorisation requise</string>
     <string name="settings_dnd_inactive">Ne pas déranger en méditation : Inactif</string>
     <string name="settings_dnd_authorize">Autoriser \'Ne pas déranger\' dans le système</string>
+    <string name="settings_dnd_disable">Désactiver</string>
     <string name="settings_health_status">État de Santé Connect :</string>
     <string name="settings_health_connected">Connecté et actif</string>
     <string name="settings_health_disconnected">Non connecté</string>
@@ -272,6 +274,7 @@
     <string name="guide_section_privacy_body">Sans compte, sans publicité et sans serveur externe. L\'application ne demande aucun accès à Internet : vos préférences, votre historique et vos séances restent strictement locaux sur votre téléphone et votre montre.</string>
     <string name="whats_new_dialog_title">Nouveautés de Still v%1$s</string>
     <string-array name="whats_new_items">
+        <item>• Correctif Ne pas déranger : les Paramètres reflètent désormais en temps réel l\'autorisation système réelle (sans apparaître Actif si l\'accès manque), avec des actions directes pour autoriser ou désactiver et une restauration plus propre sous Android 15–16.</item>
         <item>• Historique des séances renouvelé : filtres par pratique (Toutes, Méditation, Respiration, 5 Rites), répartition des minutes, graphique des 4 dernières semaines, vues Calendrier et Liste, courtes notes modifiables par séance, badges Montre/Téléphone sur les nouvelles séances, carte unifiée pour 5 Rites + Méditation avec suppression sélective, sauvegarde CSV étendue rétrocompatible et icône montre correcte dans Santé Connect pour les séances Wear OS.</item>
         <item>• Respiration guidée : achèvement automatique du dernier cycle à la fin du minuteur (jusqu\'à +10 s, libellé Dernier cycle), décompte vocal sur les 2–3 dernières secondes avant chaque changement de phase sur téléphone lorsque le Guide vocal hors ligne est actif et vibration distincte pour la pause poumons vides sur téléphone et Wear OS.</item>
         <item>• 5 Rites Tibétains : nouvelle sous-phase Préparation durant les 4 dernières secondes de pause entre les rites (pour les pauses d\'au moins 8 s) avec vibration dédiée et transition animée, comptage vocal à partir de 1 avec file fiable sur téléphone et enregistrement de 5 Rites + Méditation en deux séances contiguës liées sur téléphone et Wear OS.</item>

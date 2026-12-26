@@ -328,9 +328,18 @@ internal class StillScreenStateHolder(
         }
     }
 
+    fun refreshDndPermission() {
+        dndGranted = isDndPermissionGranted(context)
+    }
+
+    fun openSettings() {
+        refreshDndPermission()
+        showSettingsDialog = true
+    }
+
     fun refreshOnResume() {
         sessionHistoryList = getLocalSessionHistory(context)
-        dndGranted = isDndPermissionGranted(context)
+        refreshDndPermission()
         coroutineScope.launch {
             if (healthConnectManager.hasAllPermissions()) {
                 isHealthConnected = true
@@ -1047,8 +1056,13 @@ internal class StillScreenStateHolder(
     }
 
     fun updateAutoDnd(enabled: Boolean) {
+        val granted = isDndPermissionGranted(context)
+        dndGranted = granted
         autoDndEnabled = enabled
         saveAutoDnd(context, enabled)
+        if (enabled && !granted) {
+            requestDndAccess(context)
+        }
     }
 
     fun updateAmbientSoundscape(sound: AmbientSoundscape) {
